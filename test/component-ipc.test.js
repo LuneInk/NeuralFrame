@@ -4,6 +4,8 @@ const {createRequire}=require('module');
 const {writePe,writeNr}=require('./fixtures/pe');
 
 test('preset component undo previews only its files, rechecks edits and preserves independent choices', async t => {
+  // Match the SM 89 model fixtures even on Windows runners without an NVIDIA GPU.
+  t.mock.method(require('../src/core/install-guards'), 'gpuInfo', async () => [{name:'RTX 4070',driver:'fixture'}]);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-preset-undo-'));
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const game = path.join(root, 'game'), user = path.join(root, 'profile');

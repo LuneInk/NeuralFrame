@@ -13,7 +13,8 @@ const journal = require('../src/core/file-journal');
 
 async function fixture(t, inspection, versions) {
   const base=fs.mkdtempSync(path.join(os.tmpdir(),'nf-ipc-'));
-  t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+  // Give Windows time to release recent diagnostic files. Surface persistent failures.
+  t.after(()=>fs.promises.rm(base,{recursive:true,force:true,maxRetries:5,retryDelay:100}));
   const game=path.join(base,'Game A'),other=path.join(base,'Game B'),user=path.join(base,'profile');
   for(const dir of [game,other]) writePe(path.join(dir,'Game.exe'),{text:'D3D12CreateDevice'});
   const rel='nvngx_dlss.dll';
