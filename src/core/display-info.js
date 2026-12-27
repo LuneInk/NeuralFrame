@@ -32,8 +32,16 @@ function createDisplayReader(screen, readBounds = windowsPixelBounds) {
     } else if (screen.dipToScreenPoint && process.platform === 'win32') {
       const point = screen.dipToScreenPoint({ x: bounds.x + Math.floor(bounds.width / 2), y: bounds.y + Math.floor(bounds.height / 2) });
       const key = [display.id, bounds.width, bounds.height, scaleFactor, display.rotation, point.x, point.y].join('/');
-      if (refresh || cached?.key !== key) cached = { key, bounds: readBounds().catch(() => []) };
-      const rect = (await cached.bounds).find(r => point.x >= r.X && point.x < r.X + r.Width && point.y >= r.Y && point.y < r.Y + r.Height);
+      // Share an in-flight probe. A timeout, an empty response or a monitor
+      // change must not permanently cache a failed lookup.
+      if (refresh || cached?.key !== key) {
+        cached = { key, bounds: Promise.resolve().then(readBounds).catch(() => null) };
+      }
+      const request = cached;
+      const rows = await request.bounds;
+      const rect = Array.isArray(rows) && rows.find(r => r && r.Width > 0 && r.Height > 0 &&
+        point.x >= r.X && point.x < r.X + r.Width && point.y >= r.Y && point.y < r.Y + r.Height);
+      if (!rect && cached === request) cached = undefined;
       if (rect) result.resolution = `${rect.Width}x${rect.Height}`;
     }
     return result;

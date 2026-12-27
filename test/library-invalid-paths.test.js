@@ -20,7 +20,8 @@ test('malformed path entries do not hide valid games or discard unrelated saved 
  context.inspection={run:async(_type,_dir,options)=>{assert.deepEqual(Array.from(options.folders),[game]);assert.deepEqual(Array.from(options.excludedRoots),[hidden]);return{games:[],roots:[game]};}};
  vm.runInContext('gameInspection=inspection',context);
  const games=await handlers.get('library')();
- assert.deepEqual(Array.from(games,g=>g.dir),[game]);
+ assert.deepEqual(Array.from(games.filter(g=>!g.hidden),g=>g.dir),[game]);
+ assert.deepEqual(Array.from(games.filter(g=>g.hidden),g=>g.dir),[hidden]);
  assert.deepEqual(Array.from(handlers.get('recents')(),r=>r.dir),[game]);
  const rows=handlers.get('addons')();
  const missing=rows.find(item=>item.path===addon);

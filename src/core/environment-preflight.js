@@ -12,7 +12,7 @@ const CACHE_TTL_MS = 60_000;
 const DEFAULT_TIMEOUT_MS = 5_000;
 const MAX_OUTPUT_BYTES = 1024 * 1024;
 
-function defaultRun(file, args, timeout = DEFAULT_TIMEOUT_MS) {
+function defaultRun(file, args, timeout = DEFAULT_TIMEOUT_MS, allowPartial = false) {
   return new Promise((resolve, reject) => {
     execFile(file, args, {
       windowsHide: true,
@@ -20,7 +20,7 @@ function defaultRun(file, args, timeout = DEFAULT_TIMEOUT_MS) {
       maxBuffer: MAX_OUTPUT_BYTES,
       encoding: 'utf8',
     }, (error, stdout) => {
-      if (error) reject(error);
+      if (error && !(allowPartial && stdout)) reject(error);
       else resolve(String(stdout || ''));
     });
   });
@@ -132,10 +132,14 @@ function buildEnvironmentSnapshot(raw = {}, options = {}) {
     ? normalizeState(raw.hagsPreference)
     : parseHwSchMode(raw.hwSchMode);
   // Registry preference alone never proves active HAGS.
-  const effective = raw.hagsEffective !== undefined ? normalizeState(raw.hagsEffective) : 'unknown';
+  const effective = raw.hagsEffective !== undefined && raw.hagsEffective !== null
+    ? normalizeState(raw.hagsEffective)
+    : 'unknown';
   const source = typeof raw.hagsSource === 'string' && raw.hagsSource.trim()
     ? raw.hagsSource.trim()
-    : (preference !== 'unknown' ? 'registry:HwSchMode' : 'unavailable');
+    : (effective !== 'unknown'
+        ? (preference !== 'unknown' ? 'd3dkmt:WDDM2_7_CAPS+registry:HwSchMode' : 'd3dkmt:WDDM2_7_CAPS')
+        : (preference !== 'unknown' ? 'registry:HwSchMode' : 'unavailable'));
 
   const adapters = normalizeAdapters(raw.adapters, raw.nvidiaAdapters);
   const wddm = typeof raw.wddm === 'string' && /^\d+\.\d+$/.test(raw.wddm.trim())
@@ -178,12 +182,20 @@ async function executeProbe(options = {}) {
     const powershell = path.join(options.systemRoot || process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
     try {
       win32ProbeScript ??= require('node:fs').readFileSync(path.join(__dirname,'environment-preflight.ps1'),'utf8');
-      const stdout = await runner(powershell, ['-NoProfile', '-NonInteractive', '-Command', win32ProbeScript], timeoutMs);
-      const parsed = JSON.parse(String(stdout || '').replace(/^\uFEFF/, '') || '{}');
+      const stdout = await runner(powershell, ['-NoProfile', '-NonInteractive', '-Command', win32ProbeScript], timeoutMs, true);
+      // Each line is cumulative. Never promote registry preference to a
+      // measured kernel result when the last line is missing or truncated.
+      let parsed;
+      for (const line of String(stdout || '').trim().split(/\r?\n/).reverse()) {
+        try { parsed = JSON.parse(line.trim()); break; } catch { /* incomplete line */ }
+      }
       if (parsed && typeof parsed === 'object') {
         raw.build = parsed.build;
         raw.ubr = parsed.ubr;
         raw.hwSchMode = parsed.hwSchMode;
+        if (parsed.hagsEffective !== undefined && parsed.hagsEffective !== null) {
+          raw.hagsEffective = parsed.hagsEffective;
+        }
         raw.desktopWddm = parsed.desktopWddm;
         if (Array.isArray(parsed.adapters)) raw.adapters = parsed.adapters;
         else if (parsed.adapters && typeof parsed.adapters === 'object') raw.adapters = [parsed.adapters];

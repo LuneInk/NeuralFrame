@@ -10,7 +10,7 @@ const output = process.env.NEURALFRAME_QA_OUT;
 if (output) fs.mkdirSync(output, { recursive: true });
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
-const navigate = (page, name) => button(page.getByRole('navigation'), name).click();
+const navigate = (page, name) => page.getByRole('navigation').getByRole('tab', {name, exact:true}).click();
 
 async function verifyShareAndFullDiagnostics(page) {
   const gameDir = 'D:\\QA\\Game';
@@ -70,7 +70,7 @@ async function verifyShareAndFullDiagnostics(page) {
 
   await button(modal, '保存精简副本…').click();
   await expect(modal).toHaveCount(0);
-  await expect(page.locator('.toast').filter({ hasText: '精简诊断副本已导出' })).toBeVisible();
+  await expect(page.locator('[data-slot="toast"]').filter({ hasText: '精简诊断副本已导出' })).toBeVisible();
   await expect(exportBtn).toBeFocused();
 
   audit = await page.evaluate(() => window.qa.audit());
@@ -152,7 +152,7 @@ async function verifyShareAndFullDiagnostics(page) {
   await expect(previewPre).toContainText('NeuralFrame Full Diagnostics');
   await button(modal, '保存完整报告…').click();
   await expect(modal).toHaveCount(0);
-  await expect(page.locator('.toast').filter({ hasText: '完整诊断报告已导出' })).toBeVisible();
+  await expect(page.locator('[data-slot="toast"]').filter({ hasText: '完整诊断报告已导出' })).toBeVisible();
   await expect(exportBtn).toBeFocused();
 
   audit = await page.evaluate(() => window.qa.audit());
@@ -216,7 +216,7 @@ async function verifyStaleAsyncIsolationAndFocus(page) {
   await page.getByRole('tab', { name: '组件与版本', exact: true }).click();
   const menuTrigger = page.locator('.apply-bar').getByRole('button', { name: '更多操作', exact: true });
   await menuTrigger.click();
-  await page.locator('.action-menu-items').getByRole('button', { name: '导出诊断报告', exact: true }).click();
+  await page.getByRole('menuitem', { name: '导出诊断报告', exact: true }).click();
   await expect(modal).toBeVisible();
   await expect(modal.locator('.diagnostics-preview-text')).toContainText('route: feeder');
   await page.keyboard.press('Escape');

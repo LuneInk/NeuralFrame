@@ -12,7 +12,7 @@ const catalog = require('./runtime-catalog.json');
 const routes = require('../shared/install-routes');
 const sm86Modes = require('../shared/sm86-modes');
 const fail = (message) => Object.assign(new Error(message), { code: 'errGraphicsRoute' });
-const digest = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const digest = (file) => require('./runtime-components').digest(file);
 const anrProvider = require('./anr');
 const provider = anrProvider.provider;
 // Known localization builds may be upgraded in place even when the game
@@ -27,6 +27,8 @@ const proxyNames = ['dxgi.dll', 'winmm.dll', 'version.dll', 'dinput8.dll', 'dbgh
 function checkOwned(gameDir, manifest) {
   const backend = isRoute(manifest?.route) || manifest?.route === 'hud';
   if (backend && !manifest.graphicsRoute?.files) throw fail('缺少安装文件归属记录，请保留备份。');
+  if (manifest?.route === 'xemfg-optiscaler' || (manifest?.route === 'mfg-scene-feed' && manifest.graphicsRoute?.useOptiScaler))
+    require('./mfg-plugin-files').checkReceipt(gameDir,manifest);
   const files = {...(backend && manifest.graphicsRoute.files), ...manifest?.performanceMonitor?.files};
   for (const [rel, sha] of Object.entries(files)) {
     const file = journal.safePath(gameDir, rel);
@@ -96,6 +98,10 @@ function validateTarget(options) {
     throw fail('所选路线与当前程序、图形 API 或帧生成输入不匹配。');
   const gpuIssue = routes.routeGpuReason(route, { name: gpuName, nvidiaPresent: options.nvidiaPresent });
   if (gpuIssue) throw fail(gpuIssue);
+  if (route === 'mfg-renodx-standalone') {
+    require('../shared/renodx-mfg').parse(options.graphics);
+    return;
+  }
   if (options.graphics?.nativeRuntimes !== undefined) {
     if (!route.startsWith('sm86')) throw fail('原生运行库选项仅适用于 sm86。');
     const selected=require('./sm86-native').validate(options.graphics.nativeRuntimes);
@@ -238,8 +244,13 @@ function inspectPerformanceMonitor(gameDir, exe, deployment) {
 
 async function install(options) {
   validateTarget(options);
+  if (options.route === 'hud') require('./renodx-mfg-release').assertNoStandalone(options.exePath);
   if (options.route === 'xemfg') return require('./xemfg').install(options);
-  if (options.route === 'mfg-scene-feed') return require('./mfg-scene-feed').install(options);
+  if (options.route === 'mfg-scene-feed') return require('./mfg-scene-feed').install(options, installComponent);
+  return installComponent(options);
+}
+
+async function installComponent(options, sceneFeed) {
   const {
     gameDir,
     exePath,
@@ -254,7 +265,7 @@ async function install(options) {
   } = options;
   const bin = path.dirname(exePath);
   const local = (name) => journal.safePath(gameDir, path.relative(gameDir, path.join(bin, name)));
-  const manifest = apply.beginManifest(gameDir, exePath, api);
+  const manifest = sceneFeed?.manifest || apply.beginManifest(gameDir, exePath, api);
   const monitor = route === 'hud';
   const active = options.activeManifest;
   const overlayOnBackend = monitor && active && active.route !== 'hud';
@@ -275,7 +286,7 @@ async function install(options) {
       throw Object.assign(fail('请重新准备组件：' + pack.name), { dependencies: ['runtime:' + pack.id] });
     return source;
   }
-  async function copy(source, dest, sha, replaceHost = false) {
+  async function copy(source, dest, sha, replaceHost = false, expectedBefore) {
     const rel = path.relative(gameDir, dest);
     // An identical wrapper or localization add-on may already belong to the
     // game or its backend. Reuse it without taking ownership.
@@ -288,22 +299,37 @@ async function install(options) {
       } else if (fs.existsSync(dest)) ownedConflict(rel);
     }
     if (!fs.existsSync(dest) || digest(dest) !== sha)
-      await apply.copyTracked(manifest, gameDir, source, dest, { kind: 'addon' });
+      await apply.copyTracked(manifest, gameDir, source, dest, { kind: 'addon', expectedBefore, fixedSource: expectedBefore !== undefined });
     files[rel] = sha;
   }
-  async function edit(dest, initial, fields, allowExisting = false, initialEncoding = 'utf8') {
+  async function retireAdded(dest, sha) {
+    const rel = path.relative(gameDir, dest);
+    if (!owned[rel]) return;
+    if (owned[rel] !== sha || !manifest.added.includes(rel)) ownedConflict(rel);
+    if (fs.existsSync(dest)) {
+      await journal.capture(gameDir, dest, undefined, {deferWrite:true});
+      await apply.assertFileState(gameDir, dest, sha);
+      await journal.guardedWrite(gameDir, dest, () => fs.promises.unlink(dest));
+    }
+    manifest.added = manifest.added.filter(entry => entry !== rel);
+    apply.setInstalledHash(manifest, rel, null);
+    delete files[rel];
+  }
+  async function edit(dest, initial, fields, allowExisting = false, initialEncoding = 'utf8', expectedBefore) {
     const rel = path.relative(gameDir, dest);
     if (fs.existsSync(dest) && !allowExisting && !old?.settings.includes(rel)) ownedConflict(rel);
     const currentFile = fs.existsSync(dest) ? readConfig(dest) : null;
     const current = currentFile?.text ?? null;
     const encoding = currentFile?.encoding || initialEncoding;
-    const base = current ?? profile[rel] ?? initial;
+    if (expectedBefore !== undefined && expectedBefore !== (currentFile?.sha256 ?? null))
+      throw fail('配置文件已变化，请重新预览：' + rel);
+    const base = current ?? (expectedBefore === undefined ? profile[rel] : undefined) ?? initial;
     const bom = base.startsWith('\uFEFF') ? '\uFEFF' : '';
     let text = base.slice(bom.length);
     const created = [];
     for (const [section, key, value] of fields) {
-      if (value !== undefined && ini.getIni(text, section, key) !== String(value))
-        text = allowExisting ? ini.editIniField(text, section, key, String(value), created) : ini.setIni(text, section, key, String(value));
+      if (value !== undefined && ini.getIni(text, section, key) !== (value === null ? null : String(value)))
+        text = allowExisting ? ini.editIniField(text, section, key, value === null ? null : String(value), created) : ini.setIni(text, section, key, String(value));
     }
     // ANR add-on and the monitor can edit different keys in an external
     // OptiScaler.ini. Keep one field-level rollback record for that file.
@@ -311,7 +337,7 @@ async function install(options) {
     if (
       allowExisting &&
       fields.length &&
-      (current !== null || route === 'hud') &&
+      (current !== null || route === 'hud' || expectedBefore === null) &&
       !options.keepOptiHost &&
       (monitor || !manifest.optiscaler) &&
       !(overlayOnBackend && !hostShared && !old?.shared?.[rel] &&
@@ -327,8 +353,8 @@ async function install(options) {
           return {
             section,
             key,
-            value: String(value),
-            before: saved && ini.getIni(current || '', section, key) === saved.value ? saved.before : ini.getIni(current || '', section, key),
+            value: value === null ? null : String(value),
+            before: saved && ini.getIni(current || '', section, key) === saved.value ? saved.before : ini.getIni(current ?? initial, section, key),
           };
         });
       records[rel] = {
@@ -350,7 +376,11 @@ async function install(options) {
       await apply.writeTracked(manifest, gameDir, dest, Buffer.from(bom + text, encoding), { kind: 'config', expectedBefore: currentFile?.sha256 ?? null });
     if (!settings.includes(rel)) settings.push(rel);
   }
-  if (monitor && options.monitorSettingsOnly) {
+  if (route === 'mfg-renodx-standalone') {
+    manifest.graphicsRoute = await require('./renodx-mfg').deploy(options, {
+      local, manifest, old, files, copy, edit, retireAdded, checkedSource
+    });
+  } else if (monitor && options.monitorSettingsOnly) {
     if (!inspectPerformanceMonitor(gameDir,{path:exePath,rel:path.relative(gameDir,exePath),bitness,api,apiLabel},active).installed)
       throw fail('请先在附加组件中安装 F7 性能监控。');
     await edit(local('ReShade.ini'), '', [
@@ -422,8 +452,10 @@ async function install(options) {
       ],
       true,
     );
-  } else if (route === 'xemfg-optiscaler') {
-    manifest.graphicsRoute = await require('./xemfg-optiscaler').deploy({...options, graphics, old, local, copy, edit, checkedSource});
+  } else if (route === 'xemfg-optiscaler' || sceneFeed) {
+    manifest.graphicsRoute = await require('./xemfg-optiscaler').deploy({
+      ...options, manifest, sceneFeed, graphics, old, local, copy, retireAdded, edit, checkedSource,
+    });
   } else if (route === 'optifg') {
     manifest.graphicsRoute = await require('./optifg').deploy({...options, graphics, old, local, edit});
   } else {
@@ -686,6 +718,7 @@ async function install(options) {
 function isSharedConfig(gameDir, manifest, rel) {
   if (manifest.route === 'wuwa-proxy' && require('./wuthering-waves').isSharedConfig(gameDir, manifest, rel)) return true;
   if (manifest.route === 'xemfg' && require('./xemfg').isSharedConfig(gameDir, manifest, rel)) return true;
+  if (manifest.route === 'xemfg-optiscaler' && require('./xemfg-optiscaler').isSharedConfig(gameDir, manifest, rel)) return true;
   if (manifest.route === 'mfg-scene-feed' && require('./mfg-scene-feed').isSharedConfig(gameDir, manifest, rel)) return true;
   const record = manifest.performanceMonitor?.shared?.[rel] || manifest.graphicsRoute?.shared?.[rel];
   if (!record) return false;
@@ -696,6 +729,7 @@ function isSharedConfig(gameDir, manifest, rel) {
 async function restoreSharedConfig(gameDir, manifest, rel) {
   if (manifest.route === 'wuwa-proxy' && await require('./wuthering-waves').restoreSharedConfig(gameDir, manifest, rel)) return true;
   if (manifest.route === 'xemfg' && await require('./xemfg').restoreSharedConfig(gameDir, manifest, rel)) return true;
+  if (manifest.route === 'xemfg-optiscaler' && await require('./xemfg-optiscaler').restoreSharedConfig(gameDir, manifest, rel)) return true;
   if (manifest.route === 'mfg-scene-feed' && await require('./mfg-scene-feed').restoreSharedConfig(gameDir, manifest, rel)) return true;
   const record = manifest.performanceMonitor?.shared?.[rel] || manifest.graphicsRoute?.shared?.[rel];
   if (!record) return false;
@@ -718,6 +752,7 @@ async function restoreSharedConfig(gameDir, manifest, rel) {
 
 function inspect(gameDir, manifest, userDataDir) {
   if (!isRoute(manifest?.route) && manifest?.route !== 'hud') return null;
+  if (manifest.route === 'mfg-renodx-standalone') return require('./renodx-mfg').inspect(gameDir,manifest);
   if (manifest.route === 'xemfg') return require('./xemfg').inspect(gameDir, manifest, userDataDir);
   if (manifest.route === 'mfg-scene-feed') return require('./mfg-scene-feed').inspect(gameDir, manifest, userDataDir);
   if (manifest.route === 'xemfg-optiscaler') return require('./xemfg-optiscaler').inspect(gameDir, manifest, userDataDir);
@@ -812,4 +847,4 @@ function inspect(gameDir, manifest, userDataDir) {
     engine: ['DLSS','XeSS'].includes(engine) ? engine : undefined,
   };
 }
-module.exports = { isRoute, install, inspect, inspectPerformanceMonitor, monitorSettings, checkOwned, validateTarget, isSharedConfig, restoreSharedConfig, addonProxy, prepareReShadeHost };
+module.exports = { isRoute, readConfig, install, inspect, inspectPerformanceMonitor, monitorSettings, checkOwned, validateTarget, isSharedConfig, restoreSharedConfig, addonProxy, prepareReShadeHost };

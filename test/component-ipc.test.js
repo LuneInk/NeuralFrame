@@ -480,7 +480,7 @@ test('the F7 file picker exports the selected bundled architecture only after ch
  assert.equal((await save(32)).ok,false);
  assert.equal(fs.readFileSync(choice.filePath,'utf8'),'fixture 64');
 });
-test('real main IPC previews before install, records only committed work, enforces tokens and persisted lock',async t=>{
+test('payload: real main IPC previews before install, records only committed work, enforces tokens and persisted lock',async t=>{
  require('./fixtures/payload').use(t);
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'component-ipc-')),game=path.join(root,'Game');fs.mkdirSync(game);
  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));

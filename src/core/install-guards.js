@@ -112,10 +112,13 @@ const OPTI_DRIVER = 61656;
 // written for, and it was refused for not being called 50-something.
 const blackwell = row => /\bRTX\s*50\d{2}\b/i.test(row.name) ||
   (/\bRTX\s*PRO\b/i.test(row.name) && /\bblackwell\b/i.test(row.name));
-const driverNumber = row => {
-  const [major, minor] = String(row.driver).split('.');
-  return Number(major) * 100 + Number(minor);
-};
+function parseDriverNumber(driverVersion) {
+  const match = /^(\d{3,4})\.(\d{1,2})$/.exec(String(driverVersion || '').trim());
+  if (!match) return null;
+  return Number(match[1]) * 100 + Number(match[2].padEnd(2, '0'));
+}
+
+const driverNumber = row => parseDriverNumber(row.driver);
 // Measured upstream by the Feeder author across three machines: with the
 // RenoDX DLSS 5 consumer (v4.6 and v4.7), every neural evaluate faults inside
 // NVIDIA's own NGX runtime on 616.64 and 616.86, while 616.56 completes.
@@ -143,8 +146,8 @@ const VIRTUAL_ADAPTER_RE = /\b(?:parsec|sunlogin|oray|virtual\s*display|indirect
 const BASIC_ADAPTER_RE = /\bmicrosoft\s+(?:basic\s+display\b|基本显示适配器|基本顯示卡)/i;
 const INTEL_DISCRETE_ARC_RE = /\barc\b.*(?:\b[ab]\d{3}\b|\bpro\s+[ab]\d{2,3}\b)/i;
 const AMD_DISCRETE_RE = /\b(?:radeon\s+rx|radeon\s+pro\s+w|radeon\s+vii|r9\s+\d|r7\s+\d|rx\s*(?:[4-9]\d{2,3}|\d{4})|vega\s*(?:56|64)|firepro|instinct)\b/i;
-const AMD_INTEGRATED_RE = /\bradeon(?:\(tm\))?\s*(?:graphics|vega\s*(?:[3-9]|1[01])\b|\d{3}m\b)|(?:^|\s)amd\s+radeon(?:\(tm\))?\s+graphics\b/i;
-const INTEL_INTEGRATED_RE = /\b(?:uhd|hd|iris|xe)\s*graphics\b|\bintel(?:\(r\))?\s+(?:arc(?:\(tm\))?\s+)?graphics\b/i;
+const AMD_INTEGRATED_RE = /\bradeon(?:\(tm\))?\s*(?:graphics|vega\s*(?:[3-9]|1[01])\b|\d{3}m\b|8060s\b)|(?:^|\s)amd\s+radeon(?:\(tm\))?\s+graphics\b/i;
+const INTEL_INTEGRATED_RE = /\b(?:uhd|hd|iris|xe)\s*graphics\b|\bintel(?:\(r\))?\s+(?:arc(?:\(tm\))?\s+)?graphics\b|\barc(?:\(tm\))?\s+(?:1[34]0[vt])\b/i;
 
 function classifyDisplayAdapter(row = {}) {
   const name = String(row.name || '').trim();
@@ -256,4 +259,4 @@ function antiCheatComponents(gameDir) {
 function antiCheatPresent(gameDir) {
   return antiCheatComponents(gameDir).length > 0;
 }
-module.exports = { assertGameClosed, executableLocked, gameImagesInUse, matchingProcesses, queryNvidiaSmi, classifyDisplayAdapter, displayAdapters, assertNeuralGpu, gpuInfo, gpuSupported, gpuModelSupported, driverSupported, driverNeuralFault, driverNames, antiCheatComponents, antiCheatPresent };
+module.exports = { parseDriverNumber, assertGameClosed, executableLocked, gameImagesInUse, matchingProcesses, queryNvidiaSmi, classifyDisplayAdapter, displayAdapters, assertNeuralGpu, gpuInfo, gpuSupported, gpuModelSupported, driverSupported, driverNeuralFault, driverNames, antiCheatComponents, antiCheatPresent };

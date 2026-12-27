@@ -2,10 +2,11 @@
 
 const SCHEMA = 'neuralframe-game-preset';
 const {parseBuilds} = require('./preset-builds');
+const plugin = require('../shared/mfg-plugin-settings');
 const VERSION = 1;
 const MAX_PRESET_BYTES = 160 * 1024;
 const classicRoutes = ['native','feeder','renodx','optiscaler'];
-const componentRoutes = ['anr','anr-addon','sm86','sm86-delta','xemfg','xemfg-optiscaler','optifg','mfg-scene-feed'];
+const componentRoutes = ['anr','anr-addon','sm86','sm86-delta','xemfg','xemfg-optiscaler','optifg','mfg-scene-feed','mfg-renodx-standalone'];
 const supportedRoutes = new Set([...classicRoutes,...componentRoutes,'encore','wuwa-proxy','streamline']);
 const PRIVATE_KEYS = new Set(['dir','directory','exePath','path','file','filePath','token','activity','logs','diagnosticLogging']);
 function fail(message) { throw Error(message); }
@@ -58,16 +59,7 @@ const encoreFields = {neuralMode,neuralModelId:id,runtimeFiles:require('../share
   dlssRenderScale:oneOf('game','dlaa','ultra','quality','balanced','performance','ultra-performance','custom'),dlssCustomScale:number(33,100,true)};
 const advancedFields = {model:number(0,2,true),structure:number(0,2),tone:number(0,2),character:number(-1,2),characterMask:bool};
 function record(value) { return value && typeof value==='object' && !Array.isArray(value); }
-function normalizePresetModel(input, pinned = false) {
-  const next = {...input};
-  if (next.neuralMode === 'oct2026_faster') {
-    next.neuralMode = 'latest_compatible';
-    if (!pinned && next.neuralModelId === undefined) next.neuralModelId = '310.8.SF-v2';
-  }
-  if (next.neuralModelId === '310.9.16-oct2026') next.neuralModelId = '310.8.SF-v2';
-  if (!pinned && next.neuralMode === 'legacy' && next.neuralModelId === undefined) next.neuralModelId = '310.8.0-RTX40';
-  return next;
-}
+const { normalizePresetModel } = require('../shared/preset-model');
 function checked(key,value,validate) {
   if (!validate(value)) fail('预设参数无效：'+key);
   return value;
@@ -106,6 +98,16 @@ function settings(route,value, imported = false) {
   } else if (route==='encore') {
     if (source.encore !== undefined) result.encore=fields('encore',source.encore,encoreFields,!!source.components?.['dlss-nr']);
     if (source.encorePackageId !== undefined) result.encorePackageId=checked('encorePackageId',source.encorePackageId,packageId);
+  } else if (route==='mfg-renodx-standalone') {
+    const reno = require('../shared/renodx-mfg');
+    result.graphics = reno.parse(source.graphics);
+    // Replacing game-owned DLLs always requires a choice on this machine.
+    delete result.graphics.milesRuntimePair;
+    if (result.graphics.renoPackageId === reno.legacyPack) {
+      for (const key of ['sceneFrameGeneration','sceneForce','sceneJitter']) delete result.graphics[key];
+    }
+    if (result.graphics.neural && source.neuralModelId !== undefined)
+      result.neuralModelId = checked('neuralModelId',source.neuralModelId,id);
   } else if (source.graphics !== undefined && route==='xemfg-optiscaler') {
     const graphics=fields('graphics',source.graphics,{mfgPackageId:packageId});
     if (Object.keys(graphics).length) result.graphics=graphics;
@@ -114,12 +116,12 @@ function settings(route,value, imported = false) {
     if (route.startsWith('anr')) graphicsFields.sceneCut=bool;
     if (route==='anr') graphicsFields.neural=bool;
     if (route==='xemfg') Object.assign(graphicsFields,{xeMode:oneOf('auto','compatibility'),mfgPackageId:packageId,intelPackageId:packageId});
-    if (route==='mfg-scene-feed') Object.assign(graphicsFields,{mfgPackageId:packageId,intelPackageId:packageId});
+    if (route==='mfg-scene-feed') Object.assign(graphicsFields,{mfgPackageId:packageId,intelPackageId:packageId,useOptiScaler:bool});
     if (route.startsWith('sm86')) {
       // A portable preset may refer to a build that has not been downloaded
       // on this machine. The installer resolves the exact digest at preview.
       const build=source.graphics?.buildId ?? route;
-      const bundled=require('./runtime-catalog.json').packs.some(p=>p.id===build && p.component===route);
+      const bundled=typeof build==='string' && require('../shared/sm86-preset-builds.json')[build]===route;
       if (!bundled && !(typeof build==='string' && build.startsWith(route+'-patch-') &&
           /^[a-f0-9]{64}$/.test(build.slice((route+'-patch-').length)))) fail('所选 sm86 版本与当前路线不匹配。');
       graphicsFields.buildId=oneOf(build);
@@ -132,7 +134,19 @@ function settings(route,value, imported = false) {
         value.every(oneOf('sr','rr','fg','streamline'));
     }
     result.graphics=fields('graphics',source.graphics,graphicsFields);
+    if (route==='mfg-scene-feed' && result.graphics.useOptiScaler &&
+        (result.graphics.multiplier !== undefined || result.graphics.intelPackageId !== undefined))
+      fail('插件模式使用配套运行库，倍率请在 OptiScaler 游戏内菜单设置。');
     if (result.graphics.engine==='XeSS' && result.graphics.multiplier>4) fail('预设参数无效：graphics.multiplier');
+  }
+  if (route === 'xemfg-optiscaler' || route === 'mfg-scene-feed' && result.graphics?.useOptiScaler) {
+    const graphics = result.graphics || {};
+    const {hostEntry,supplementFg,pluginSettings} = source.graphics || {};
+    if (hostEntry !== undefined) graphics.hostEntry = checked('graphics.hostEntry',hostEntry,oneOf(...plugin.entries));
+    if (supplementFg !== undefined) graphics.supplementFg = checked('graphics.supplementFg',supplementFg,bool);
+    const portable = plugin.parse(pluginSettings, {capture:!imported, scene:route === 'mfg-scene-feed'});
+    if (Object.keys(portable).length) graphics.pluginSettings = portable;
+    if (Object.keys(graphics).length) result.graphics = graphics;
   }
   if (source.components !== undefined) {
     checked('components',source.components,record);

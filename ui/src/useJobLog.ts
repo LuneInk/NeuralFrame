@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { getBridge } from "./bridge.ts";
-import { gamePathKey } from "./domain.ts";
+import { gamePathKey } from "./gameIdentity.ts";
 import { locale, t } from "./i18n.ts";
 
 const labels: Record<string, string> = {
@@ -118,23 +118,42 @@ export function createJobEventHandler(
   };
 }
 
-export function useJobLog(gameDir: string) {
-  const [byGame, setByGame] = useState(() => new Map<string, JobEntry[]>());
-  const sequence = useRef(0);
+// Start collecting events at launch, even if the games page was never opened.
+// Only the selected editor subscribes to its own entries.
+function createLogStore() {
+  let byGame = new Map<string, JobEntry[]>();
+  let sequence = 0;
+  const listeners = new Set<() => void>();
+  function update(apply: (previous: Map<string, JobEntry[]>) => Map<string, JobEntry[]>) {
+    byGame = apply(byGame);
+    listeners.forEach(notify => notify());
+  }
+  return {
+    listen: () => getBridge().onJob(createJobEventHandler(update, () => ++sequence)),
+    subscribe(notify: () => void) {
+      listeners.add(notify);
+      return () => { listeners.delete(notify); };
+    },
+    get: (key: string) => byGame.get(key) ?? emptyLog,
+    clear: (key: string) => update(previous => {
+      const next = new Map(previous);
+      next.delete(key);
+      return next;
+    }),
+  };
+}
+
+export function useJobLogStore() {
+  const [store] = useState(createLogStore);
+  useEffect(store.listen, [store]);
+  return store;
+}
+
+export function useJobLog(store: ReturnType<typeof useJobLogStore>, gameDir: string) {
   const language = locale();
-  const target = gamePathKey(gameDir);
-  const entries = byGame.get(target) ?? emptyLog;
-  useEffect(
-    () =>
-      getBridge().onJob(
-        createJobEventHandler(setByGame, () => ++sequence.current, () => Date.now()),
-      ),
-    [],
-  );
-  const { rows, lines } = useMemo(() => presentJobLog(entries, language), [entries, language]);
-  return { rows, lines, clear: () => setByGame(previous => {
-    const next = new Map(previous);
-    next.delete(target);
-    return next;
-  }) };
+  const key = gamePathKey(gameDir);
+  const entries = useSyncExternalStore(store.subscribe, () => store.get(key));
+  return useMemo(() => ({
+    ...presentJobLog(entries, language), clear: () => store.clear(key),
+  }), [entries, language, store, key]);
 }

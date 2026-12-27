@@ -360,11 +360,15 @@ function planEditedMove(dir, manifest, filtered, index, source, original, owned)
   filtered.added.push(added);
 }
 
+const sidecarHandlers = cfgPaths.createSharedConfigHandlers('wuwa-proxy');
+
 function isSharedConfig(dir, manifest, rel) {
+  if (manifest.mfgSidecars && sidecarHandlers.isSharedConfig(dir, manifest, rel)) return true;
   return Boolean(manifest[editedMoves]?.some(move => move.to === key(path.join(dir, rel))));
 }
 
 async function restoreSharedConfig(dir, manifest, rel) {
+  if (manifest.mfgSidecars && await sidecarHandlers.restoreSharedConfig(dir, manifest, rel)) return true;
   const file = key(path.join(dir, rel));
   const move = manifest[editedMoves]?.find(item => item.from === file || item.to === file);
   if (!move) return false;
@@ -990,6 +994,18 @@ async function configure(dir, root, scan, config, onLog) {
   const previousModFolder = cfgPaths.usesModFolder(installedEngine);
   const targetControlRel = cfgPaths.controlRelName(targetModFolder);
   const targetUiRel = cfgPaths.uiConfigRelName(targetModFolder);
+  // Auxiliary settings are outside the no-index channel's adjacent-file list.
+  // Never expand its write scope or claim launcher/RTXManager files.
+  const sidecars = index ? cfgPaths.planSidecars({
+    local:name => journal.safePath(dir, path.relative(dir,path.join(bin,name))),
+    manifest, prevEngine:installedEngine, targetModFolder,
+    check(from,to) {
+      for (const file of [from,to]) {
+        if (index.has(key(file)) || ownership.ownerFor(file, {proxyTrackedByNeuralFrame:legacy.proxyTrackedByNeuralFrame}))
+          throw fail('现有 MFG 设置由启动器或其他管理器维护，已保留原件：' + path.basename(file));
+      }
+    },
+  }) : [];
   const targetControl = targetModFolder ? modControl : rootControl;
   const otherControl = targetModFolder ? rootControl : modControl;
   const targetUiFile = targetModFolder ? modUiFile : rootUiFile;
@@ -1167,6 +1183,7 @@ async function configure(dir, root, scan, config, onLog) {
       await cfgPaths.removeMigratedControl(manifest, dir, otherControl, otherControlInitialHash);
       allowControlWrite(otherControl, null);
     }
+    await cfgPaths.commitSidecars({manifest,gameDir:dir,plans:sidecars});
     if (!targetModFolder) cfgPaths.removeEmptyModFolder(bin);
     manifest.mfgControlRel = targetControlRel;
     if (advanced.diagnosticLogging !== undefined || migrateUi || fs.existsSync(targetUiFile))

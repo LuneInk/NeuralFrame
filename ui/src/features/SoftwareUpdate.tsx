@@ -8,8 +8,10 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { getBridge } from "../bridge";
-import { Modal, Row, Switch } from "../components";
-import { errorText, size } from "../domain";
+import { Modal, Row } from "../components";
+import { Switch } from "../components/GlassFields";
+import { GlassButton } from "../components/GlassControls";
+import { errorText, size } from "../gameIdentity";
 import { t } from "../i18n";
 import { releaseText } from "./softwareUpdateStatus";
 import type { MessageFn, UpdateInfo } from "../types";
@@ -165,14 +167,13 @@ export function SoftwareUpdate({
           }
         >
           {(result?.newer || result?.notes) && (
-            <button onClick={() => onOpen(true)}>
+            <GlassButton size="sm" onClick={() => onOpen(true)}>
               {t(result.newer ? "查看更新" : "版本说明")}
-            </button>
+            </GlassButton>
           )}
-          {result?.status !== "manual" && <button type="button" disabled={!!task || downloading || saving} onClick={() => void act("check")}>
-            <RefreshCw size={15} className={task === "check" ? "refresh-spinning" : undefined} aria-hidden="true" />
+          {result?.status !== "manual" && <GlassButton size="sm" loading={task === "check"} disabled={!!task || downloading || saving} icon={<RefreshCw size={15} />} onClick={() => void act("check")}>
             {t(task === "check" ? "检查中…" : "检查更新")}
-          </button>}
+          </GlassButton>}
         </Row>
         {result?.status !== "manual" && (linux || result?.platform?.startsWith("windows-")) && <Row label={t("自动预下载更新")}
           hint={t("启动或检查更新时，后台下载并校验新版本。不会自动安装或重启。关闭后停止本次自动下载。")}>
@@ -185,10 +186,9 @@ export function SoftwareUpdate({
             label={t("恢复上一版本")}
             hint={t("使用更新前保留的 AppImage 备份并重启。")}
           >
-            <button type="button" disabled={!!task || downloading || saving} onClick={() => void act("rollback")}>
-              <RotateCcw size={15} aria-hidden="true" />
+            <GlassButton size="sm" icon={<RotateCcw size={15} />} disabled={!!task || downloading || saving} onClick={() => void act("rollback")}>
               {t("恢复并重启")}
-            </button>
+            </GlassButton>
           </Row>
         )}
       </div>
@@ -198,14 +198,12 @@ export function SoftwareUpdate({
         </p>
       )}
       <div className="settings-update-links">
-        <button type="button" onClick={() => void openProjectLink("github", message)}>
-          <ExternalLink size={14} aria-hidden="true" />
+        <GlassButton size="sm" icon={<ExternalLink size={14} />} onClick={() => void openProjectLink("github", message)}>
           GitHub
-        </button>
-        <button type="button" onClick={() => void openProjectLink("releases", message)}>
-          <ExternalLink size={14} aria-hidden="true" />
+        </GlassButton>
+        <GlassButton size="sm" icon={<ExternalLink size={14} />} onClick={() => void openProjectLink("releases", message)}>
           {t("版本发布与更新说明")}
-        </button>
+        </GlassButton>
       </div>
       {open && result && (
         <Modal
@@ -217,44 +215,41 @@ export function SoftwareUpdate({
             setError("");
             onOpen(false);
           }}
-          footer={
+          footer={dismiss =>
             <>
-              <button
-                type="button"
+              <GlassButton
+                size="sm"
                 disabled={task === "apply"}
-                onClick={() => {
-                  setError("");
-                  onOpen(false);
-                }}
+                onClick={dismiss}
               >
                 {t(result.newer ? "稍后再说" : "关闭")}
-              </button>
+              </GlassButton>
               {result.newer && downloading && (
-                <button type="button" onClick={() => void getBridge().cancelUpdateDownload().catch(cause => setError(errorText(cause)))}>
+                <GlassButton size="sm" onClick={() => void getBridge().cancelUpdateDownload().catch(cause => setError(errorText(cause)))}>
                   {t("取消下载")}
-                </button>
+                </GlassButton>
               )}
               {result.newer &&
                 (result.canInstall ? (
-                  <button
-                    type="button"
-                    className="primary"
+                  <GlassButton
+                    size="sm"
+                    variant="tinted"
+                    icon={<Download size={15} />}
                     disabled={!!task || downloading || saving}
                     onClick={() =>
                       void act(result.staged ? "apply" : "download")
                     }
                   >
-                    <Download size={15} aria-hidden="true" />
                     {t(downloading ? "正在下载…" : action)}
-                  </button>
+                  </GlassButton>
                 ) : (
-                  <button
-                    type="button"
+                  <GlassButton
+                    size="sm"
+                    icon={<ExternalLink size={15} />}
                     onClick={() => void openProjectLink("releases", setError)}
                   >
-                    <ExternalLink size={15} aria-hidden="true" />
                     {t("打开发行页")}
-                  </button>
+                  </GlassButton>
                 ))}
             </>
           }

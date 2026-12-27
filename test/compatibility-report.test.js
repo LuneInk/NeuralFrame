@@ -183,7 +183,7 @@ test('batch IPC evaluates default executable, effective API, hardware and instal
   assert.equal(byName.Plain.recommendedRoute, '');
   assert.match(byName.Plain.message, /实验性.*手动选择/);
   assert.equal(byName.Plain.driverHint, 'afmf-fullscreen');
-  assert.deepEqual(byName.Native.routes, ['xemfg']);
+  assert.deepEqual(byName.Native.routes, ['xemfg', 'xemfg-optiscaler']);
   assert.equal(byName.Native.recommendedRoute, 'xemfg');
   assert.equal(byName.Native.driverHint, null);
   assert.equal(byName.Protected.status, 'verify');
@@ -435,7 +435,9 @@ test('Vulkan/Proton and ANR GPU requirements narrow the batch component list', (
   assert.equal(needsRestore.status,'verify');
   assert.match(needsRestore.message,/恢复原始文件/);
   assert.equal(needsRestore.recommendedRoute,undefined);
-  assert.deepEqual(assess({...input, linux:true, proton:true, hardware:{gpu:{name:'NVIDIA GeForce RTX 4080', nvidiaPresent:true}}}).routes, ['xemfg']);
+  const proton = assess({...input, linux:true, proton:true, hardware:{gpu:{name:'NVIDIA GeForce RTX 4080', nvidiaPresent:true}}});
+  assert.deepEqual(proton.routes, ['xemfg','mfg-renodx-standalone']);
+  assert.equal(proton.recommendedRoute, 'xemfg', 'standalone RenoDX is manual-only');
   const newer = assess({...input, hardware:{gpu:{name:'AMD Radeon RX 6800', nvidiaPresent:false}}});
   assert.ok(newer.routes.includes('anr'));
   assert.ok(!newer.routes.includes('anr-addon'));

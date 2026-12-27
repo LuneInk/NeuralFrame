@@ -12,7 +12,7 @@ const { expect } = require('@playwright/test');
 const { launchFixture } = require('../test/fixtures/launch-electron.cjs');
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
-const nav = (page, name) => button(page.getByRole('navigation'), name).click();
+const nav = (page, name) => page.getByRole('navigation').getByRole('tab', {name, exact:true}).click();
 
 function buildNineGames() {
   const mk = (key, name, launcher, cached, extra = {}) => ({
@@ -194,7 +194,7 @@ async function checkFiltersGroupingAndBilingual(page) {
   await settings.getByRole('switch', { name: 'Group games by platform', exact: true }).click();
   await settings.getByRole('tab', { name: 'Appearance' }).click();
   await settings.getByRole('combobox', { name: 'Language', exact: true }).click();
-  await page.getByRole('option', { name: '简体中文', exact: true }).click();
+  await page.getByRole('option', { name: 'Simplified Chinese', exact: true }).click();
   await nav(page, '游戏');
   await expect(list.locator('.game-group-name')).toHaveCount(0);
   assert.equal(await page.evaluate(() => window.qa.audit().gameLists), readsBeforeGroup, 'toggling grouping back off must not rescan library');
@@ -233,7 +233,7 @@ async function checkFiltersGroupingAndBilingual(page) {
   });
   await rows.filter({ hasText: 'New Truck Simulator' }).click({ button: 'right' });
   await expect(rows).toHaveCount(2);
-  await expect(filters.getByRole('combobox', { name: 'DLSS 状态', exact: true })).toHaveAttribute('data-value', 'version:2.2.16');
+  await expect(filters.getByRole('combobox', { name: 'DLSS 状态', exact: true })).toContainText('2.2.16');
 
   // Restore clean 9-game fixture state for subsequent checks.
   await clearBtn.click();
@@ -258,7 +258,7 @@ async function checkContextMenusAndRestoreGuards(page) {
   // Right-click menu on second row must NOT auto-select it, and copies path cleanly.
   await page.evaluate(() => window.qa.setNextGameMenuChoice('copy'));
   await secondRow.click({ button: 'right' });
-  await expect(page.locator('.toast').filter({ hasText: '已复制路径' })).toBeVisible();
+  await expect(page.locator('[data-slot="toast"]').filter({ hasText: '已复制路径' })).toBeVisible();
   assert.equal(await page.locator('.game-identity h1').innerText(), selectedBefore, 'right-click must not change selection by itself');
   let audit = await page.evaluate(() => window.qa.audit());
   const firstMenu = audit.gameMenus.at(-1);
@@ -273,7 +273,7 @@ async function checkContextMenusAndRestoreGuards(page) {
     window.qa.setNextGameMenuChoice('copy');
   });
   await secondRow.click({ button: 'right' });
-  await expect(page.locator('.toast.toast-error').filter({ hasText: 'Clipboard unavailable' })).toBeVisible();
+  await expect(page.locator('[data-slot="toast"][data-type="error"]').filter({ hasText: 'Clipboard unavailable' })).toBeVisible();
   await page.evaluate(() => window.qa.setClipboardUnavailable(false));
 
   // Open directory, single-game scan (no full library reload), poster update, and details switch.
@@ -334,6 +334,32 @@ async function checkContextMenusAndRestoreGuards(page) {
   await expect(rows).toHaveCount(8);
   assert.equal(await page.evaluate(() => window.qa.audit().hiddenDirs?.at(-1)), firstMenu.dir);
 
+  // Hidden games are managed directly in the GameBrowser filter, with quick restore & Toast undo.
+  const filterBtn = page.getByRole('button', { name: '筛选游戏', exact: true });
+  await filterBtn.click();
+  const hiddenChip = page.locator('#game-list-filters .quick-filters').getByRole('button', { name: /已隐藏 1/ });
+  await expect(hiddenChip).toBeVisible();
+  await hiddenChip.click();
+  await expect(rows).toHaveCount(1);
+  await rows.first().click();
+  await expect(page.locator('.game-hidden-banner')).toBeVisible();
+  await page.locator('.game-row-restore').first().click();
+  await expect(rows).toHaveCount(9);
+  assert.equal(await page.evaluate(() => window.qa.audit().unhiddenDirs?.at(-1)), firstMenu.dir);
+  await filterBtn.click();
+
+  // Hide again and test Toast Undo, then hide once more to leave 8 active rows for downstream assertions.
+  await page.evaluate(() => window.qa.setNextGameMenuChoice('hide'));
+  await secondRow.click({ button: 'right' });
+  await button(hideDialog, '隐藏').click();
+  await expect(rows).toHaveCount(8);
+  await page.locator('[data-slot="toast-action"]', { hasText: '撤销' }).first().click();
+  await expect(rows).toHaveCount(9);
+  await page.evaluate(() => window.qa.setNextGameMenuChoice('hide'));
+  await secondRow.click({ button: 'right' });
+  await button(hideDialog, '隐藏').click();
+  await expect(rows).toHaveCount(8);
+
   // Keyboard context menu (Shift+F10) on Home favorite GameCard passes keyboard: true.
   await nav(page, '首页');
   const favCard = page.locator('#home-favorites .home-game-card').first();
@@ -358,12 +384,12 @@ async function checkWarningsSessionLogUpdatesAndLargeLibrary(page) {
     });
   });
   await page.locator('.apply-bar').getByRole('button', { name: '更多操作' }).click();
-  await page.locator('.apply-bar').getByRole('button', { name: '重新检测文件', exact: true }).click();
+  await page.getByRole('menuitem', { name: '重新检测文件', exact: true }).click();
   await expect(setup.getByRole('alert')).toContainText('Mod Organizer');
   await expect(setup.locator('.route-cards button:enabled')).toHaveCount(0);
   await expect(page.locator('.apply-bar .primary')).toBeDisabled();
   await page.locator('.apply-bar').getByRole('button', { name: '更多操作' }).click();
-  await expect(page.locator('.apply-bar').getByRole('button', { name: '一键卸载并恢复' })).toBeEnabled();
+  await expect(page.getByRole('menuitem', { name: '一键卸载并恢复' })).toBeEnabled();
   await page.keyboard.press('Escape');
 
   // Busy guard: even if a menu still returns 'restore' during an active operation,
@@ -462,13 +488,13 @@ async function checkWarningsSessionLogUpdatesAndLargeLibrary(page) {
     window.qa.setApiSaveFailure(true);
   });
   await page.locator('.apply-bar').getByRole('button', { name: '更多操作' }).click();
-  await page.locator('.apply-bar').getByRole('button', { name: '重新检测文件', exact: true }).click();
+  await page.getByRole('menuitem', { name: '重新检测文件', exact: true }).click();
   await expect(setup.getByRole('alert')).toHaveCount(0);
   const apiSelect = setup.getByRole('combobox', { name: '渲染 API', exact: true });
   await apiSelect.click();
   await page.getByRole('option', { name: 'DirectX 11', exact: true }).click();
-  await expect(page.locator('.toast.toast-error').filter({ hasText: '无法保存渲染 API 选择' })).toBeVisible();
-  await expect(apiSelect).toHaveAttribute('data-value', 'auto');
+  await expect(page.locator('[data-slot="toast"][data-type="error"]').filter({ hasText: '无法保存渲染 API 选择' })).toBeVisible();
+  await expect(apiSelect).toHaveText(/^自动/);
   await page.evaluate(() => window.qa.setApiSaveFailure(false));
 
   // History XSS safety, raw text copy without HTML entity escaping, load failure, and empty state.
@@ -588,7 +614,7 @@ async function checkWarningsSessionLogUpdatesAndLargeLibrary(page) {
   await nav(page, 'Settings');
   await settings.getByRole('tab', { name: 'Appearance' }).click();
   await settings.getByRole('combobox', { name: 'Language', exact: true }).click();
-  await page.getByRole('option', { name: '简体中文', exact: true }).click();
+  await page.getByRole('option', { name: 'Simplified Chinese', exact: true }).click();
   await settings.getByRole('tab', { name: '软件更新' }).click();
   await button(settings, 'GitHub').click();
   await button(settings, '版本发布与更新说明').click();
@@ -596,7 +622,7 @@ async function checkWarningsSessionLogUpdatesAndLargeLibrary(page) {
 
   await page.evaluate(() => window.qa.setProjectLinkFailure(true));
   await button(settings, '版本发布与更新说明').click();
-  await expect(page.locator('.toast.toast-error').filter({ hasText: '无法打开项目链接' })).toBeVisible();
+  await expect(page.locator('[data-slot="toast"][data-type="error"]').filter({ hasText: '无法打开项目链接' })).toBeVisible();
   await page.evaluate(() => window.qa.setProjectLinkFailure(false));
 
   // Large library search performance & accuracy (1,000 synthetic entries).

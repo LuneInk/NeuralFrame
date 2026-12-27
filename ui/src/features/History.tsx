@@ -1,17 +1,21 @@
+import { CopyTextButton } from "./CopyChip";
+import { usePanelToggle } from "../menuFocus";
 import { t, dateTime, locale } from "../i18n";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
-  Copy,
   FolderOpen,
   Trash2,
   ChevronRight,
 } from "lucide-react";
 import { getBridge } from "../bridge";
 import { useWindowReturn } from "../useWindowReturn";
-import { Empty, Loading, PathText, RecordSummary, Select } from "../components";
-import { LibrarySearch } from "../GlassControls";
-import { errorText, frameRouteLabels, gamePathKey, profiles, resourcePresets } from "../domain";
+import { Empty, Loading, PathText, RecordSummary } from "../components";
+import { Select } from "../Select";
+import { GlassButton } from "../components/GlassControls";
+import { LibrarySearch } from "../TextFields";
+import { errorText, frameRouteLabels, gamePathKey } from "../gameIdentity";
+import { profiles, resourcePresets } from "../domain";
 import type { Game, HistoryRow, MessageFn } from "../types";
 
 const actionNames: Record<string, string> = {
@@ -112,6 +116,8 @@ const HistoryEntry = memo(function HistoryEntry({
   message: MessageFn;
 }) {
   const changes = changeSummary(row);
+  const chevron = useRef<SVGSVGElement>(null);
+  const detail = usePanelToggle(open => onToggle(row.id, open), chevron);
   const preview = [historyRoute(row), changes].filter(Boolean).join(" · ");
   const actionTone = row.action === "install" ? "ok"
     : row.action === "component-update" ? "neural"
@@ -122,10 +128,10 @@ const HistoryEntry = memo(function HistoryEntry({
     <details
       className="history-entry"
       open={expanded}
-      onToggle={(event) => onToggle(row.id, event.currentTarget.open)}
+      onToggle={(event) => detail.toggle(event.currentTarget.open)}
     >
       <RecordSummary>
-        <ChevronRight size={15} aria-hidden="true" />
+        <ChevronRight ref={chevron} size={15} aria-hidden="true" />
         <strong className="history-name" title={row.name || row.dir}>{row.name || row.dir}</strong>
         <span className="history-preview" title={preview}>{preview}</span>
         <time dateTime={row.date}>{dateTime(row.date)}</time>
@@ -133,8 +139,8 @@ const HistoryEntry = memo(function HistoryEntry({
           {t(actionNames[row.action] || row.action)}
         </span>
       </RecordSummary>
-      {expanded && (
-        <div className="history-body">
+      {(expanded || detail.closing) && (
+        <div className="history-body" {...detail.body}>
           <dl className="history-metadata">
             <dt>{t("文件变更")}</dt>
             <dd>{changes}</dd>
@@ -194,15 +200,17 @@ const HistoryEntry = memo(function HistoryEntry({
           )}
           <div className="inline-actions">
             {matchedDir && onOpenGame ? (
-              <button
-                type="button"
+              <GlassButton
+                size="sm"
+                icon={<ArrowRight size={15} />}
                 onClick={() => onOpenGame(matchedDir)}
               >
-                <ArrowRight size={16} />
                 {t("前往游戏配置")}
-              </button>
+              </GlassButton>
             ) : null}
-            <button
+            <GlassButton
+              size="sm"
+              icon={<FolderOpen size={15} />}
               onClick={() => {
                 void getBridge()
                   .open(row.dir)
@@ -212,20 +220,10 @@ const HistoryEntry = memo(function HistoryEntry({
                   .catch((e) => message(errorText(e), "error"));
               }}
             >
-              <FolderOpen size={16} />
               {t("打开游戏目录")}
-            </button>
-            <button
-              onClick={() => {
-                void getBridge()
-                  .copyText(JSON.stringify(row, null, 2))
-                  .then(ok => message(t(ok ? "记录已复制。" : "复制失败"), ok ? "ok" : "error"))
-                  .catch((e) => message(errorText(e), "error"));
-              }}
-            >
-              <Copy size={16} />
-              {t("复制完整记录")}
-            </button>
+            </GlassButton>
+            <CopyTextButton source={row} getText={() => JSON.stringify(row, null, 2)}
+              label={t("复制完整记录")} success={t("记录已复制。")} message={message}/>
           </div>
         </div>
       )}
@@ -308,16 +306,6 @@ export function History({
     (!action || row.action === action) && (!search || text.includes(search)),
   ).map(item => item.row), [rows, searchIndex, isFiltered, action, search]);
 
-  const copyHistory = async (includePaths: boolean) => {
-    const entries = includePaths ? rows : filtered;
-    if (!entries?.length) return;
-    try {
-      const ok = await getBridge().copyText(formatHistoryRows(entries, includePaths));
-      if (!ok) return message(t("复制失败"), "error");
-      message(includePaths ? t("历史记录已复制") : t("已复制 {0} 条摘要，已隐去绝对路径。", [entries.length]), "ok");
-    } catch (e) { message(errorText(e), "error"); }
-  };
-
   return (
     <div className="page-scroll history-page">
       <div className="section-toolbar">
@@ -325,19 +313,20 @@ export function History({
           <p className="muted">{t("查看组件变更、安装配置与恢复记录。")}</p>
         </div>
         <div className="inline-actions">
-          {isFiltered && <button
-            disabled={!filtered?.length}
-            data-tooltip={t("复制当前筛选结果的摘要，隐去绝对路径")}
-            onClick={() => void copyHistory(false)}
-          >
-            <Copy size={16} />{t("复制筛选结果（{0}）", [filtered?.length || 0])}
-          </button>}
-          <button disabled={!rows?.length} data-tooltip={t("包含全部记录及文件路径")} onClick={() => void copyHistory(true)}>
-            <Copy size={16} />{t("复制全部历史")}
-          </button>
+          {isFiltered && <CopyTextButton source={filtered} disabled={!filtered?.length}
+            label={t("复制筛选结果（{0}）", [filtered?.length || 0])}
+            tooltip={t("复制当前筛选结果的摘要，隐去绝对路径")}
+            getText={() => formatHistoryRows(filtered || [], false)}
+            success={t("已复制 {0} 条摘要，已隐去绝对路径。", [filtered?.length || 0])} message={message}/>}
+          <CopyTextButton source={rows} disabled={!rows?.length}
+            label={t("复制全部历史")} tooltip={t("包含全部记录及文件路径")}
+            getText={() => formatHistoryRows(rows || [], true)}
+            success={t("历史记录已复制")} message={message}/>
 
-          <button
-            className="danger"
+          <GlassButton
+            size="sm"
+            variant="danger"
+            icon={<Trash2 size={15} />}
             disabled={!rows?.length && !warning}
             onClick={() => {
               void (async () => {
@@ -362,9 +351,8 @@ export function History({
               })();
             }}
           >
-            <Trash2 size={16} aria-hidden="true" />
             {t("清除历史")}
-          </button>
+          </GlassButton>
         </div>
       </div>
       <div className="history-filters">
@@ -396,7 +384,7 @@ export function History({
           </small>
         )}
       </div>
-      {error && <p className="error" role="alert">{t(error)} <button type="button" onClick={() => void load()}>{t("重试")}</button></p>}
+      {error && <p className="error" role="alert">{t(error)} <GlassButton size="sm" onClick={() => void load()}>{t("重试")}</GlassButton></p>}
       {warning && <p className="error" role="alert">{t("部分历史记录无法读取。")}</p>}
       {!rows ? (
         !error && <Loading skeleton="rows" />
@@ -404,9 +392,9 @@ export function History({
         <Empty>
           <p>{rows.length ? t("没有匹配的记录。") : t("暂无操作记录。")}</p>
           {rows.length > 0 && (query || action) && (
-            <button type="button" onClick={() => { setQuery(""); setAction(""); searchInput.current?.focus(); }}>
+            <GlassButton size="sm" onClick={() => { setQuery(""); setAction(""); searchInput.current?.focus(); }}>
               {t("清空筛选")}
-            </button>
+            </GlassButton>
           )}
         </Empty>
       ) : (

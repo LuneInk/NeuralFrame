@@ -12,6 +12,7 @@ export type Game = {
   appid?: string | null;
   storeId?: string | null;
   favorite?: boolean;
+  hidden?: boolean;
   movedFrom?: string;
   hero?: string | null;
   tile?: string | null;
@@ -136,14 +137,20 @@ export type MfgAdvanced = {
   model?: number; structure?: number; tone?: number; characterMask?: boolean; character?: number; diagnosticLogging?: boolean;
 };
 export type NativeRuntimeKind = "sr" | "rr" | "fg" | "streamline";
-export type GraphicsRouteSettings = {
+export type GraphicsRouteSettings = Partial<import("../../src/shared/renodx-mfg.js").RenoSettings> & {
+  pluginSettings?:import("../../src/shared/mfg-plugin-settings.js").PluginSettings;
+  hostEntry?:string;
+  bilingualHost?:boolean; supplementFg?:boolean;
+  neuralModelId?:string;
   neural?:boolean; multiplier?:number; sceneCut?:boolean; engine?:"DLSS"|"XeSS";
   buildId?:string; mfgPackageId?:string; srMode?:string; dlssQuality?:"Quality"|"Performance"; xessQuality?:"Quality"|"Performance"; rrMode?:"Off"|"Mixed"|"Performance";
-  xeMode?:"auto"|"compatibility"; intelPackageId?:string; upgradeHost?:boolean; nativeRuntimes?:NativeRuntimeKind[];
+  xeMode?:"auto"|"compatibility"; intelPackageId?:string; upgradeHost?:boolean; useOptiScaler?:boolean; nativeRuntimes?:NativeRuntimeKind[];
 };
-export type GraphicsRouteStatus = Omit<GraphicsRouteSettings,"multiplier"|"engine"> & {
+export type GraphicsRouteStatus = Omit<GraphicsRouteSettings,"multiplier"|"engine"|"dynamic"> & {
+  input?:"native"|"streamline"|"dlss"|"scene";
   route:string; exePath:string; filesPresent:boolean; error?:string; providerVersion?:string; intelVersion?:string; driverDefault?:boolean;
-  hostVersion?:string; controlRel?:string; vendor?:"nvidia"|"xemfg";
+  supplementManual?:string; supplementPlan?:"fg"|"fg-sr";
+  pluginInput?:string; hostVersion?:string; controlRel?:string; streamlineInstalled?:boolean; xeMfgInstalled?:boolean; vendor?:"nvidia"|"xemfg";
   multiplier?:number|null; enabled?:boolean|null; dynamic?:boolean|null; engine?:"DLSS"|"XeSS"|"FSR FG";
 };
 export type Status = {
@@ -258,12 +265,18 @@ export type GameExecutable = {
   hasXeMfgDlssRrDx12?: boolean; hasXeMfgDlssRrVk?: boolean;
   xeMfgOptiHost?: "dx12"|"dx12-vulkan"|null;
   xeMfgHostCurrent?:boolean;
+  xeMfgHostVersion?:string;
+  xeMfgBilingualHost?:boolean;
+  sceneFeedHost?:boolean;
+  xeMfgVulkanUpgrade?:boolean;
   optiFgHost?:boolean; hasOptiFgDx12Upscaler?:boolean; optiFgInputs?:string[];
   hasOptiScalerConfig?:boolean;
   hasNativeFg?: boolean;
   hasNativeDlssFg?: boolean;
-  hasGameStreamlineFg?: boolean;
+  hasGameStreamlineFg?: boolean; hasGameStreamline?: boolean; legacyStreamline?: boolean;
+  renoDefaults?: Partial<import("../../src/shared/renodx-mfg.js").RenoSettings>;
   steamMiles?: boolean;
+  milesPairAvailable?: boolean;
   sm86NativeKinds?: NativeRuntimeKind[];
   hasAnrAddonHost?: boolean;
   classicMfgIssue?: string | null;
@@ -536,6 +549,7 @@ export type Library = {
   warnings?: string[];
   runtimePacks: {
     repository?: string;
+    publishedAt?: string;
     upstreams?: ComponentSource[];
     id: string;
     component: string;
@@ -608,6 +622,7 @@ export type Updates = {
     prerelease?: boolean;
     releaseUrl?: string;
     publishedAt?: string;
+    latestFromPage?: boolean;
     provider?: string;
     downloadId?: string;
     cachedPackageId?: string;
@@ -669,10 +684,12 @@ export interface Lab {
     theme: string;
     lang?: string;
     safeGraphics?: boolean;
+    motionEnvironment?: import("./performanceTier").MotionEnvironment;
     maximized?: boolean;
     groupGamesByStore?: boolean;
   }>;
   window(action: string): Promise<{ maximized?: boolean } | void>;
+  onMotionPower?(fn: (onBattery: boolean) => void): () => void;
   onWindowFocus?(fn: (focused: boolean) => void): () => void;
   onWindowVisibility?(fn: (visible: boolean) => void): () => void;
   onWindowMaximized?(fn: (maximized: boolean) => void): () => void;
@@ -828,8 +845,6 @@ export interface Lab {
   previewResetDeployments(): Promise<Result & {token?:string; games?:ResetGame[]}>;
   resetWithCache(token?:string): Promise<ResetResult>;
   onResetProgress(fn:(progress: ResetProgress) => void): () => void;
-  setSkin(skin: string): Promise<unknown>;
-  setRail(rail: string): Promise<unknown>;
 }
 export type UpdateInfo = {
   current: string;

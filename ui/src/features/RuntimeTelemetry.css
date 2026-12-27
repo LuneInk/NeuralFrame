@@ -1,3 +1,4 @@
+@layer legacy {
 .runtime-overlay-section {
   display: flex;
   flex-direction: column;
@@ -74,4 +75,5 @@
 
 :root[data-safe-graphics="true"] .runtime-overlay-chip {
   background: var(--surface);
+}
 }

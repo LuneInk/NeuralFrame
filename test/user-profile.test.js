@@ -6,7 +6,18 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {legacyName, migrateProfile, claimApplicationProfile, existingUserDataPath, migratedLegacyDir, vulkanDirectory, migrationWarnings} = require('../src/core/user-profile');
+// These cases exercise upgrades between stable installations even in a beta checkout.
+// candidate-inputs.test.mjs covers the isolated preview profile separately.
+function stableProfile() {
+  const file = require.resolve('../src/core/user-profile');
+  const load = require('node:module').createRequire(file);
+  const pkg = {version:'0.2.0', distribution:{channel:'independent', userDataDirectory:'NeuralFrame'}};
+  const api = {exports:{}};
+  require('node:vm').compileFunction(fs.readFileSync(file, 'utf8'), ['require','module'], {filename:file})(
+    id => id === '../../package.json' ? pkg : load(id), api);
+  return api.exports;
+}
+const {legacyName, migrateProfile, claimApplicationProfile, existingUserDataPath, migratedLegacyDir, vulkanDirectory, migrationWarnings} = stableProfile();
 const {ComponentLibrary} = require('../src/core/component-library');
 const {writeNr} = require('./fixtures/pe');
 const {importNeuralModel} = require('../src/core/neural-models');

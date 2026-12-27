@@ -1,3 +1,5 @@
+import { GlassButton } from "../components/GlassControls";
+import { ButtonCount, CountLabel } from "../components/MotionCount";
 import { useState } from "react";
 import { t, locale, dateTime } from "../i18n";
 import { frameModeLabel } from "./PendingSetting";
@@ -65,15 +67,15 @@ export function RuntimeComparison({ frozen, current, pendingMode }: {
         <h3>{t("快照对比")}{current && differentProcess(frozen, current) && <> · {t("跨进程对比")}</>}</h3>
         <small>{t("冻结于 {0}", [dateTime(frozen.capturedAt)])}</small>
         {pendingMode != null && <span className="pending-setting">{t("待应用倍率")} · {frameModeLabel(pendingMode)}</span>}
-        <button
+        <ButtonCount value={changes.length}><GlassButton size="sm" variant={filterChanged ? "tinted" : "clear"}
           type="button"
-          className="runtime-compare-filter"
+          className="runtime-compare-filter px-3! text-xs!"
           aria-pressed={filterChanged}
           disabled={!hasCurrent}
           onClick={() => setChangedOnly(value => !value)}
         >
-          {t("仅看变化")} <span className="runtime-compare-count">{changes.length}</span>
-        </button>
+          {t("仅看变化")} <span className="runtime-compare-count"><CountLabel /></span>
+        </GlassButton></ButtonCount>
       </header>
       <div className="path">{frozen.exe}</div>
       <table>

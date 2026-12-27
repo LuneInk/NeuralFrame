@@ -54,9 +54,15 @@ test('DLSS-G HAGS matrix separates confirmed disabled, mismatch, preference-only
     { build: 22631, hags: { preference, effective, source: 'registry' }, adapters: [], hybridGraphics: false },
   );
 
+  // Windows 11 default-on HAGS (no HwSchMode registry override, kernel reports effective enabled) passes cleanly
+  const defaultEnabled = mk('unknown', 'enabled');
+  assert.ok(!defaultEnabled.some((c) => c.id.startsWith('dlssg-hags-')));
+
   // Confirmed effective disabled + preference not enabled -> block with scheduling action
   const disabled = mk('disabled', 'disabled');
   assert.ok(disabled.some((c) => c.id === 'dlssg-hags-disabled' && c.level === 'block' && c.action === 'scheduling'));
+  const defaultDisabled = mk('unknown', 'disabled');
+  assert.ok(defaultDisabled.some((c) => c.id === 'dlssg-hags-disabled' && c.level === 'block' && c.action === 'scheduling'));
 
   // Contradictory preference vs effective -> warn (never silently ignore or hard-block)
   const mismatch1 = mk('enabled', 'disabled');

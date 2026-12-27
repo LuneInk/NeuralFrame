@@ -244,6 +244,9 @@ test('Wuthering Waves synthetic v1.7.2 -> v1.8.0 migration, switch-back, drift d
   const rootUi = path.join(bin, 'RTX40MFG-UI.ini');
   const modUi = path.join(bin, 'MFG-Unlocker', 'RTX40MFG-UI.ini');
   const userPreset = path.join(bin, 'MFG-Unlocker', 'RTXMFG-Dlss5Presets.txt');
+  const rootLayout = path.join(bin, 'RTX40MFG-UI-layout.ini');
+  const modLayout = path.join(bin, 'MFG-Unlocker', 'RTX40MFG-UI-layout.ini');
+  fs.writeFileSync(rootLayout, '[Window]\r\nCollapsed=0\r\n');
 
   // 1. Install 1.7.2
   await wuwa.configure(dir, gameRoot, scan, { payloadDir, userDataDir, mfgMode: 'x3', mfgPackageId: pkg172,
@@ -269,6 +272,9 @@ test('Wuthering Waves synthetic v1.7.2 -> v1.8.0 migration, switch-back, drift d
   assert.equal(fs.existsSync(rootControl), false, 'stale root control must be removed so v1.8.0 does not overwrite MFG-Unlocker/');
   assert.equal(fs.existsSync(rootUi), false, 'stale root UI ini must be merged and removed');
   assert.equal(fs.existsSync(path.join(bin, 'RTXMFG-Streamline')), false, 'WuWa must NOT install RTXMFG-Streamline');
+  assert.equal(fs.readFileSync(modLayout,'utf8'),'[Window]\r\nCollapsed=0\r\n');
+  assert.equal(fs.existsSync(rootLayout),false);
+  fs.appendFileSync(modLayout,'Player=1\r\n');
   const data180 = JSON.parse(fs.readFileSync(modControl, 'utf8'));
   assert.equal(data180.multiplier, 4);
   assert.equal(data180.customUserKey, 'drifted');
@@ -297,6 +303,7 @@ test('Wuthering Waves synthetic v1.7.2 -> v1.8.0 migration, switch-back, drift d
   assert.equal(fs.existsSync(modControl), false);
   assert.equal(fs.existsSync(modUi), false);
   assert.equal(fs.readFileSync(userPreset, 'utf8'), 'user-preset-data');
+  assert.match(fs.readFileSync(rootLayout,'utf8'),/Player=1/);
   assert.equal(JSON.parse(fs.readFileSync(rootControl, 'utf8')).multiplier, 2);
   assert.equal(JSON.parse(fs.readFileSync(rootControl, 'utf8')).customUserKey, 'drifted');
   assert.equal(ini.getIni(fs.readFileSync(rootUi, 'utf8'), 'Compatibility', 'GpuNameOverride'), 'RTX 4090');
@@ -310,6 +317,8 @@ test('Wuthering Waves synthetic v1.7.2 -> v1.8.0 migration, switch-back, drift d
   assert.equal(fs.existsSync(rootControl), false);
   assert.equal(fs.existsSync(rootUi), false);
   assert.equal(fs.readFileSync(userPreset, 'utf8'), 'user-preset-data', 'unrelated user files inside MFG-Unlocker/ must survive restore');
+  assert.match(fs.readFileSync(rootLayout,'utf8'),/Player=1/);
+  assert.equal(fs.existsSync(modLayout), false);
 });
 
 test('XeMFG standalone migrates control file between root and MFG-Unlocker/ across v1.7.2 <-> v1.8.0 without installing RTXMFG-Streamline', async t => {
@@ -498,6 +507,39 @@ function createXeMigrationHarness(t) {
 
   return { makeGame, pkg173, pkg180, initialJson, userDataDir };
 }
+
+test('MFG sidecars move byte for byte across upgrades and downgrades, and preserve edits and unrelated files',async t=>{
+  const { makeGame, pkg173, pkg180 } = createXeMigrationHarness(t);
+  const names = ['RTX40MFG-UI-layout.ini','RTXMFG-Dlss5Presets.txt','RTXMFG.RtxHair.ini','RTXMFG.WitcherDOTS.ini','RTXMFG-UI.ini'];
+  const g = makeGame('player-settings');
+  const original = Buffer.from('\uFEFF[Player]\r\nValue=5\r\n','utf16le');
+  const edited = Buffer.from('\uFEFF[Player]\r\nValue=7\r\n','utf16le');
+  const root = name=>path.join(g.bin,name);
+  const mod = name=>path.join(g.bin,'MFG-Unlocker',name);
+  for (const name of names) fs.writeFileSync(root(name),original);
+  fs.writeFileSync(root('untouched.ini'),'unchanged');
+  await g.install(pkg173);
+  await g.install(pkg180);
+  for (const name of names) {
+    assert.equal(fs.existsSync(root(name)),false);
+    assert.deepEqual(fs.readFileSync(mod(name)),original);
+    fs.writeFileSync(mod(name),edited);
+  }
+  fs.writeFileSync(root(names[0]),'new player file');
+  await assert.rejects(g.install(pkg173),/同时检测到.*layout/);
+  assert.equal(fs.readFileSync(root(names[0]),'utf8'),'new player file');
+  assert.deepEqual(fs.readFileSync(mod(names[0])),edited);
+  fs.unlinkSync(root(names[0]));
+  await g.install(pkg173);
+  for (const name of names) assert.deepEqual(fs.readFileSync(root(name)),edited);
+  await g.install(pkg180);
+  await g.restore();
+  assert.equal(fs.readFileSync(root('untouched.ini'),'utf8'),'unchanged');
+  for (const name of names) {
+    assert.deepEqual(fs.readFileSync(root(name)),edited);
+    assert.equal(fs.existsSync(mod(name)),false);
+  }
+});
 
 test('XeMFG restore keeps player JSON byte for byte when all managed fields are already gone', async t => {
   const { makeGame, pkg180, initialJson } = createXeMigrationHarness(t);

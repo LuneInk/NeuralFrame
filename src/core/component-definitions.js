@@ -16,6 +16,7 @@ const DEFINITIONS = Object.freeze({
   'renodx-nr': {name:'RenoDX 神经渲染插件', files:['renodx-dlss5.addon64'], online:'renodx'},
   'renodx-multipass': {name:'RenoDX 多通道插件', files:['renodx-dlss.addon64'], online:'multipass'},
   'mfg-renodx': {name:'MFG 多帧生成插件 · RenoDX', files:['renodx-mfgunlock.addon64'], online:'mfg'},
+  'mfg-renodx-standalone': {name:'RenoDX MFG Unlock · 独立版', files:['mfgunlock-standalone.dll'], online:'mfg-standalone', managedRoute:true},
   'mfg-universal': {name:'MFG 多帧生成插件 · Universal', files:['MFGUnlocker.dll'],
     optionalFiles:['RTXMFG-Streamline/sl.interposer.dll','RTXMFG-Streamline/LICENSE-Streamline.txt','RTXMFG-Streamline/Streamline-3rd-party-licenses.md'],
     online:'universal', managedRoute:true},
@@ -86,6 +87,8 @@ function builtins(payload, overlayDir, bundledRoot = payload) {
   add('renodx-nr','8.5.0-rc10',{'renodx-dlss5.addon64':path.join(payload,'renodx-dlss5.addon64')});
   add('renodx-multipass','SF 26.1003.2350',{'renodx-dlss.addon64':path.join(payload,'feeder/host64/renodx-dlss.addon64')});
   add('mfg-renodx','1.5.5',{'renodx-mfgunlock.addon64':path.join(payload,'enhanced/mfg/renodx-mfgunlock.addon64')});
+  for (const build of require('./renodx-mfg-release').standalones)
+    add(build.component,build.version,{[build.fileName]:path.join(payload,build.relPath)});
   const mfgFile=path.join(payload,'enhanced/mfg/MFGUnlocker.dll');
   add('mfg-universal',engineVersion('mfg-universal',mfgFile),{'MFGUnlocker.dll':mfgFile});
   const mfgOptiscalerFile=path.join(payload,'enhanced/mfg-optiscaler-170/MFGUnlocker.dll');

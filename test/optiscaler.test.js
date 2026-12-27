@@ -10,7 +10,7 @@ const guards = require('../src/core/install-guards');
 const renodx = require('../src/core/renodx-release');
 const ini = require('../src/core/feeder-config');
 
-test('a matching forwarder fingerprint alone does not authorize taking another installer’s file', t => {
+test('payload: a matching forwarder fingerprint alone does not authorize taking another installer’s file', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'nf-forwarder-owner-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const name = 'nvngx.dll_dlssnr.dll';

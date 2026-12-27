@@ -23,18 +23,22 @@ import {
   X,
 } from "lucide-react";
 import { createPortal } from "react-dom";
-import { t, dateTime, useLanguage } from "../i18n";
-import { Modal, Select } from "../components";
-import { useExitTransition } from "../menuFocus";
+import { t, dateTime, useLanguage, tWithLiterals } from "../i18n";
+import { Modal } from "../components";
+import { Select } from "../Select";
+import { GlassButtonGroup, GlassButtonGroupItem } from "@/components/liquid-glass/glass-button-group";
+import { GlassButton } from "../components/GlassControls";
+import { useExitTransition, usePanelToggle } from "../menuFocus";
+import { ButtonCount, CountLabel, MotionCount } from "../components/MotionCount";
 import { motionEnabled } from "../motion";
 import { useListMotion } from "../useListMotion";
-import { LibrarySearch } from "../GlassControls";
+import { LibrarySearch } from "../TextFields";
 import { SlidingSegments } from "../SlidingSegments";
 import { CopyChip } from "./CopyChip";
 import { LibraryHistoryRows } from "./LibraryHistoryRows";
 import { componentSpec } from "./componentSpecs";
 import { relatedComponent } from "./componentReferences";
-import { size } from "../domain";
+import { size } from "../gameIdentity";
 import { getBridge } from "../bridge";
 import { DownloadAction } from "./DownloadAction";
 import {
@@ -46,14 +50,14 @@ import {
   emptyFilters,
   filterLibrary,
   groupLibrary,
+  isPreviewRow,
+  isStaleRow,
   isVerifiedSelectable,
   isWithdrawnRow,
   localState,
-  newerUnverifiedVersions,
   pairedXeMfgEngine,
   releaseBadge,
   versionDistinguisherParts,
-  versionHistory,
   versionLabel,
   versionAcquisition,
   sourceRoles,
@@ -97,8 +101,9 @@ const CategoryPicker = memo(function CategoryPicker({groups, data, category, onC
   return <div className="component-category-picker">
     <SlidingSegments className="component-category-segments" label={t("组件分类")} value={category}
       items={options.map(({value, name, count, countLabel}) => ({
-        value, label:<span className="component-category-label">{name} <span className="component-category-count" aria-hidden="true">{count}</span>
-          <span className="component-count-description">{countLabel}</span></span>,
+        value,
+        ariaLabel: `${name} ${countLabel}`,
+        label: <span className="component-category-label">{name} <span className="component-category-count" aria-hidden="true"><MotionCount value={count}/></span></span>,
       }))} onChange={onChange}/>
     <div className="component-category-menu">
       <span>{t("组件分类")}</span>
@@ -395,6 +400,7 @@ function VersionDetails({
   const rowWithdrawn = isWithdrawnRow(row, withdrawn);
   const acquisition = versionAcquisition(row);
   const candidate = acquisition.candidate;
+  const publishedAt = candidate?.publishedAt || row.pack?.publishedAt;
   const asset = row.pack ? row.pack.url?.split(/[?#]/)[0].split("/").pop()
     : candidate && !candidate.releaseOnly ? candidate.name : undefined;
   const name = data.definitions[component]?.name || component;
@@ -422,39 +428,37 @@ function VersionDetails({
           <h2 id={titleId}>{t(name)}</h2>
         </div>
         <div className="component-drawer-controls">
-          <button
+          <GlassButton
             ref={closeButton}
-            type="button"
-            className="component-drawer-close"
+            size="sm"
+            className="w-8! px-0!"
             aria-label={t("关闭详情")}
             data-tooltip={`${t("关闭详情")} (Esc)`}
             onClick={close}
           >
             <X size={16} aria-hidden="true" />
-          </button>
+          </GlassButton>
           {(onPrev || onNext) && (
-            <div className="component-drawer-nav">
-              <button
-                type="button"
-                className="component-drawer-nav-btn"
+            <GlassButtonGroup size="sm" aria-label={t("切换组件")}>
+              <GlassButtonGroupItem
+                className="w-7! px-0!"
                 disabled={!onPrev}
                 aria-label={t("上一项")}
                 data-tooltip={`${t("上一项")} (Alt+↑)`}
                 onClick={onPrev}
               >
                 <ChevronUp size={15} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="component-drawer-nav-btn"
+              </GlassButtonGroupItem>
+              <GlassButtonGroupItem
+                className="w-7! px-0!"
                 disabled={!onNext}
                 aria-label={t("下一项")}
                 data-tooltip={`${t("下一项")} (Alt+↓)`}
                 onClick={onNext}
               >
                 <ChevronDown size={15} aria-hidden="true" />
-              </button>
-            </div>
+              </GlassButtonGroupItem>
+            </GlassButtonGroup>
           )}
         </div>
       </header>
@@ -613,9 +617,9 @@ function VersionDetails({
           {row.pack?.id && <dl className="component-detail-facts">
             <div><dt>{t("配套包标识")}</dt><dd data-copyable>{row.pack.id}</dd></div>
           </dl>}
-          {candidate?.publishedAt && (
+          {publishedAt && (
             <small className="muted">
-              {t("发布时间：{0}", [dateTime(candidate.publishedAt)])}
+              {t("发布时间：{0}", [dateTime(publishedAt)])}
             </small>
           )}
           {row.releases.map((release) => (
@@ -735,7 +739,7 @@ function VersionDetails({
         </p>
         <div className="component-detail-actions">
           {onPaired ? (
-            <button onClick={onPaired}>{t(pairedLabel)}</button>
+            <GlassButton size="sm" onClick={onPaired}>{t(pairedLabel)}</GlassButton>
           ) : (
             <span
               className="component-local-state"
@@ -762,18 +766,16 @@ type RowProps = Actions & {
   exiting?: boolean;
   exitRef?: RefObject<HTMLTableRowElement | null>;
   selected: boolean;
-  newerUnverified?: LibraryVersion[];
   historyCount?: number;
   recent?: ComponentAddition[];
   groupAdditions?: number;
   expanded?: boolean;
   onToggle: (component: string) => void;
   onDetails: (component: string, id: string, trigger: HTMLButtonElement) => void;
-  onInspectNewer?: (component: string, id: string, trigger: HTMLButtonElement) => void;
 };
 
 const CatalogVersionRow = memo(function CatalogVersionRow({
-  row, allVersions, withdrawn, component, name, history, exiting, exitRef, selected, newerUnverified = noVersions, historyCount = 0, recent = noAdditions, groupAdditions = 0, expanded, onToggle, onDetails, onInspectNewer, ...actions
+  row, allVersions, withdrawn, component, name, history, exiting, exitRef, selected, historyCount = 0, recent = noAdditions, groupAdditions = 0, expanded, onToggle, onDetails, ...actions
 }: RowProps) {
   useLanguage();
   const info = applicationVerdict(row, actions.gpuSm, actions.nvidiaPresent);
@@ -790,11 +792,7 @@ const CatalogVersionRow = memo(function CatalogVersionRow({
   const state = localState(row);
   const rowWithdrawn = isWithdrawnRow(row, withdrawn);
   const nameTrigger = useRef<HTMLButtonElement>(null);
-  const latestUnverified = !history ? newerUnverified[0] : undefined;
-  const latestUnverifiedVersion = latestUnverified ? versionLabel(latestUnverified) : "";
-  const latestUnverifiedTag = latestUnverified
-    ? versionDistinguisherParts(latestUnverified, allVersions).map(part => t(part)).join(" · ")
-    : "";
+  const publishedAt = row.releases[0]?.publishedAt || row.pack?.publishedAt;
   return (
     <tr
       ref={exitRef}
@@ -812,7 +810,7 @@ const CatalogVersionRow = memo(function CatalogVersionRow({
       <td>
         {history ? (
           <button ref={nameTrigger} className="component-text-button component-name component-history-name"
-            aria-label={t("查看 {0} 版本：{1}", [name, version])}
+            aria-label={tWithLiterals("查看 {0} 版本：{1}", [name, version])}
             onClick={event => onDetails(component, row.id, event.currentTarget)}>
             <span aria-hidden="true">↳</span><span>{name}</span><ChevronRight size={14} />
           </button>
@@ -834,26 +832,12 @@ const CatalogVersionRow = memo(function CatalogVersionRow({
           <strong title={version} data-copyable>{version}</strong>
           {distinguisher && <span className="component-build-tag" title={distinguisher}>{distinguisher}</span>}
           <ReleaseBadge row={row} />
+          {publishedAt && Number.isFinite(Date.parse(publishedAt)) && (
+            <time dateTime={publishedAt} title={t("发布时间：{0}", [dateTime(publishedAt)])}>
+              {dateTime(publishedAt, true)}
+            </time>
+          )}
         </div>
-        {latestUnverified && (
-          <button
-            type="button"
-            className="component-newer-unverified"
-            data-newer-unverified={latestUnverified.id}
-            title={[
-              t("NeuralFrame 尚未核验新版的部署条件。点击查看详情。"),
-              latestUnverifiedTag,
-            ].filter(Boolean).join(" ")}
-            onClick={event => onInspectNewer?.(component, latestUnverified.id, event.currentTarget)}
-          >
-            <span>
-              {newerUnverified.length > 1
-                ? t("另有更新未验证：{0} 等 {1} 项", [latestUnverifiedVersion, newerUnverified.length])
-                : t("另有更新未验证：{0}", [latestUnverifiedVersion])}
-            </span>
-            <ChevronRight size={12} aria-hidden="true" />
-          </button>
-        )}
         {recent.length > 0 && <span className="component-recent-badge" title={recent.map(additionLabel).join("\n")}>
           {[t("最近新增"), ...additionalVersions].join(" · ")}
         </span>}
@@ -888,13 +872,19 @@ const CatalogVersionRow = memo(function CatalogVersionRow({
       <td>
         <div className="component-row-actions">
           <VersionAction row={row} info={info} {...actions} />
-          {historyCount > 0 && <button className="component-history-toggle"
-            aria-label={t(expanded ? "收起 {0} 的其他版本（{1}）" : "展开 {0} 的其他版本（{1}）", [name, historyCount])}
-            aria-expanded={expanded} onClick={() => onToggle(component)}>
-            <span>{t("其他版本")}</span>
-            <span className="component-history-count">{historyCount}</span>
-            <ChevronDown size={14} />
-          </button>}
+          {historyCount > 0 && (
+            <GlassButton
+              size="sm"
+              className="component-history-toggle h-7! px-3! text-xs!"
+              aria-label={tWithLiterals(expanded ? "收起 {0} 的其他版本（{1}）" : "展开 {0} 的其他版本（{1}）", [name, historyCount])}
+              aria-expanded={expanded}
+              onClick={() => onToggle(component)}
+            >
+              <span>{t("其他版本")}</span>
+              <span className="component-history-count">{historyCount}</span>
+              <ChevronDown size={13} aria-hidden="true" />
+            </GlassButton>
+          )}
         </div>
       </td>
     </tr>
@@ -921,6 +911,7 @@ export function LibraryComponents({
 } & Actions) {
   const [savedFilters, setFilters] = useState<CatalogFilters>(emptyFilters);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterPanel = usePanelToggle(setFiltersOpen);
   const filterId = useId();
   const [{expanded, closing}, setHistories] = useState<{expanded: Set<string>; closing?: string}>(() => ({expanded: new Set()}));
   const exitRow = useRef<HTMLTableRowElement>(null);
@@ -974,17 +965,6 @@ export function LibraryComponents({
     rememberOrigin(trigger, id);
     setSelected({ component, id });
   }, [rememberOrigin]);
-  const inspectNewer = useCallback((component: string, id: string, trigger: HTMLButtonElement) => {
-    rememberOrigin(trigger, id);
-    setHistories(({ expanded: previous }) => {
-      if (previous.has(component)) return { expanded: previous };
-      const next = new Set(previous);
-      next.add(component);
-      return { expanded: next };
-    });
-    setLocated(null);
-    setSelected({ component, id, navigate: true });
-  }, [rememberOrigin]);
   function openRelated(component: string, id: string) {
     setBypassFilters(true);
     setLocated(null);
@@ -1019,14 +999,9 @@ export function LibraryComponents({
       : catalog.current?.querySelector<HTMLButtonElement>("[data-recent-additions]");
     (target || searchInput.current)?.focus({preventScroll:true});
   }, [selected, located]);
-  const orderOptions = useMemo(
-    () => ({ gpuSm: actions.gpuSm, nvidiaPresent: actions.nvidiaPresent, withdrawn }),
-    [actions.gpuSm, actions.nvidiaPresent, withdrawn],
-  );
   const groups = useMemo(
-    () => groupLibrary(data, candidates, false, withdrawn)
-      .map(group => versionHistory(group, orderOptions)),
-    [data, candidates, withdrawn, orderOptions],
+    () => groupLibrary(data, candidates, false, withdrawn),
+    [data, candidates, withdrawn],
   );
   const groupVersions = useMemo(
     () => new Map(groups.map(group => [group.component, group.versions])),
@@ -1077,8 +1052,7 @@ export function LibraryComponents({
       showInternal ||
       filtering ||
       filters.category === "internal",
-  ).map(group => filtering ? versionHistory(group, orderOptions) : group),
-    [filtered, data.definitions, located?.component, bypassing, revealedComponent, showInternal, filtering, filters.category, orderOptions]);
+  ), [filtered, data.definitions, located?.component, bypassing, revealedComponent, showInternal, filtering, filters.category]);
   const list = useRef<HTMLDivElement>(null);
   const layout = useMemo(() => ({visible, expanded, closing}), [visible, expanded, closing]);
   useListMotion(list, "tbody[data-component]", layout, active && visible.length <= 64);
@@ -1103,10 +1077,11 @@ export function LibraryComponents({
     const row = catalog.current?.querySelector<HTMLElement>(`tr[data-version-id="${CSS.escape(selectedId)}"]`);
     row?.scrollIntoView({block:bypassing ? "center" : "nearest", behavior:"instant"});
   }, [selectedId, bypassing, selected?.navigate]);
-  const paired = selectedGroup && selectedGroup.versions.length > 0 &&
-    isVerifiedSelectable(selectedGroup.versions[0], actions.gpuSm, actions.nvidiaPresent)
-    ? selectedGroup.versions[0]
-    : selectedGroup?.versions.find((v) => v.pack && !v.compatibility?.legacyOnly);
+  // The most recent upstream release may still be unverified.
+  const paired = selectedGroup?.versions.find(row =>
+    !isStaleRow(row) && !isWithdrawnRow(row, withdrawn) && !isPreviewRow(row) &&
+    isVerifiedSelectable(row, actions.gpuSm, actions.nvidiaPresent)
+  ) ?? selectedGroup?.versions.find(row => row.pack && !row.compatibility?.legacyOnly && !isWithdrawnRow(row, withdrawn));
   const navigableRows = useMemo(() => {
     const items: { component: string; row: LibraryVersion }[] = [];
     if (!selectedRow) return items;
@@ -1159,27 +1134,26 @@ export function LibraryComponents({
   return (
     <div className="component-catalog" ref={catalog}>
       <div className="component-toolbar">
-        <LibrarySearch input={searchInput} label={t("搜索组件")} placeholder={t("搜索名称、用途、版本、文件或来源…")}
+        <LibrarySearch input={searchInput} size="md" label={t("搜索组件")} placeholder={t("搜索名称、用途、版本、文件或来源…")}
           value={filters.query} change={query => patch({ query })}/>
         {toolbar}
       </div>
       <div className="component-navigation">
         <CategoryPicker groups={groups} data={data} category={filters.category} onChange={selectCategory}/>
-        <button
-          type="button"
-          className="component-filter-toggle"
-          aria-expanded={filtersOpen}
-          aria-controls={filterId}
-          onClick={() => setFiltersOpen((value) => !value)}
-        >
-          <SlidersHorizontal size={14} aria-hidden="true" />
-          {t("筛选")}
-          {nonSearchFilters > 0 && (
-            <span className="managed-count">
-              {nonSearchFilters}
-            </span>
-          )}
-        </button>
+        <ButtonCount value={nonSearchFilters}>
+          <GlassButton
+            size="sm"
+            variant={filtersOpen || nonSearchFilters > 0 ? "tinted" : "clear"}
+            className="component-filter-toggle"
+            icon={<SlidersHorizontal size={14} />}
+            aria-expanded={filtersOpen}
+            aria-controls={filterId}
+            onClick={() => filterPanel.toggle(!filtersOpen)}
+          >
+            {t("筛选")}
+            <CountLabel badge/>
+          </GlassButton>
+        </ButtonCount>
         <span
           className="component-result-count"
           data-measure={t("显示 {0} 类组件 · {1} 个版本", [groups.length, totalVersions])}
@@ -1188,58 +1162,61 @@ export function LibraryComponents({
           <span aria-live="polite">{t("显示 {0} 类组件 · {1} 个版本", [visible.length, versionCount])}</span>
         </span>
       </div>
-      <div id={filterId} className="component-filters" hidden={!filtersOpen}>
-        <div className="component-filter-item">
-          <span>{t("本地")}</span>
-          <Select
-            label={t("本地状态筛选")}
-            value={filters.local}
-            onChange={(local) => patch({ local })}
-            options={[
-              ["all", t("全部状态")],
-              ...Object.entries(localLabels).map(([key, label]) => [
-                key,
-                t(label),
-              ]),
-            ]}
-          />
-        </div>
-        <div className="component-filter-item">
-          <span>{t("应用")}</span>
-          <Select
-            label={t("应用条件筛选")}
-            value={filters.application}
-            onChange={(application) => patch({ application })}
-            options={[
-              ["all", t("全部条件")],
-              ...Object.entries(applicationLabels).map(([key, label]) => [
-                key,
-                t(label),
-              ]),
-            ]}
-          />
-        </div>
-        <div className="component-filter-item">
-          <span>{t("来源")}</span>
-          <Select
-            label={t("来源筛选")}
-            value={filters.source}
-            onChange={(source) => patch({ source })}
-            options={[
-              ["all", t("全部来源")],
-              ...sources.map((source) => [source, t(source)]),
-            ]}
-          />
+      <div id={filterId} className="filter-region" hidden={!filtersOpen && !filterPanel.closing} {...filterPanel.body}>
+        <div className="component-filters">
+          <div className="component-filter-item">
+            <span>{t("本地")}</span>
+            <Select
+              label={t("本地状态筛选")}
+              value={filters.local}
+              onChange={(local) => patch({ local })}
+              options={[
+                ["all", t("全部状态")],
+                ...Object.entries(localLabels).map(([key, label]) => [
+                  key,
+                  t(label),
+                ]),
+              ]}
+            />
+          </div>
+          <div className="component-filter-item">
+            <span>{t("应用")}</span>
+            <Select
+              label={t("应用条件筛选")}
+              value={filters.application}
+              onChange={(application) => patch({ application })}
+              options={[
+                ["all", t("全部条件")],
+                ...Object.entries(applicationLabels).map(([key, label]) => [
+                  key,
+                  t(label),
+                ]),
+              ]}
+            />
+          </div>
+          <div className="component-filter-item">
+            <span>{t("来源")}</span>
+            <Select
+              label={t("来源筛选")}
+              value={filters.source}
+              onChange={(source) => patch({ source })}
+              options={[
+                ["all", t("全部来源")],
+                ...sources.map((source) => [source, t(source)]),
+              ]}
+            />
+          </div>
         </div>
       </div>
       {filterChips.length > 0 && (
         <div className="component-filter-chips">
           {filterChips.map((chip) => (
-            <button
-              type="button"
+            <GlassButton
+              size="sm"
+              className="h-7! px-3! text-xs!"
               key={chip.key}
               title={chip.value}
-              aria-label={t("移除筛选：{0}", [chip.label])}
+              aria-label={tWithLiterals("移除筛选：{0}", [chip.label])}
               onClick={() =>
                 patch({ [chip.key]: chip.key === "query" ? "" : "all" })
               }
@@ -1248,15 +1225,15 @@ export function LibraryComponents({
                 {chip.label} · {chip.value}
               </span>
               <X size={12} aria-hidden="true" />
-            </button>
+            </GlassButton>
           ))}
-          <button
-            type="button"
-            className="component-text-button"
+          <GlassButton
+            size="sm"
+            className="h-7! px-3! text-xs!"
             onClick={() => setFilters(emptyFilters)}
           >
             {t("清空筛选")}
-          </button>
+          </GlassButton>
         </div>
       )}
       <div className="component-workspace">
@@ -1276,7 +1253,6 @@ export function LibraryComponents({
                 const isExpanded = expanded.has(component) || (bypassing && revealedComponent === component);
                 const exiting = !isExpanded && !filtering && closing === component;
                 const allVersions = groupVersions.get(component) || versions;
-                const newerUnverified = newerUnverifiedVersions({ component, versions }, orderOptions);
                 const rowProps = {
                   ...actions, component, name: t(data.definitions[component]?.name || component),
                   allVersions, withdrawn, onDetails: openDetails, onToggle: toggleHistory,
@@ -1286,7 +1262,6 @@ export function LibraryComponents({
                   <tbody key={component} data-component={component} data-expanded={isExpanded && !filtering || undefined}>
                     <CatalogVersionRow row={first} {...rowProps}
                       selected={selectedRow?.id === first.id} expanded={isExpanded}
-                      newerUnverified={newerUnverified} onInspectNewer={inspectNewer}
                       groupAdditions={versions.reduce((n,row) => n + (recent.rows.get(row)?.length || 0), 0)} recent={recent.rows.get(first)}
                       historyCount={filtering ? 0 : versions.length - 1} />
                     {(isExpanded || filtering || exiting) && versions.length > 1 && (
@@ -1307,23 +1282,24 @@ export function LibraryComponents({
                 <Search size={24} />
                 <h3>{t("没有匹配的组件")}</h3>
                 <p>{t("试试减少筛选条件，或检查更新以获取更多版本。")}</p>
-                <button onClick={() => setFilters(emptyFilters)}>
+                <GlassButton size="sm" onClick={() => setFilters(emptyFilters)}>
                   {t("清空筛选")}
-                </button>
+                </GlassButton>
               </div>
             )}
           </div>
           {filters.category === "all" &&
             !filtering &&
             groups.some((g) => data.definitions[g.component]?.internal) && (
-              <button
-                className="component-text-button component-internal-toggle"
+              <GlassButton
+                size="sm"
+                className="component-internal-toggle mt-2"
                 aria-expanded={showInternal}
+                icon={<ChevronDown size={14} />}
                 onClick={() => setShowInternal(!showInternal)}
               >
-                <ChevronDown size={14} />
                 {t(showInternal ? "收起软件内置组件" : "显示软件内置组件")}
-              </button>
+              </GlassButton>
             )}
         </div>
         {active && located && !selectedRow && <Modal title="组件详情" onClose={closeDetails}>

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { AlertTriangle, ExternalLink, Info, ShieldAlert } from "lucide-react";
 import { getBridge } from "../bridge";
-import { errorText } from "../domain";
+import { GlassButton } from "../components/GlassControls";
+import { errorText } from "../gameIdentity";
 import { t } from "../i18n";
 import type { DeploymentIssue, DeploymentOutcome, PreflightCheck } from "../types";
 import "./PreflightChecks.css";
@@ -129,15 +130,15 @@ export function PreflightCheckList({
                 </span>
                 {check.feature && <span className="preflight-check-feature">{t(check.feature)}</span>}
                 {check.action && (
-                  <button
-                    type="button"
+                  <GlassButton
+                    size="sm"
                     className="preflight-check-action"
                     disabled={openingId === check.id}
                     onClick={() => void handleAction(check)}
                   >
                     {t(ACTION_LABELS[check.action])}
                     <ExternalLink size={11} aria-hidden="true" />
-                  </button>
+                  </GlassButton>
                 )}
               </div>
               <p className="preflight-check-reason">{t(check.reason)}</p>

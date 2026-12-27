@@ -13,15 +13,28 @@ export function useListMotion(container: RefObject<HTMLElement | null>, selector
     const last = previous.current;
     const next = new Map<HTMLElement, Place>();
     previous.current = next;
-    if (active && root && motionEnabled() && !root.closest("[hidden], [data-scrolling]")) {
+    const measure = () => {
+      if (!active || !root || !motionEnabled() || root.closest("[hidden], [data-scrolling]")) return;
       const rows = root.querySelectorAll<HTMLElement>(selector);
       // For large libraries, leave visibility and layout to content-visibility.
-      if (rows.length <= 64) {
-        for (const row of rows) {
-          if (row.offsetHeight) next.set(row, { x: row.offsetLeft, y: row.offsetTop });
-        }
+      if (rows.length > 64) return;
+      for (const row of rows) {
+        if (row.offsetHeight) next.set(row, { x: row.offsetLeft, y: row.offsetTop });
       }
+    };
+    if (!last.size) {
+      // The first visible layout has nothing to animate from. Capture its
+      // baseline after layout, including when a hidden page re-enters. A
+      // revision before that first paint cancels this observation.
+      if (!active || !root || !motionEnabled()) return;
+      const observer = new ResizeObserver(() => {
+        observer.disconnect();
+        if (previous.current === next) measure();
+      });
+      observer.observe(root);
+      return () => observer.disconnect();
     }
+    measure();
     for (const [row, old] of last) {
       const current = next.get(row);
       if (current && current.x === old.x && current.y === old.y) {

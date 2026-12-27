@@ -19,7 +19,7 @@ const NOT_A_GAME = /redistributabl|steamworks common|directx|vcredist|proton|ste
 // stderr is ignored: reg.exe writes "unable to find the specified registry
 // key" for every launcher that is not installed, which is the normal case.
 let registryRunner = (args) => execFileSync('reg', args,
-  { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  { encoding: 'utf8', windowsHide: true, timeout: 5000, maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
 const defaultRegistryRunner = registryRunner;
 // Passing nothing puts the real reg.exe back, so a test cannot leave the
 // registry stubbed out for whatever runs after it.
@@ -35,13 +35,29 @@ function reg(key, value) {
   }
 }
 
-function regKeys(key) {
-  try {
-    return registryRunner(['query', key])
-      .split('\n').map((l) => l.trim()).filter((l) => l.startsWith('HKEY'));
-  } catch {
-    return [];
+// Query a launcher once, then group values by its immediate child keys.
+// A nested uninstall/installer key must never replace the game's own values.
+function gameRegistry(key) {
+  let out;
+  try { out = registryRunner(['query', key, '/s']); } catch { return []; }
+  const prefix = key.replace(/^HKLM\\/i, 'HKEY_LOCAL_MACHINE\\').toLowerCase() + '\\';
+  const rows = [];
+  let current;
+  for (const raw of out.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (/^HKEY_/i.test(line)) {
+      const id = line.slice(prefix.length);
+      current = null;
+      if (line.toLowerCase().startsWith(prefix) && id && !id.includes('\\')) {
+        current = {id};
+        rows.push(current);
+      }
+    } else if (current) {
+      const value = /^(path|gameName|installDir)\s+REG_(?:EXPAND_)?SZ\s+(.+)$/i.exec(line);
+      if (value) current[value[1].toLowerCase()] = value[2];
+    }
   }
+  return rows;
 }
 
 function regSearch(key, value) {
@@ -204,12 +220,11 @@ function epic() {
 // ---------- GOG ----------
 function gog() {
   const games = [];
-  for (const key of regKeys('HKLM\\SOFTWARE\\WOW6432Node\\GOG.com\\Games')) {
-    const dir = reg(key, 'path');
+  for (const {id, path:dir, gamename} of gameRegistry('HKLM\\SOFTWARE\\WOW6432Node\\GOG.com\\Games')) {
     if (!dir || !fs.existsSync(dir)) continue;
-    const name = reg(key, 'gameName') || path.basename(dir);
+    const name = gamename || path.basename(dir);
     if (NOT_A_GAME.test(name)) continue;
-    games.push({ launcher: 'GOG', id: key.split('\\').pop(), name, dir, poster: null });
+    games.push({ launcher: 'GOG', id, name, dir, poster: null });
   }
   return games;
 }
@@ -222,15 +237,14 @@ function gog() {
 // only appeared for people who added the folder by hand.
 function ubisoft() {
   const games = [];
-  for (const key of regKeys('HKLM\\SOFTWARE\\WOW6432Node\\Ubisoft\\Launcher\\Installs')) {
-    const raw = reg(key, 'InstallDir');
+  for (const {id, installdir:raw} of gameRegistry('HKLM\\SOFTWARE\\WOW6432Node\\Ubisoft\\Launcher\\Installs')) {
     if (!raw) continue;
     const dir = path.resolve(raw);
     // The key outlives an uninstall, exactly like the Epic manifests.
     if (!fs.existsSync(dir)) continue;
     const name = path.basename(dir);
     if (NOT_A_GAME.test(name)) continue;
-    games.push({ launcher: 'Ubisoft', id: key.split('\\').pop(), name, dir, poster: null });
+    games.push({ launcher: 'Ubisoft', id, name, dir, poster: null });
   }
   return games;
 }
@@ -306,9 +320,9 @@ function holdsGame(dir, depth = 3, acceptExe = () => true) {
   return entries.some((e) => e.isDirectory() && !NOT_A_GAME_DIR.test(e.name) && holdsGame(path.join(dir, e.name), depth - 1, acceptExe));
 }
 
-function autoRoots() {
+function autoRoots(volumes = drives()) {
   const roots = [];
-  for (const drive of drives()) {
+  for (const drive of volumes) {
     let entries = [];
     try { entries = fs.readdirSync(drive, { withFileTypes: true }); } catch { continue; }
 
@@ -337,7 +351,7 @@ function autoRoots() {
 function folder(root, label = 'My folders', onlyGames = false, includeRoot = !onlyGames) {
   let entries = [];
   try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return []; }
-  const standalone = standaloneGames.recognize(root, label);
+  const standalone = standaloneGames.recognize(root, label, entries);
   if (standalone) return [standalone];
   // Somebody who points this at one game's folder means that game. Listing its
   // insides gave them "Engine" and "Binaries" and no way to reach the game at
@@ -347,7 +361,10 @@ function folder(root, label = 'My folders', onlyGames = false, includeRoot = !on
   const found = entries
     .filter((e) => e.isDirectory() && !NOT_A_GAME.test(e.name) && !ENGINE_SCAFFOLD.test(e.name))
     .filter((e) => !onlyGames || (!NOT_A_GAME_DIR.test(e.name) && holdsGame(path.join(root, e.name))))
-    .map((e) => ({ launcher: label, id: null, name: e.name, dir: path.join(root, e.name), poster: null }));
+    .map((e) => {
+      const dir = path.join(root, e.name);
+      return standaloneGames.recognize(dir, label) || { launcher: label, id: null, name: e.name, dir, poster: null };
+    });
   // Nothing inside looked like a game, but the folder itself runs one: that is
   // a game folder someone added with the wrong button, and it should still
   // work rather than adding nothing.
@@ -601,8 +618,9 @@ function standalone(options = {}) {
 }
 
 function discover(extraFolders = [], scanDrives = false, excludedRoots = [], findAutoRoots = autoRoots) {
-  const found = [...steam(), ...epic(), ...gog(), ...ubisoft(), ...xbox(), ...standalone()];
-  const roots = (scanDrives ? findAutoRoots() : [])
+  const volumes = process.platform === 'win32' ? drives() : [];
+  const found = [...steam(), ...epic(), ...gog(), ...ubisoft(), ...xbox({drives:volumes}), ...standalone({drives:volumes})];
+  const roots = (scanDrives ? findAutoRoots(volumes) : [])
     .filter((root) => !excludedRoots.some((excluded) => isInside(root, excluded)));
   for (const dir of roots) found.push(...folder(dir, 'My folders', true));
   // A user-picked scan root can still contain ReShade assets, backups and

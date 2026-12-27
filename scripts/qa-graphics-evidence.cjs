@@ -1,4 +1,4 @@
-const { launchFixture, openGamePresets } = require('../test/fixtures/launch-electron.cjs');
+const { launchFixture, openGamePresets, clickGameAction } = require('../test/fixtures/launch-electron.cjs');
 const { expect } = require('@playwright/test');
 const path=require('node:path'),assert=require('node:assert/strict');
 const catalog=require('../src/core/neural-models');
@@ -20,7 +20,7 @@ async function checkInactiveRouteDraft(page) {
  await expect(original.locator('.game-row-dirty')).toHaveCount(1);
  await original.click();
  await engines.getByRole('radio',{name:/ANR FG B20/}).click();
- await expect(multiplier).toHaveAttribute('data-value','4');
+ await expect(multiplier).toHaveText('4×');
  await bar.getByRole('button',{name:'撤销',exact:true}).click();
  await expect(original.locator('.game-row-dirty')).toHaveCount(0);
 }
@@ -45,9 +45,8 @@ async function checkAnrMultiplierRevert(page) {
  await expect(bar.getByRole('button',{name:'重新检测文件',exact:true})).toBeEnabled();
  await expect(page.locator('.game-row.selected .game-row-dirty')).toHaveCount(0);
  await page.evaluate(()=>window.qa.setGraphicsOnDisk('D:\\QA\\Game',{multiplier:5,sceneCut:true}));
- await bar.getByRole('button',{name:'更多操作'}).click();
- await bar.getByRole('button',{name:'重新检测文件',exact:true}).click();
- await expect(multiplier).toHaveAttribute('data-value','5');
+ await clickGameAction(page,'重新检测文件');
+ await expect(multiplier).toHaveText('5×');
  await page.getByRole('combobox',{name:'切镜保护'}).click();
  await page.getByRole('option',{name:'关闭',exact:true}).click();
  await chooseMultiplier(3);
@@ -121,14 +120,14 @@ async function checkModelOverrides(page) {
  await page.getByRole('button',{name:'仅导入预设',exact:true}).click();
  await presets.locator('.preset-row').filter({hasText:'旧组件模型预设'}).getByRole('button',{name:'应用',exact:true}).click();
  await page.getByRole('button',{name:'载入草稿',exact:true}).click();
- await expect(page.getByRole('combobox',{name:'神经渲染模型',exact:true})).toHaveAttribute('data-value',catalog.MODEL_DATABASE[1].id);
+ await expect(page.getByRole('combobox',{name:'神经渲染模型',exact:true})).toHaveText(/310\.8\.SF-v2.*RankFTW/);
  assert.equal((await page.evaluate(dir=>window.lab.librarySelection(dir),dir)).selected['dlss-nr'],'pin-a');
  await tab('组件与版本');
  await page.getByText('自定义组件版本',{exact:true}).click();
  await page.getByRole('button',{name:'预览版本变更',exact:true}).click();
  await page.getByRole('button',{name:'确认应用',exact:true}).click();
  await page.waitForFunction(async dir=>(await window.lab.librarySelection(dir)).selected['dlss-nr']==='pin-b',dir);
- await expect(primary).toHaveCount(0);
+ await expect(primary).toHaveText(['启动游戏']);
  await expect(launch).toBeEnabled();
  await expect(launch).not.toHaveAttribute('data-secondary','true');
  await tab('画质与补帧');
@@ -146,7 +145,7 @@ async function checkModelOverrides(page) {
  const preview = page.getByRole('dialog',{name:'应用前变更预览'});
  const lastRequest = () => page.evaluate(()=>window.qa.audit().requests.at(-1).patch);
  await page.evaluate(()=>window.lab.componentPrepare());
- await expect(picker).toHaveAttribute('data-value',catalog.MODEL_DATABASE[1].id);
+ await expect(picker).toHaveText(/310\.8\.SF-v2.*RankFTW/);
  await toggle.getByRole('radio',{name:/^启用/}).click();
  await page.getByRole('button',{name:'仅应用神经渲染设置'}).click();
  assert.equal((await lastRequest()).neuralModelId,catalog.MODEL_DATABASE[1].id);
@@ -165,19 +164,19 @@ async function checkModelOverrides(page) {
  assert.equal(settings.componentsComplete,true);
  await presets.getByRole('button',{name:'关闭',exact:true}).last().click();
  await page.locator('.apply-bar').getByRole('button',{name:'撤销',exact:true}).click();
- await expect(picker).toHaveAttribute('data-value',catalog.MODEL_DATABASE[1].id);
+ await expect(picker).toHaveText(/310\.8\.SF-v2.*RankFTW/);
  await openGamePresets(page);
  await presets.locator('.preset-row').filter({hasText:'更换指定的模型'}).getByRole('button',{name:'应用',exact:true}).click();
  await page.getByRole('button',{name:'载入草稿',exact:true}).click();
- await expect(picker).toHaveAttribute('data-value','310.9.16');
+ await expect(picker).toHaveText(/310\.9\.16\b/);
  await expect(note).not.toContainText('待应用的组件模型');
  const exe = page.getByRole('combobox',{name:'可执行文件',exact:true});
  await exe.click();await page.getByRole('option',{name:/^Alt\\game\.exe/}).click();
- await expect(picker).toHaveAttribute('data-value',catalog.MODEL_DATABASE[1].id);
+ await expect(picker).toHaveText(/310\.8\.SF-v2.*RankFTW/);
  await expect(note).not.toContainText('确认后将清除旧组件指定');
  await openPinnedVersion();
  await exe.click();await page.getByRole('option',{name:/^game\.exe/}).click();
- await expect(picker).toHaveAttribute('data-value','310.9.16');
+ await expect(picker).toHaveText(/310\.9\.16\b/);
  await expect(note).toContainText('确认后将清除旧组件指定');
  await page.locator('.apply-bar').getByRole('button',{name:'预览并应用',exact:true}).click();
  await expect(preview).toBeVisible();
@@ -195,20 +194,20 @@ async function checkModelOverrides(page) {
  await expect(page.getByRole('combobox',{name:'DLSS 神经渲染模型',exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'选择其他版本',exact:true}).click();
  await expect(picker).toBeFocused();
- const unpinnedBaseline=await picker.getAttribute('data-value');
+ const unpinnedBaseline=await picker.innerText();
  await picker.click();
  await page.getByRole('option',{name:/310\.8\.SF-v2 · RankFTW/}).click();
- await expect(picker).toHaveAttribute('data-value',catalog.MODEL_DATABASE[1].id);
+ await expect(picker).toHaveText(/310\.8\.SF-v2.*RankFTW/);
  await exe.click();await page.getByRole('option',{name:/^Alt\\game\.exe/}).click();
- await expect(picker).not.toHaveAttribute('data-value',catalog.MODEL_DATABASE[1].id);
+ await expect(picker).not.toHaveText(/310\.8\.SF-v2.*RankFTW/);
  await exe.click();await page.getByRole('option',{name:/^game\.exe/}).click();
- await expect(picker).toHaveAttribute('data-value',catalog.MODEL_DATABASE[1].id);
+ await expect(picker).toHaveText(/310\.8\.SF-v2.*RankFTW/);
  await page.locator('.apply-bar').getByRole('button',{name:'撤销',exact:true}).click();
- await expect(picker).toHaveAttribute('data-value',unpinnedBaseline);
+ await expect(picker).toHaveText(unpinnedBaseline);
  await picker.click();await page.getByRole('option',{name:/310\.8\.SF-v2 · RankFTW/}).click();
  await page.evaluate(dir=>window.qa.setComponentSelection(dir,{'dlss-nr':'pin-a'}),dir);
  await tab('组件与版本');await tab('画质与补帧');
- await expect(picker).toHaveAttribute('data-value',catalog.MODEL_DATABASE[0].id);
+ await expect(picker).toHaveText(/310\.8\.SF-v2.*NeuralFrame/);
  await toggle.getByRole('radio',{name:/^启用/}).click();
  await page.getByRole('button',{name:'仅应用神经渲染设置'}).click();
  const withNewPin=await lastRequest();
@@ -216,6 +215,17 @@ async function checkModelOverrides(page) {
  assert.equal(withNewPin.replaceComponentModel,undefined);
  assert.equal(withNewPin.expectedComponentModel,undefined);
  await preview.getByRole('button',{name:'取消',exact:true}).click();
+}
+// The experimental cover paints a blurred canvas. Verify the actual fixture
+// colour after a game switch, including disposal of the previous canvas.
+async function expectCoverColour(detail, dominant) {
+ const canvas=detail.locator('.game-detail-backdrop canvas');
+ await expect(canvas).toHaveCount(1);
+ await expect.poll(() => canvas.evaluate(el => {
+   const pixel=el.getContext('2d').getImageData(Math.floor(el.width/2),Math.floor(el.height/2),1,1).data;
+   if (pixel[3]!==255 || pixel[0]===pixel[1]) return 'empty';
+   return pixel[0]>pixel[1]?'red':'green';
+ })).toBe(dominant);
 }
 async function checkEditorRelease(page) {
  const cdp=await page.context().newCDPSession(page);
@@ -228,7 +238,7 @@ async function checkEditorRelease(page) {
   await expect(detail.locator('.game-identity .artwork')).toHaveAttribute('data-ready','true');
  };
  const counters=async()=>{
-  await expect(detail).toHaveCSS('--cover-tone','rgb(101, 123, 115)');
+  await expectCoverColour(detail,'green');
   await page.requestGC();
   return cdp.send('Memory.getDOMCounters');
  };
@@ -310,7 +320,7 @@ async function checkEditorRelease(page) {
       window.qa.setGraphicsEvidence('D:\\QA\\Game',{linux:true,protonRequired:true});
       window.qa.setGraphicsEvidence('D:\\QA\\New',{linux:true,api:'vulkan',apiLabel:'Vulkan'});
     });
-    await p.getByRole('navigation').getByRole('button',{name:'叠加层',exact:true}).click();
+    await p.getByRole('navigation').getByRole('tab',{name:'叠加层',exact:true}).click();
     const monitor=p.getByRole('region',{name:'F7 性能监控'});
     await expect(monitor.getByText(/用 Proton 启动一次/)).toBeVisible();
     await monitor.getByRole('combobox',{name:'目标游戏'}).click();
@@ -325,7 +335,7 @@ async function checkEditorRelease(page) {
    }
    if(scenario==='F7 executable identity'){
     await p.evaluate(()=>window.qa.setReceiptExe('ALT/GAME.EXE'));
-    await p.getByRole('navigation').getByRole('button',{name:'叠加层',exact:true}).click();
+    await p.getByRole('navigation').getByRole('tab',{name:'叠加层',exact:true}).click();
     const monitor=p.getByRole('region',{name:'F7 性能监控'});
     const selectGame=async name=>{
      await monitor.getByRole('combobox',{name:'目标游戏'}).click();
@@ -333,7 +343,7 @@ async function checkEditorRelease(page) {
     };
     await selectGame('Unconfigured game');
     const exe=monitor.getByRole('combobox',{name:'可执行文件'});
-    await expect(exe).toHaveAttribute('data-value','D:\\QA\\New\\Alt\\game.exe');
+    await expect(exe).toHaveText(/^Alt\\game\.exe\b/);
     await expect(monitor.getByRole('button',{name:'预览安装并应用设置'})).toBeEnabled();
     await monitor.getByRole('radio',{name:'详细'}).check();
     await monitor.getByRole('radio',{name:'左下'}).check();
@@ -359,7 +369,7 @@ async function checkEditorRelease(page) {
     await expect(corners.getByRole('radio',{name:'左下'})).toBeChecked();
     console.log('PASS:',scenario);continue;
    }
-   await p.getByRole('navigation').getByRole('button',{name:'游戏',exact:true}).click();
+   await p.getByRole('navigation').getByRole('tab',{name:'游戏',exact:true}).click();
    await p.getByRole('tab',{name:'画质与补帧',exact:true}).waitFor();
    if(scenario==='shared runtime selection'){
     await p.evaluate(()=>window.lab.componentPrepare());
@@ -379,12 +389,15 @@ async function checkEditorRelease(page) {
     for(const [label,expected] of [['仅应用神经渲染设置','oct2026-310.9.16'],['仅应用补帧设置','baseline-310.9.1']]){
      await p.getByRole('button',{name:label,exact:true}).click();
      await preview.getByRole('button',{name:'取消',exact:true}).click();
+     await expect(preview).toBeHidden();
      assert.equal(await p.evaluate(()=>window.qa.audit().requests.at(-1).patch.runtimeStack),expected);
     }
     const bar=p.locator('.apply-bar');
     await bar.getByRole('button',{name:'更多操作',exact:true}).click();
-    await bar.getByRole('button',{name:'重新应用当前配置',exact:true}).click();
+    await p.getByRole('menuitem',{name:'重新应用当前配置',exact:true}).click();
+    await expect(p.locator('[data-slot="menu-content"]:popover-open')).toHaveCount(0);
     await preview.getByRole('button',{name:'取消',exact:true}).click();
+    await expect(preview).toBeHidden();
     const repair=await p.evaluate(()=>window.qa.audit().requests.at(-1).patch);
     assert.deepEqual([repair.neuralMode,repair.mfgMode,repair.runtimeStack],['latest_compatible','x3','baseline-310.9.1']);
     await card.getByRole('combobox',{name:'底层 DLSS 运行库',exact:true}).click();
@@ -462,7 +475,7 @@ async function checkEditorRelease(page) {
     await modelPicker.click();
     const local=p.getByRole('option',{name:/NeuralFrame.*sm_89.*已入库/});
     await expect(local).not.toContainText('不支持');
-    await local.click();await expect(modelPicker).toHaveAttribute('data-value','310.8.SF-v2');
+    await local.click();await expect(modelPicker).toHaveText(/310\.8\.SF-v2.*NeuralFrame/);
     console.log('PASS:',scenario);continue;
    }
    if(gpu){
@@ -508,7 +521,7 @@ async function checkEditorRelease(page) {
     await p.getByRole('heading',{name:'应用前变更预览'}).waitFor();
     assert.equal(await p.evaluate(()=>window.qa.audit().requests.at(-1).patch.route),'anr');
     await p.getByRole('button',{name:'取消',exact:true}).click();
-    await p.getByRole('navigation').getByRole('button',{name:'叠加层',exact:true}).click();
+    await p.getByRole('navigation').getByRole('tab',{name:'叠加层',exact:true}).click();
     const monitor=p.getByRole('region',{name:'F7 性能监控'});
     await monitor.getByRole('combobox',{name:'目标游戏'}).click();
     await p.getByRole('option',{name:'Unconfigured game',exact:true}).click();
@@ -530,7 +543,7 @@ async function checkEditorRelease(page) {
     // The editor keeps its backdrop while changing games. Its final tint
     // must follow the new cover, even when resizing during the first fade.
     const backdrop=p.locator('.game-detail');
-    await expect(backdrop).toHaveCSS('--cover-tone','rgb(185, 84, 50)');
+    await expectCoverColour(backdrop,'red');
     assert.doesNotMatch(await backdrop.evaluate(el=>getComputedStyle(el).transitionProperty),/--cover-tone/);
     if(process.env.NEURALFRAME_QA_OUT){
      await reading.scrollIntoViewIfNeeded();
@@ -564,7 +577,7 @@ async function checkEditorRelease(page) {
     assert.equal(await modes.evaluateAll(list=>list.filter(item=>item.tabIndex===0).length),1);
    }else if(scenario==='hidden runtime expiry'){
     await p.clock.install({time:new Date()});
-    const nav=name=>p.getByRole('navigation').getByRole('button',{name,exact:true});
+    const nav=name=>p.getByRole('navigation').getByRole('tab',{name,exact:true});
     const summary=p.locator('.runtime-summary');
     await p.evaluate(()=>window.qa.setRuntimeCheckedAt(Date.now()));
     await p.getByRole('tab',{name:'运行诊断',exact:true}).click();

@@ -21,6 +21,10 @@ function presetReferences({route, settings}) {
   add('mfg-universal',settings.mfgPackageId);
   add('mfg-universal',settings.graphics?.mfgPackageId);
   add('xemfg-intel',settings.graphics?.intelPackageId);
+  if (route==='mfg-renodx-standalone') {
+    const id = settings.graphics?.renoPackageId;
+    add(route,id,id === require('../shared/renodx-mfg').legacyPack ? 'runtime' : 'package');
+  }
   if (route==='sm86' || route==='sm86-delta') add(route,settings.graphics?.buildId,'runtime');
   return [...refs.values()];
 }

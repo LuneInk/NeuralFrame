@@ -35,27 +35,50 @@ export function pillStretch(vx: number, vy: number, ageMs: number, full: boolean
   };
 }
 
+// Catch sustained missed-vsync stalls (~29.2 ms, <34 fps) regardless of whether
+// the monitor refreshes at 60 Hz or 120–240 Hz, so 40–90 fps bursts during page
+// switches or large lists never falsely demote high-refresh displays.
+const LATE_FRAME_MS = (1000 / 60) * 1.75;
+
 // Track only consecutive interaction frames, never run a permanent FPS probe.
 // Both lens engines receive the same rAF timestamp. Count those frames once.
 export function createFrameBudget() {
-  let last = -1, normal = 1000 / 60, slow = 0, quick = 0, constrained = false;
+  let last = -1, slow = 0, quick = 0, constrained = false;
+  let limitedAt = 0;
+  const listeners = new Set<() => void>();
+  function limit(value: boolean, now: number) {
+    if (constrained === value) return;
+    constrained = value;
+    if (value) limitedAt = now;
+    for (const notify of listeners) notify();
+  }
+  function pause() {
+    last = -1;
+    slow = quick = 0;
+  }
+  function breakStreak() {
+    last = -1;
+    slow = 0;
+  }
   function sample(now: number) {
     if (now === last) return;
     const elapsed = now - last;
     const contiguous = last >= 0 && elapsed > 1 && elapsed < 125;
     last = now;
     if (!contiguous) {
-      slow = quick = 0;
+      // Preserve post-cooldown recovery progress across normal forward idle
+      // pauses between discrete clicks/navigation; only late frames, clock
+      // resets, or pause() clear quick.
+      slow = 0;
+      if (elapsed < 0) quick = 0;
       return;
     }
-    // Learn the cadence of 90/120/144+ Hz displays without reacting to a single dropped frame.
-    normal += (Math.min(elapsed, 1000 / 60) - normal) * (elapsed < normal ? .12 : .025);
-    if (elapsed > normal * 1.55) {
+    if (elapsed > LATE_FRAME_MS) {
       quick = 0;
-      if (++slow >= 7) constrained = true;
+      if (++slow >= 7) limit(true, now);
     } else {
-      slow = Math.max(0, slow - 1);
-      if (++quick >= 48) constrained = false;
+      slow = 0;
+      if (constrained && now - limitedAt >= 10_000 && ++quick >= 48) limit(false, now);
     }
   }
   function pixelRatio(device: number, full: boolean, area: number) {
@@ -66,6 +89,14 @@ export function createFrameBudget() {
     const cap = constrained ? Math.min(full ? 1.25 : 1, Math.max(.75, density * .82)) : density;
     return Math.min(density, budget, cap);
   }
-  return {sample, pixelRatio};
+  return {
+    sample, pixelRatio, pause, breakStreak,
+    get constrained() { return constrained; },
+    canRecover(now: number) { return constrained && now - limitedAt >= 10_000; },
+    subscribe(notify: () => void) {
+      listeners.add(notify);
+      return () => { listeners.delete(notify); };
+    },
+  };
 }
 export const glassBudget = createFrameBudget();

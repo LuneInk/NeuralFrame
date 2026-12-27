@@ -2,7 +2,8 @@
 // NeuralFrame
 // Finds the games already on the machine and installs DLSS 5 Neural
 // Rendering into them, using the scanners in src/core.
-const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, screen } = require('electron');
+const { app, BrowserWindow, ipcMain: transport, dialog, shell, clipboard, Menu, Tray, nativeImage, screen, powerMonitor } = require('electron');
+const os = require('node:os');
 const { version: applicationVersion, distribution: releaseDistribution } = require('./package.json');
 const devUI = app.isPackaged === false && typeof process.send === 'function' && process.argv.includes('--dev-ui');
 if (devUI) process.once('disconnect', () => app.quit());
@@ -117,6 +118,9 @@ const { scanGame, scanSource, findSourceAddon } = require('./src/core/scan.js');
 let gameInspection, deploymentInspection;
 function inspections() {
   return gameInspection ||= new (require('./src/core/game-inspection').GameInspection)();
+}
+function scanForDisplay(dir, preferredExe) {
+  return inspections().run('scan', dir, {preferredExe, userDataDir:app.getPath('userData')});
 }
 function scanDeployment(dir, preferredExe) {
   // A worker cannot see in-memory changes made by a simulated deployment.
@@ -339,6 +343,42 @@ function payload() {
 }
 
 let win = null;
+const desktopFile = path.join(__dirname, devUI ? 'dist/dev-ui' : 'src/ui-dist', 'index.html');
+const { isLocalPath } = require('./src/desktop-ipc');
+const selectedAddons = new Set();
+// Only Electron has a native IPC transport. The plain Node harness injects
+// direct function calls without a WebContents or a frame.
+const ipcMain = process.versions?.electron
+  ? require('./src/desktop-ipc').desktopIpc(transport, () => win, pathToFileURL(desktopFile).href, authorizeDesktop)
+  : transport;
+
+function authorizeDesktop(channel, [target, exe]) {
+  if (channel === 'launch-game' || channel === 'set-poster' || channel === 'art-fetch') {
+    if (!isLocalPath(target) || !gameByDirectory.has(pathKey(target))) throw Error('Invalid game directory');
+    if (channel === 'launch-game' && exe != null && !isLocalPath(exe)) throw Error('Invalid game executable');
+  } else if (channel === 'open') {
+    if (!isLocalPath(target)) throw Error('Invalid directory path');
+    const key = pathKey(target);
+    if (key === pathKey(posterDir()) || gameByDirectory.has(key)) return;
+    const known = currentGameFolders();
+    if (known.some(game => pathKey(game.dir) === key)) return;
+    if (history().read().rows.some(row => row.dir && pathKey(row.dir) === key)) return;
+    if (path.basename(key) === 'nr-presets') {
+      for (const game of lastGames) {
+        const rel = path.relative(game.dir, target);
+        if (rel && !path.isAbsolute(rel) && !rel.startsWith('..') &&
+            pathKey(journal.safePath(game.dir, rel)) === key) return;
+      }
+    }
+    throw Error('Unknown directory');
+  } else if (channel === 'addon-save') {
+    const file = target?.path;
+    if (!isLocalPath(file) || !(selectedAddons.has(pathKey(file)) ||
+        loadState().addonFiles?.some(item => pathKey(item.path) === pathKey(file)))) {
+      throw Error('Select the add-on file first');
+    }
+  }
+}
 
 const stateFile = () => path.join(app.getPath('userData'), 'library.json');
 const posterDir = () => path.join(app.getPath('userData'), 'posters');
@@ -578,7 +618,7 @@ function createWindow() {
     ...(saved ? { x: saved.x, y: saved.y, width: saved.width, height: saved.height } : {}),
     minWidth: Math.min(960, saved?.width || 960),
     minHeight: Math.min(640, saved?.height || 640),
-    backgroundColor: '#191919',
+    backgroundColor: state.theme === 'dark' ? '#191919' : '#f5f5f7',
     icon: desktopIcon,
     // The window draws its own title bar, so the frame comes off.
     frame: false,
@@ -594,7 +634,7 @@ function createWindow() {
   win.webContents.setWindowOpenHandler?.(() => ({ action: 'deny' }));
   win.webContents.on?.('will-navigate', event => event.preventDefault());
   require('./src/core/window-state').bindRendererVisibility(win);
-  win.loadFile(path.join(__dirname, devUI ? 'dist/dev-ui' : 'src/ui-dist', 'index.html'));
+  win.loadFile(desktopFile);
   // Native activation is authoritative in Electron; renderer focus events can
   // be absent when another native window/dialog takes focus.
   for (const [event, focused] of [['focus', true], ['blur', false]]) {
@@ -726,11 +766,20 @@ if (singleInstance && !devHandoff) {
   } catch { /* a default is fine */ }
 }
 
+function motionEnvironment() {
+  // Do not run the game's hardware scan just to render the launcher.
+  const environment = {};
+  try { environment.memoryGB = os.totalmem() / 2 ** 30; } catch { /* optional */ }
+  try { environment.onBattery = powerMonitor.isOnBatteryPower(); } catch { /* unknown */ }
+  return environment;
+}
+
 app.whenReady().then(async () => {
   // app.quit() is asynchronous, so a copy that lost the lock still reaches
   // this point: without the guard it would create a window and take over the
   // overlay endpoint on its way out.
   if (!singleInstance || devHandoff) return;
+  if (process.versions?.electron) require('./src/desktop-ipc').restrictDesktop(app, require('electron').session.defaultSession);
   while (!quitting) {
     try { loadState(); break; }
     catch (error) {
@@ -748,6 +797,13 @@ app.whenReady().then(async () => {
   // Registered here rather than at load: main.js is exercised in a plain vm
   // context by the tests, where src modules are stubbed and cannot be called.
   require('./src/overlay-ipc')({ app, ipcMain, dialog, shell, window: () => win, bridge: () => overlayBridge, language: desktopLanguage, exclusiveMutation });
+  for (const [event, onBattery] of [['on-ac', false], ['on-battery', true]]) {
+    powerMonitor?.on?.(event, () => {
+      if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
+        win.webContents.send('motion-power', onBattery);
+      }
+    });
+  }
   createWindow();
   // The icon is there from launch, not only after the first close - somebody
   // who wants the app parked in the tray wants to see that it is.
@@ -803,6 +859,7 @@ ipcMain.handle('boot', () => {
     rail: state.rail === 'on' ? 'on' : 'off',
     lang: desktopLanguage(),
     safeGraphics: safeGraphicsAtStartup || state.safeGraphics === true,
+    motionEnvironment: motionEnvironment(),
     maximized: !!(win && !win.isDestroyed() && win.isMaximized()),
     groupGamesByStore: state.groupGamesByStore !== false
   };
@@ -834,7 +891,7 @@ ipcMain.handle('launch-game', async (_event, dir, requestedExe) => {
       if (typeof requestedExe !== 'string' || !path.isAbsolute(requestedExe)) throw Error('errApiChoice');
       preferredExe = journal.safePath(dir, path.relative(dir, requestedExe));
     }
-    const scan = await scanGame(dir, preferredExe);
+    const scan = await scanForDisplay(dir, preferredExe);
     let chosen = preferredExe
       ? scan.exeCandidates.find(item => path.relative(item.path, preferredExe) === '') || null
       : null;
@@ -854,16 +911,6 @@ ipcMain.handle('launch-game', async (_event, dir, requestedExe) => {
     const error = await shell.openPath(exe);
     return error ? { ok: false, message: error } : { ok: true, via: 'exe', exe };
   } catch (error) { return { ok: false, message: error.message }; }
-});
-ipcMain.handle('set-rail', (_event, rail) => {
-  const state = loadState();
-  state.rail = rail === 'on' ? 'on' : 'off';
-  return saveState(state) ? { ok: true, rail: state.rail } : { ok: false, rail: state.rail };
-});
-ipcMain.handle('set-skin', (_event, skin) => {
-  const state = loadState();
-  state.skin = skin === 'two' ? 'two' : 'one';
-  return saveState(state) ? { ok: true, skin: state.skin } : { ok: false, skin: state.skin };
 });
 ipcMain.handle('set-theme', (_event, theme) => {
   const normalized = theme === 'light' ? 'light' : 'dark';
@@ -894,7 +941,7 @@ ipcMain.handle('history-clear', () => {
 require('./src/diagnostics-ipc')({
   app, ipcMain, BrowserWindow, dialog, uiText, applicationVersion,
   runtime:typeof process === 'undefined' ? undefined : process,
-  scanGame, guards, readManifest:dir => backends.readManifest(dir),
+  scanGame:scanForDisplay, guards, readManifest:dir => backends.readManifest(dir),
   hasPendingRecovery:dir => journal.hasPendingRecovery(dir),
   probeEnvironment:() => require('./src/core/environment-preflight').probeEnvironment(),
   lastFailure:dir => reviews().lastFailure(dir),
@@ -944,7 +991,8 @@ ipcMain.handle('game-menu', async (event, dir, options) => {
   if (typeof dir !== 'string' || !path.isAbsolute(dir)) return null;
   const window = BrowserWindow.fromWebContents(event.sender);
   if (!window || window.isDestroyed()) return null;
-  return gameMenu.show({ Menu, dialog, window, dir, name: gameName(dir),
+  const hidden = options?.hidden === true || (loadState().hidden || []).some(item => pathKey(item) === pathKey(dir));
+  return gameMenu.show({ Menu, dialog, window, dir, name: gameName(dir), hidden,
     labels: options?.labels, position: options?.position, busy: mutationBusy || options?.busy === true });
 });
 
@@ -1043,7 +1091,7 @@ ipcMain.handle('set-auto-scan-drives', (_event, enabled) => {
 
 // Both the native picker and a desktop drop add a single game directory.
 function addGameDirectory(dir) {
-  if (typeof dir !== 'string' || !path.isAbsolute(dir) || !fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return null;
+  if (!isLocalPath(dir) || !fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return null;
   const state = loadState();
   if (!state.manual.some(item => pathKey(item) === pathKey(dir))) {
     state.manual.push(dir);
@@ -1123,8 +1171,8 @@ ipcMain.handle('library', async () => {
   const favorites = new Set((state.favorites || []).map(pathKey));
   const presetMovesByDest = new Map((state.presetMoves || []).map(item => [pathKey(item.to), item.from]));
   lastGames = games
-    .filter((g) => !hidden.has(pathKey(g.dir)))
     .map((g) => {
+      const isHidden = hidden.has(pathKey(g.dir));
       const owner = claimArtwork(g.dir,g.name,g.launcher === 'Steam' ? g.id : null,true);
       const record = artworkRecord(owner);
       const appid = g.launcher === 'Steam' ? g.id : null;
@@ -1141,6 +1189,7 @@ ipcMain.handle('library', async () => {
       appid,
       storeId,
       favorite: favorites.has(pathKey(g.dir)),
+      ...(isHidden && { hidden: true }),
       ...(movedFrom && { movedFrom }),
       name: g.name,
       searchAliases,
@@ -1454,6 +1503,7 @@ ipcMain.handle('set-poster', async (_event, dir) => {
   // Keep the previous cover reachable until the updated index is on disk.
   const state = loadState();
   const folder = posterDir(), key = keyFor(dir), source = res.filePaths[0];
+  if (!isLocalPath(source) || !/\.(png|jpe?g|webp)$/i.test(source)) throw Error('Invalid cover file');
   const previous = state.posters?.[key];
   fs.mkdirSync(folder, { recursive: true });
   const dest = path.join(folder, key + '-' + crypto.randomUUID() + path.extname(source));
@@ -1476,29 +1526,37 @@ ipcMain.handle('set-poster', async (_event, dir) => {
 ipcMain.handle('hide', (_event, dir) => {
   if (typeof dir !== 'string' || !path.isAbsolute(dir)) return false;
   const state = loadState();
-  if (!state.hidden.some(item => pathKey(item) === pathKey(dir))) state.hidden.push(dir);
+  const wanted = pathKey(dir);
+  if (!state.hidden.some(item => pathKey(item) === wanted)) state.hidden.push(dir);
   if (!saveState(state)) throw Error('Could not save settings');
+  const target = lastGames.find(game => pathKey(game.dir) === wanted);
+  if (target) target.hidden = true;
   return true;
 });
 
-// Hiding a game only takes it out of the list, so it has to be possible to
-// put it back. Without this the only way out was resetting the whole library.
+// Hiding a game only takes it out of the default list, so it has to be possible
+// to put it back from the hidden filter or undo action.
 ipcMain.handle('unhide', (_event, dir) => {
   const state = loadState();
   const wanted = pathKey(String(dir));
   state.hidden = (state.hidden || []).filter((item) => pathKey(item) !== wanted);
   if (!saveState(state)) throw Error('Could not save settings');
+  const target = lastGames.find(game => pathKey(game.dir) === wanted);
+  if (target) delete target.hidden;
   return true;
 });
 
 function resetApplicationSettings() {
+  const previous = loadState();
   componentAccess().clear();
   try { fs.unlinkSync(stateFile()); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   // Clear the in-memory object too; otherwise the next setting save resurrects
   // the configuration that was just reset on disk.
   liveState = null;
   softwareUpdates.onReset();
+  selectedAddons.clear();
   invalidateLibraryView();
+  require('./src/art-files').reset(app.getPath('userData'), previous);
   overlayBridge?.refreshPreferences();
   return true;
 }
@@ -1562,14 +1620,16 @@ function recentsFromManifests(state) {
 ipcMain.handle('recents', () => {
   const state = loadState();
   const excluded = state.excludedRoots || [];
+  const hidden = new Set((state.hidden || []).map(pathKey));
   const manual = new Set((state.manual || []).map(pathKey));
   const saved = (state.recents || []).filter((r) =>
+    !hidden.has(pathKey(r.dir)) &&
     fs.existsSync(r.dir) && (
       manual.has(pathKey(r.dir)) || !excluded.some((root) => isInside(r.dir, root))
     )
   );
-  const rows = saved.length ? saved : recentsFromManifests(state);
-  const known = new Set(lastGames.map(game => pathKey(game.dir)));
+  const rows = saved.length ? saved : recentsFromManifests(state).filter(r => !hidden.has(pathKey(r.dir)));
+  const known = new Set(lastGames.filter(game => !game.hidden).map(game => pathKey(game.dir)));
   let enriched = 0;
   return rows.map(row => {
     if (enriched >= 9 || !known.has(pathKey(row.dir))) return row;
@@ -1761,8 +1821,11 @@ ipcMain.handle('addon-pick', async () => {
   if (res.canceled || !res.filePaths.length) return null;
 
   const file = res.filePaths[0];
+  if (!isLocalPath(file)) return { error: 'unreadable' };
   const row = describe(file, null);
   if (!row) return { error: 'unreadable' };
+  selectedAddons.clear();
+  selectedAddons.add(pathKey(file));
   return {
     path: file,
     file: row.file,
@@ -1787,7 +1850,9 @@ ipcMain.handle('addon-save', (_event, entry) => {
       notes: String(entry.description || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean)
     }
   ];
-  return saveState(state);
+  const saved = saveState(state);
+  if (saved) selectedAddons.delete(pathKey(entry.path));
+  return saved;
 });
 
 ipcMain.handle('addon-remove', (_event, file) => {
@@ -1800,7 +1865,6 @@ ipcMain.handle('addon-remove', (_event, file) => {
   return saveState(state);
 });
 
-ipcMain.handle('art-status', () => ({ available: art.available() }));
 
 // Bumped whenever the art picked for a game could change, so folders cached
 // under the old rule fetch again instead of keeping a bad banner forever.
@@ -1835,20 +1899,41 @@ function artworkRecord(owner) {
   return artCache.matchesIdentity(record,owner.identity) ? record : null;
 }
 function artworkRequestKey(owner, kind) { return `${owner.generation}:${owner.key}:${owner.sequence}:${kind}`; }
+// Collect nearby downloads into one index write. Recheck the generation and
+// the owner at commit time. A reset or rediscovery may have won the race.
+const artworkWrites = [];
 function rememberArtwork(owner, patch, attempted = {}) {
-  if (!currentArtwork(owner)) return {};
-  const latest = loadState();
-  latest.art ||= {};
-  // Cover and banner may finish in either order. Merge against the live index,
-  // never the snapshot taken before a network request.
-  const previous = artworkRecord(owner) || {};
-  const record = {...previous, ...patch, rules:ART_RULES, fetchedAt:Date.now(),
-    sourceIdentity:owner.identity,
-    attempted:{...previous.attempted, ...attempted}};
-  latest.art[owner.key] = record;
-  // saveState reloads the last published index on failure. Only expose an
-  // image once its index entry is committed; the old entry remains usable.
-  return saveState(latest) ? record : artworkRecord(owner) || {};
+  return new Promise((resolve, reject) => {
+    artworkWrites.push({owner, patch, attempted, resolve, reject});
+    if (artworkWrites.length === 1) setTimeout(commitArtwork, 16);
+  });
+}
+function commitArtwork() {
+  const batch = artworkWrites.splice(0);
+  try {
+    const replaced = new Set();
+    let latest;
+    for (const {owner, patch, attempted} of batch) {
+      if (!currentArtwork(owner)) continue;
+      latest ||= loadState();
+      latest.art ||= {};
+      const previous = artworkRecord(owner) || {};
+      const record = {...previous, ...patch, rules:ART_RULES, fetchedAt:Date.now(),
+        sourceIdentity:owner.identity, attempted:{...previous.attempted, ...attempted}};
+      for (const kind of ['cover','hero','tile']) {
+        const old = latest.art[owner.key]?.[kind];
+        if (old && old !== record[kind]) replaced.add(old);
+      }
+      latest.art[owner.key] = record;
+    }
+    if (latest && saveState(latest) && replaced.size) {
+      require('./src/art-files').retire(app.getPath('userData'), latest, replaced);
+    }
+    // saveState invalidates the live object on failure. Return only published URLs.
+    for (const {owner, resolve} of batch) resolve(artworkRecord(owner) || {});
+  } catch (error) {
+    for (const {reject} of batch) reject(error);
+  }
 }
 function artworkLookup(name, appid, owner, details = false) {
   const requestKey = artworkRequestKey(owner,details ? 'details' : 'images');
@@ -1863,16 +1948,16 @@ async function downloadArtwork(url, file, owner) {
   if (!url) return null;
   const tmp = file + '.' + crypto.randomUUID() + '.tmp';
   try {
-    await art.download(url, tmp);
+    const downloaded = await art.download(url, tmp, {fingerprint:true});
     if (!currentArtwork(owner)) return null;
     // Distinct bytes get distinct cache paths. Replacing a fixed filename
     // before saving library.json could make an old identity point at a new
     // game's image if the index cannot be saved (for example, a full disk).
-    const fingerprint = crypto.createHash('sha256').update(fs.readFileSync(tmp)).digest('hex');
+    const fingerprint = downloaded?.sha256 || crypto.createHash('sha256').update(await fs.promises.readFile(tmp)).digest('hex');
     const published = file.replace(/\.jpg$/, `-${fingerprint}.jpg`);
-    fs.renameSync(tmp, published);
-    return `${pathToFileURL(published).href}?v=${fs.statSync(published).mtimeMs}`;
-  } finally { fs.rmSync(tmp, {force:true}); }
+    await fs.promises.rename(tmp, published);
+    return `${pathToFileURL(published).href}?v=${(await fs.promises.stat(published)).mtimeMs}`;
+  } finally { await fs.promises.rm(tmp, {force:true}).catch(() => {}); }
 }
 function artworkMetadata(hit, full = false) {
   if (!hit) return {};
@@ -1917,7 +2002,7 @@ async function fetchArtworkPart(dir, name, appid, kind, owner, knownHit, options
     } catch (e) { error = e.message; }
     if (!currentArtwork(owner)) return {};
     const previous = artCache.usable(artworkRecord(owner),onDisk);
-    const record = rememberArtwork(owner,{...artworkMetadata(hit),[kind]:image || previous[kind] || null},{[kind]:Date.now()});
+    const record = await rememberArtwork(owner,{...artworkMetadata(hit),[kind]:image || previous[kind] || null},{[kind]:Date.now()});
     return {...record,...artCache.usable(record,onDisk),...(error && !image ? {error} : {})};
   })();
   artworkRequests.set(requestKey,pending);
@@ -1943,7 +2028,7 @@ async function fetchHomeTile(dir, name, appid, owner, options = {}) {
         try {
           const tile = await downloadArtwork(url,file,owner);
           if (tile) {
-            const record = rememberArtwork(owner,{...artworkMetadata(hit),tile,tileSource:url},{tile:Date.now()});
+            const record = await rememberArtwork(owner,{...artworkMetadata(hit),tile,tileSource:url},{tile:Date.now()});
             const published = cachedTile(record,appid);
             return published ? {tile:published} : {};
           }
@@ -1951,7 +2036,7 @@ async function fetchHomeTile(dir, name, appid, owner, options = {}) {
       }
     } catch { /* A missing lookup should be cached just like a missing image. */ }
     const previous = cachedTile(artworkRecord(owner),appid);
-    rememberArtwork(owner,{...artworkMetadata(hit),tile:previous},{tile:Date.now()});
+    await rememberArtwork(owner,{...artworkMetadata(hit),tile:previous},{tile:Date.now()});
     return previous ? {tile:previous} : {};
   })();
   artworkRequests.set(requestKey, pending);
@@ -1983,7 +2068,7 @@ ipcMain.handle('art-fetch', async (_event, dir, name, appid, kind, options = {})
     if (!currentArtwork(owner)) return {};
     await Promise.all(['cover','hero'].map(part => fetchArtworkPart(dir,name,appid,part,owner,hit)));
     if (!currentArtwork(owner)) return {};
-    const record = rememberArtwork(owner,{...artworkMetadata(hit,true),detailsFetchedAt:Date.now()});
+    const record = await rememberArtwork(owner,{...artworkMetadata(hit,true),detailsFetchedAt:Date.now()});
     return {...record,...artCache.usable(record,onDisk)};
   })();
   artworkRequests.set(requestKey,pending);
@@ -2008,7 +2093,7 @@ function recordCrash(kind, error) {
 // Guarded because main.js is also evaluated in test sandboxes that are not a
 // real process; a module should not install global handlers regardless.
 if (typeof process !== 'undefined' && typeof process.on === 'function') {
-  process.on('uncaughtException', (error) => recordCrash('uncaughtException', error));
+  process.on('uncaughtExceptionMonitor', (error) => recordCrash('uncaughtException', error));
   process.on('unhandledRejection', (reason) => recordCrash('unhandledRejection', reason));
 }
 
@@ -2057,8 +2142,12 @@ ipcMain.handle('details', async (_event, dir, priority) => {
       hasXeMfgDlssSrDx12: target.hasXeMfgDlssSrDx12, hasXeMfgDlssSrVk: target.hasXeMfgDlssSrVk,
       hasXeMfgDlssRrDx12: target.hasXeMfgDlssRrDx12, hasXeMfgDlssRrVk: target.hasXeMfgDlssRrVk,
       hasXeMfgDlssFgDx12: target.hasXeMfgDlssFgDx12,
-      hasGameStreamlineFg: target.hasGameStreamlineFg, steamMiles:target.steamMiles, sm86NativeKinds:target.sm86NativeKinds,
-      xeMfgHostCurrent:target.xeMfgHostCurrent,
+      hasGameStreamline: target.hasGameStreamline, legacyStreamline: target.legacyStreamline,
+      renoDefaults: !installRoutes.renoMfgReason(target)
+        ? require('./src/core/renodx-mfg').existingPreferences(dir,exe.path,target) : undefined,
+      hasGameStreamlineFg: target.hasGameStreamlineFg, steamMiles:target.steamMiles, milesPairAvailable:target.milesPairAvailable, sm86NativeKinds:target.sm86NativeKinds,
+      xeMfgHostCurrent:target.xeMfgHostCurrent, xeMfgHostVersion:target.xeMfgHostVersion, sceneFeedHost:target.sceneFeedHost,
+      xeMfgVulkanUpgrade:target.xeMfgVulkanUpgrade,
       xeMfgOptiHost: target.xeMfgOptiHost, hasOptiScalerConfig: target.hasOptiScalerConfig,
       optiFgHost: target.optiFgHost, hasOptiFgDx12Upscaler: target.hasOptiFgDx12Upscaler, optiFgInputs: target.optiFgInputs,
       hasNativeDlssFg: target.hasNativeDlssFg, hasNativeFg: target.hasNativeFg, hasAnrAddonHost: target.hasAnrAddonHost,
@@ -2123,7 +2212,7 @@ ipcMain.handle('set-api-override', async (_event, dir, exePath, value) => {
   if (!renderingApi.valid(value) || typeof dir !== 'string' || !path.isAbsolute(dir) || typeof exePath !== 'string') {
     return { ok: false, code: 'errApiChoice' };
   }
-  const scan = await scanGame(dir);
+  const scan = await scanForDisplay(dir);
   if (mutationBusy) return { ok: false, code: 'errJobBusy' };
   if (!scan.exeCandidates.some(exe => exe.path === exePath)) return { ok: false, code: 'errApiChoice' };
   const state = loadState();
@@ -2137,7 +2226,7 @@ ipcMain.handle('set-reshade-proxy', async (_event, dir, exePath, value) => {
   if (!['dxgi', 'd3d11'].includes(value) || typeof dir !== 'string' || !path.isAbsolute(dir) || typeof exePath !== 'string') {
     return { ok: false, code: 'errApiChoice' };
   }
-  const scan = await scanGame(dir);
+  const scan = await scanForDisplay(dir);
   if (mutationBusy) return { ok: false, code: 'errJobBusy' };
   if (!scan.exeCandidates.some(exe => exe.path === exePath)) return { ok: false, code: 'errApiChoice' };
   const state = loadState();
@@ -2508,7 +2597,6 @@ ipcMain.handle('restore', async (event, dir, reviewToken) => {
 });
 
 // ---------- Enhanced Modules (DLSS 5 Neural Rendering + RTX 40 MFG + Diagnostics) ----------
-const neuralModels = require('./src/core/neural-models');
 const combinedManager = require('./src/core/combined-manager');
 
 function resolvePayloadRoot() {
@@ -2519,31 +2607,6 @@ const gamePreflight = require('./src/hardware-ipc')({
   ipcMain, screen, shell, window: () => win, inspections,
   payloadRoot: resolvePayloadRoot, userData: () => app.getPath('userData')
 });
-
-ipcMain.handle('enhanced-import-model', (_event, filePath, meta) => exclusiveMutation(async () => {
-  try {
-    let targetPath = filePath;
-    if (!targetPath) {
-      const res = await dialog.showOpenDialog(win, {
-        title: meta?.expectedModelId
-          ? uiText(`为 ${meta.expectedModelId} 选择 nvngx_dlssnr.dll`, `Choose nvngx_dlssnr.dll for ${meta.expectedModelId}`)
-          : uiText('选择模型文件 nvngx_dlssnr.dll', 'Choose the model file nvngx_dlssnr.dll'),
-        filters: [{ name: 'DLSS 5 Neural Rendering DLL', extensions: ['dll'] }],
-        properties: ['openFile']
-      });
-      if (res.canceled || !res.filePaths.length) return { ok: false, cancelled: true };
-      targetPath = res.filePaths[0];
-    }
-    const record = neuralModels.importNeuralModel(targetPath, app.getPath('userData'), meta || {});
-    await components().importPackage({component:'dlss-nr',version:record.version,files:{'nvngx_dlssnr.dll':record.filePath},source:'手动导入'});
-    const hw = await combinedManager.detectHardwareEnvironment();
-    const activeProfile = combinedManager.resolveHardwareProfile(null, hw.gpu.name, null, null, hw.gpu.vramTotalMB);
-    const compat = neuralModels.evaluateModelGpuCompatibility(record, hw.gpu.name, activeProfile);
-    return { ok: true, model: { ...record, compatibility: compat } };
-  } catch (err) {
-    return { ok: false, code: err.code || 'errInvalidNeuralModel', message: err.message, details: err.details || null };
-  }
-}));
 
 ipcMain.handle('enhanced-status', async (_event, dir, profileOverride, priority) => {
   if (typeof dir !== 'string' || !path.isAbsolute(dir)) {
@@ -2643,10 +2706,17 @@ async function resolveEngineApplyConfig(dir, config) {
   const catalogView = await policyCatalog(library, dir, true);
   const isSceneFeed = route === 'mfg-scene-feed';
   const xeMfg = isMfgGraphics && !isSceneFeed;
-  let requireStreamline = false;
-  if (isSceneFeed) {
-    const hardware = await combinedManager.detectHardwareEnvironment();
-    requireStreamline = hardware.gpu.nvidiaPresent !== false;
+  const pairedHost = route === 'xemfg-optiscaler' || (isSceneFeed &&
+    (config.graphics?.useOptiScaler ?? existing?.graphicsRoute?.useOptiScaler ?? false));
+  let requireStreamline = false, vulkan = false;
+  if (isSceneFeed || pairedHost) {
+    const scanned = (await scanDeployment(dir, config.exePath)).chosen;
+    const override = config.apiOverride ?? (scanned && apiPreference(loadState(), dir, scanned.path));
+    vulkan = (renderingApi.resolve(scanned,override)?.api || existing?.game?.api) === 'vulkan';
+    if (isSceneFeed && !(vulkan && scanned?.hasNativeDlss)) {
+      const hardware = await combinedManager.detectHardwareEnvironment();
+      requireStreamline = hardware.gpu.nvidiaPresent !== false;
+    }
   }
   const resolved = resolveEngineVersion({
     component,
@@ -2654,7 +2724,7 @@ async function resolveEngineApplyConfig(dir, config) {
     library: catalogView,
     xeMfg,
     sceneFeed: isSceneFeed,
-    requireStreamline,
+    requireStreamline, vulkan, pairedHost,
   });
   if (resolved.unavailable || !resolved.planned) {
     return { ok: false, message: uiText('所选引擎版本当前不可用，请刷新组件库后重试。', 'Selected engine version is unavailable. Refresh the component library and try again.') };
@@ -3159,17 +3229,19 @@ ipcMain.handle('reset-with-cache', (event, token) => exclusiveMutation(async () 
   }
   return {ok:true, games, removedPackages:result.removedPackages, removedBytes:result.removedBytes};
 }));
-ipcMain.handle('library-import', (_event, component) => exclusiveMutation(async () => {
+ipcMain.handle('library-import', async (_event, component) => {
   const { DEFINITIONS } = require('./src/core/component-definitions');
   const definition = Object.hasOwn(DEFINITIONS, component) && DEFINITIONS[component];
   if (!definition || definition.pinned || definition.internal) throw Error('这个内部组件由程序维护');
   if (!definition.files.length && component !== 'optiscaler') throw Error('该组件需要通过配套包或组件发布记录入库');
-  const chosen = await dialog.showOpenDialog({
+  const chosen = await dialog.showOpenDialog(win, {
     title: '导入组件文件或完整 ZIP 包', properties: ['openFile'],
     filters: [{ name: '组件文件', extensions: ['zip', 'dll', 'addon64', 'addon32'] }],
   });
-  if (chosen.canceled) return { ok: false, cancelled: true };
-  const file = chosen.filePaths[0];
+  if (chosen.canceled || !chosen.filePaths?.length || quitting) return { ok: false, cancelled: true };
+  return exclusiveMutation(() => importComponentFile(component, definition, chosen.filePaths[0]));
+});
+async function importComponentFile(component, definition, file) {
   const library = components();
   await library.init();
   const spec = { component, source: '手动导入', trustedAdapter: false };
@@ -3187,11 +3259,11 @@ ipcMain.handle('library-import', (_event, component) => exclusiveMutation(async 
   } finally {
     await fs.promises.rm(staging, { recursive: true, force: true });
   }
-}));
+}
 let runtimeDetector;
 ipcMain.handle('component-runtime', async (_event, dir) => {
   try {
-    runtimeDetector ||= new (require('./src/core/runtime-status').RuntimeStatus)();
+    runtimeDetector ||= new (require('./src/core/runtime-status').RuntimeStatus)({scanGame:scanForDisplay});
     const result = await runtimeDetector.inspect(dir);
     if (result.processState !== 'running') return result;
     // Share the same receipt with the lightweight graphics read. Do not

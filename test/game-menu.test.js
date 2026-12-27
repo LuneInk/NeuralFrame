@@ -67,6 +67,12 @@ test('context menu enables restore only with backup and disables conflicting act
   }
   assert.equal(labelsFor({ open: 'فتح المجلد', scan: {}, restore: '' }).open, 'فتح المجلد');
   assert.equal(labelsFor({ scan: {}, restore: '' }).restore, 'Restore originals');
+  const hiddenItems = template({ name: 'Hidden Game', busy: false, restorable: false, hidden: true, labels: labelsFor({ unhide: '恢复显示' }) }, value => { selected = value; });
+  assert.equal(hiddenItems.find(item => item.id === 'hide'), undefined);
+  assert.equal(hiddenItems.find(item => item.id === 'unhide').label, '恢复显示');
+  selected = null;
+  hiddenItems.find(item => item.id === 'unhide').click();
+  assert.equal(selected, 'unhide');
 });
 
 test('native menu returns only selected actions, clamps coordinates and requires explicit restore confirmation', async t => {

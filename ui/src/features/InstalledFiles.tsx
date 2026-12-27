@@ -3,7 +3,7 @@ import { ChevronRight, FolderOpen } from "lucide-react";
 import { getBridge } from "../bridge";
 import { PathText } from "../components";
 import { t } from "../i18n";
-import { errorText } from "../domain";
+import { errorText } from "../gameIdentity";
 import { diskFileStatus, fileDrift, fileTargets, sameDigest } from "./fileTargets";
 import { groupDiskFiles } from "./pipelineFiles";
 import { componentForFile } from "./componentReferences";

@@ -1,3 +1,4 @@
+@layer legacy {
 .component-recent-badge {
   display: inline-block;
   padding: 1px 5px;
@@ -16,4 +17,5 @@
 
 .component-located-release {
   overflow-wrap: anywhere;
+}
 }

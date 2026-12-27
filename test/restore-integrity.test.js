@@ -61,7 +61,7 @@ test('enabling one add-on retains disabled plugins with similar names and restor
   assert.equal(fs.readFileSync(file,'utf8'),original);
 });
 
-test('localization deployment and full restore retain originals and remove managed additions', async t => {
+test('payload: localization deployment and full restore retain originals and remove managed additions', async t => {
   require('./fixtures/payload').use(t);
   const {game, manifest} = fixture(t);
   const host = path.join(game, 'host64');

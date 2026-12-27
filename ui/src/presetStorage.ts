@@ -1,4 +1,4 @@
-import { gamePathKey } from "./domain.ts";
+import { gamePathKey } from "./gameIdentity.ts";
 import type { GamePreset } from "./types";
 
 type Stored = GamePreset & { id: string };

@@ -1,7 +1,8 @@
 import { createContext, lazy, Suspense, useContext, useState, type ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { Modal } from "../components";
-import { t } from "../i18n";
+import { GlassButton } from "../components/GlassControls";
+import { t, tWithLiterals } from "../i18n";
 import type { Library } from "../types";
 import type { ComponentReference } from "./componentReferences";
 
@@ -20,7 +21,7 @@ export function GameComponentScope({ children, game, library, active }: {
     {children}
     {active && request && (
       <Modal title="组件详情" className="game-component-info" onClose={close} dismissOnBackdrop
-        footer={<button type="button" onClick={close}>{t("返回游戏参数")}</button>}>
+        footer={dismiss => <GlassButton size="sm" onClick={dismiss}>{t("返回游戏参数")}</GlassButton>}>
         <Suspense fallback={<p>{t("正在读取组件…")}</p>}>
           <ComponentFacts game={game} reference={request} library={request.library || library} />
         </Suspense>
@@ -32,7 +33,7 @@ export function GameComponentScope({ children, game, library, active }: {
 export function ComponentLink({ children, ...reference }: Request & {children?: ReactNode}) {
   const inspect = useContext(OpenDetails);
   if (!inspect) return children || null;
-  const label = t("查看 {0} 的组件说明", [reference.name]);
+  const label = tWithLiterals("查看 {0} 的组件说明", [reference.name]);
   return <button type="button" className="game-component-link" aria-label={label} title={label}
     onClick={() => inspect(reference)}>
     {children && <span>{children}</span>}

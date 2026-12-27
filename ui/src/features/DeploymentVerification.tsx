@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { dateTime, t } from "../i18n";
-import { gamePathKey, gameRouteLabels, sameExecutable, usesFramePanel } from "../domain";
+import { gamePathKey, gameRouteLabels, sameExecutable } from "../gameIdentity";
+import { usesFramePanel } from "../domain";
 import { inventoryApplication, inventoryPath, runtimeReadings } from "./runtimeReadings";
 import { fileDrift } from "./fileTargets";
 import type { Inventory, Runtime } from "../types";

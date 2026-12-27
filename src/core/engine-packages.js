@@ -22,7 +22,7 @@ const ENGINES = Object.freeze({
       archiveSha256:'76c935760981f9870f63d5d0295ae75d4eeb69c97ccc6bdfc32fcdfab414fd1a',recommended:false,optionalUpdate:true,
       streamlineFiles:MFG_180_STREAMLINE,
       capabilities:{neuralStrengths:true,neuralPresets:true,dx11NeuralRendering:true,diagnosticLogging:true,
-        xeMfgStreamline:true,modFolder:true,sceneFeed:true,sceneFeedStreamline:true,xemfgOffFrame:true,blockHudless:true,optiScalerPluginApi:true}},
+        xeMfgStreamline:true,modFolder:true,sceneFeed:true,sceneFeedVulkan:true,sceneFeedStreamline:true,xemfgOffFrame:true,blockHudless:true,optiScalerPluginApi:true}},
     {version:'1.8.0',size:18035712,sha256:'a47812c928da82cb759a4bb1da013d8a6cb3ccbbe75115b362f7b681f072f795',
       archiveSha256:'c8a63cc6a20f42398d264d2af706adb47127389059e6ff4f0d64b71511e4189f',recommended:false,optionalUpdate:true,
       streamlineFiles:MFG_180_STREAMLINE,

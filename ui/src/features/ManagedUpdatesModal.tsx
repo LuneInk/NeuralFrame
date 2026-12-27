@@ -2,9 +2,11 @@ import { ProgressBar } from "../ProgressBar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, FolderOpen, RefreshCw } from "lucide-react";
 import { getBridge } from "../bridge";
-import { Checkbox, Empty, Loading, Modal } from "../components";
-import { errorText, gamePathKey, gameRouteLabels, size } from "../domain";
-import { t } from "../i18n";
+import { Checkbox } from "../components/GlassFields";
+import { Empty, Loading, Modal } from "../components";
+import { GlassButton } from "../components/GlassControls";
+import { errorText, gamePathKey, gameRouteLabels, size } from "../gameIdentity";
+import { t, tWithLiterals } from "../i18n";
 import { DeploymentIssuesPanel, PreflightCheckList } from "./PreflightChecks";
 import type { Game, ManagedUpdateGame, ManagedUpdateProgress, MessageFn } from "../types";
 
@@ -171,20 +173,19 @@ export function ManagedUpdatesModal({
       onClose={() => {
         if (!applyingRef.current) onClose();
       }}
-      footer={
+      footer={dismiss =>
         <>
-          <button type="button" aria-busy={loading} disabled={loading || applying} onClick={() => void loadPreview()}>
-            <RefreshCw size={14} className={loading ? "refresh-spinning" : undefined} />
+          <GlassButton size="sm" loading={loading} disabled={applying} icon={<RefreshCw size={14} />} onClick={() => void loadPreview()}>
             {t("重新检查")}
-          </button>
+          </GlassButton>
           <div className="managed-updates-footer-right">
-            <button type="button" disabled={applying} onClick={onClose}>
+            <GlassButton size="sm" disabled={applying} onClick={dismiss}>
               {t(results ? "完成" : "取消")}
-            </button>
+            </GlassButton>
             {hasPreview && !results && (
-              <button
-                type="button"
-                className="primary"
+              <GlassButton
+                size="sm"
+                variant="tinted"
                 disabled={loading || applying || !token || selectedCount === 0}
                 onClick={() => void applySelected()}
               >
@@ -193,7 +194,7 @@ export function ManagedUpdatesModal({
                   : selectedCount > 0
                     ? t("升级所选（{0}）", [selectedCount])
                     : t(readyRows.length ? "未选择游戏" : "无可升级项")}
-              </button>
+              </GlassButton>
             )}
           </div>
         </>
@@ -208,7 +209,7 @@ export function ManagedUpdatesModal({
           <div className="batch-progress" role="status" aria-live="polite">
             <span className="batch-progress-copy">
               {progress
-                ? t("正在升级 {0} / {1}：{2}", [progress.index, progress.total, progress.name || progress.dir])
+                ? tWithLiterals("正在升级 {0} / {1}：{2}", [progress.index, progress.total, progress.name || progress.dir])
                 : t("正在应用组件升级…")}
             </span>
             {progress && (
@@ -251,8 +252,9 @@ export function ManagedUpdatesModal({
               )}
               {readyRows.length > 1 && (
                 <div className="managed-updates-select-actions">
-                  <button
-                    type="button"
+                  <GlassButton
+                    size="sm"
+                    className="h-7! px-3! text-xs!"
                     disabled={loading || applying || libraryReady.every(row => selected.has(row.dir))}
                     onClick={() => setChoices(previous => {
                       const next = new Map(previous);
@@ -261,14 +263,15 @@ export function ManagedUpdatesModal({
                     })}
                   >
                     {t("全选库内游戏")}
-                  </button>
-                  <button
-                    type="button"
+                  </GlassButton>
+                  <GlassButton
+                    size="sm"
+                    className="h-7! px-3! text-xs!"
                     disabled={loading || applying || selectedCount === 0}
                     onClick={() => setChoices(new Map(readyRows.map(row => [gamePathKey(row.dir), false])))}
                   >
                     {t("取消全选")}
-                  </button>
+                  </GlassButton>
                 </div>
               )}
             </div>

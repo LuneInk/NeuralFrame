@@ -1,14 +1,21 @@
 import { ProgressBar } from "../ProgressBar";
-import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
+import {useEffect,useMemo,useRef,useState} from "react";
 import {ArrowRight, ChevronDown, Download} from "lucide-react";
 import {getBridge} from "../bridge";
-import {t} from "../i18n";
-import {errorText,gamePathKey,gameRouteLabels} from "../domain";
+import { t, tWithLiterals } from "../i18n";
+import { errorText, gamePathKey, gameRouteLabels } from "../gameIdentity";
 import {createBatchQueue} from "./batchProgress";
 import type {BatchScanTask,CompatibilityReport,Game,MessageFn} from "../types";
 import {Empty,Modal} from "../components";
-import {LibrarySearch} from "../GlassControls";
-import {moveMenuFocus,useMenuDisclosure} from "../menuFocus";
+import {ButtonCount,CountLabel} from "../components/MotionCount";
+import {GlassButton} from "../components/GlassControls";
+import {LibrarySearch} from "../TextFields";
+import {
+  GlassDropdownMenu,
+  GlassDropdownMenuContent,
+  GlassDropdownMenuItem,
+  GlassDropdownMenuTrigger,
+} from "@/components/liquid-glass/glass-dropdown-menu";
 import "./BatchScan.css";
 
 type Row=CompatibilityReport["rows"][number];
@@ -26,10 +33,7 @@ export function BatchScan({games,onClose,onOpenGame,message}:{games:Game[];onClo
   const [generation,setGeneration]=useState(0);
   const [query,setQuery]=useState("");
   const [status,setStatus]=useState<"all"|Status>("all");
-  const {open:menuOpen,present:menuPresent,panel:menu,setOpen:setMenuOpen,dismiss:dismissMenu}=useMenuDisclosure();
-  const searchInput=useRef<HTMLInputElement>(null),trigger=useRef<HTMLButtonElement>(null);
-  const initialFocus=useRef<"Home"|"End">("Home");
-  const returnExportFocus=useRef(false);
+  const searchInput=useRef<HTMLInputElement>(null);
   const activeId=useRef<string|null>(null);
   // A scan describes the library as it was when the dialog opened. Background
   // artwork and individual scan results can replace the games array meanwhile.
@@ -68,28 +72,7 @@ export function BatchScan({games,onClose,onOpenGame,message}:{games:Game[];onClo
     })();
     return()=>{alive=false;activeId.current=null;queue.close();unsubscribe();};
   },[directories,generation]);
-  useEffect(()=>{
-    if(!menuOpen)return;
-    const close=(event:PointerEvent)=>{
-      if(trigger.current?.contains(event.target as Node)||menu.current?.contains(event.target as Node))return;
-      setMenuOpen(false);
-    };
-    const onBlur=()=>{setMenuOpen(false);};
-    document.addEventListener("pointerdown",close,true);
-    window.addEventListener("blur",onBlur);
-    return()=>{
-      document.removeEventListener("pointerdown",close,true);
-      window.removeEventListener("blur",onBlur);
-    };
-  },[menuOpen,menu,setMenuOpen]);
-  useLayoutEffect(()=>{
-    if(menuOpen) moveMenuFocus(menu.current,initialFocus.current);
-    else if(!exporting && returnExportFocus.current) {
-      returnExportFocus.current=false;
-      trigger.current?.focus();
-    }
-  },[menuOpen,exporting,menu]);
-  const rescan=()=>{dismissMenu();setGeneration(value=>value+1);};
+  const rescan=()=>{setGeneration(value=>value+1);};
   const stop=async()=>{
     if(!task||task.status!=="running")return;
     setStopping(true);
@@ -98,9 +81,7 @@ export function BatchScan({games,onClose,onOpenGame,message}:{games:Game[];onClo
   };
   const exportingLabel=()=>exporting?t("正在导出…"):report&&report.complete===false?t("导出部分报告"):t("导出完整报告");
   const exportReport=async(format:"json"|"csv")=>{
-    setMenuOpen(false);
     if(!report)return;
-    returnExportFocus.current=true;
     setExporting(true);
     try{const result=await getBridge().gamesExportScan(report,format);if(!result.ok&&!result.cancelled)throw Error(result.message||t("导出失败"));if(result.ok)message(t("已导出"),"ok");}
     catch(reason){setError(errorText(reason));}
@@ -142,45 +123,30 @@ export function BatchScan({games,onClose,onOpenGame,message}:{games:Game[];onClo
   }),[indexedRows,status,needle]);
   const filtering=status!=="all"||Boolean(needle);
   const showDriver=Boolean(rows.some(row=>row.driverHint));
-  const closed=()=>{dismissMenu();onClose();};
-  const menuKeys=(event:React.KeyboardEvent<HTMLDivElement>)=>{
-    if(event.key==="Escape"){
-      // Keep Escape from reaching the dialog: the menu closes first, the dialog stays.
-      event.preventDefault();event.stopPropagation();setMenuOpen(false);trigger.current?.focus();return;
-    }
-    if(event.key==="Tab"){trigger.current?.focus();setMenuOpen(false);return;}
-    if(moveMenuFocus(menu.current,event.key))event.preventDefault();
-  };
-  const triggerKeys=(event:React.KeyboardEvent<HTMLButtonElement>)=>{
-    if(event.key==="ArrowDown" || event.key==="ArrowUp"){
-      event.preventDefault();
-      initialFocus.current=event.key==="ArrowUp"?"End":"Home";
-      if(menuOpen)moveMenuFocus(menu.current,initialFocus.current);
-      else setMenuOpen(true);
-    }
-  };
+  const closed=()=>{onClose();};
   const statusButtons=<div className="batch-status-filter" role="group" aria-label={t("按状态筛选")}>
-    <button type="button" aria-pressed={status==="all"} onClick={()=>setStatus("all")}>{t("全部")} <b>{counts.all}</b></button>
-    {statuses.map(value=><button key={value} type="button" data-status={value} aria-pressed={status===value} onClick={()=>setStatus(value)}>{statusLabel(value)} <b>{counts[value]}</b></button>)}
+    <ButtonCount value={counts.all}><GlassButton size="sm" variant={status==="all"?"tinted":"clear"} className="px-3! text-xs!" aria-pressed={status==="all"} onClick={()=>setStatus("all")}>{t("全部")} <b><CountLabel/></b></GlassButton></ButtonCount>
+    {statuses.map(value=><ButtonCount key={value} value={counts[value]}><GlassButton size="sm" variant={status===value?"tinted":"clear"} className="px-3! text-xs!" data-status={value} aria-pressed={status===value} onClick={()=>setStatus(value)}>{statusLabel(value)} <b><CountLabel/></b></GlassButton></ButtonCount>)}
   </div>;
-  const exportMenu=<>
-    <button type="button" ref={trigger} className="batch-export-trigger" aria-haspopup="menu" aria-expanded={menuOpen}
-      disabled={!report||exporting} onClick={()=>{initialFocus.current="Home";setMenuOpen(!menuOpen);}} onKeyDown={triggerKeys}>
-      <Download size={15} aria-hidden="true"/>{exportingLabel()}<ChevronDown size={14} aria-hidden="true"/>
-    </button>
-    {menuPresent&&<div ref={menu} role="menu" className="batch-export-menu" inert={!menuOpen} aria-hidden={!menuOpen || undefined} aria-label={report?.complete===false?t("导出部分报告格式"):t("导出完整报告格式")} onKeyDown={menuKeys}>
-      <button type="button" role="menuitem" aria-label={t("导出 JSON")} onClick={()=>void exportReport("json")}>
-        <Download size={15} aria-hidden="true"/><span><strong>JSON</strong><small>{t("完整数据，便于复核")}</small></span>
-      </button>
-      <button type="button" role="menuitem" aria-label={t("导出 CSV")} onClick={()=>void exportReport("csv")}>
-        <Download size={15} aria-hidden="true"/><span><strong>CSV</strong><small>{t("表格数据，便于用 Excel 打开")}</small></span>
-      </button>
-    </div>}
-  </>;
+  const exportMenu=(
+    <GlassDropdownMenu tempo="quick">
+      <GlassDropdownMenuTrigger disabled={!report||exporting} className="h-8! px-3.5! text-[13px]! gap-1.5!">
+        <Download size={14} aria-hidden="true"/>{exportingLabel()}<ChevronDown size={13} aria-hidden="true"/>
+      </GlassDropdownMenuTrigger>
+      <GlassDropdownMenuContent align="start" className="min-w-56">
+        <GlassDropdownMenuItem onSelect={()=>void exportReport("json")}>
+          <Download size={14} aria-hidden="true"/><span><strong>JSON</strong> · {t("完整数据，便于复核")}</span>
+        </GlassDropdownMenuItem>
+        <GlassDropdownMenuItem onSelect={()=>void exportReport("csv")}>
+          <Download size={14} aria-hidden="true"/><span><strong>CSV</strong> · {t("表格数据，便于用 Excel 打开")}</span>
+        </GlassDropdownMenuItem>
+      </GlassDropdownMenuContent>
+    </GlassDropdownMenu>
+  );
   const summaryActions=<div className="batch-summary-actions">
     {task&&<span className="batch-task-id" title={task.id}>{t("任务 {0}",[taskLabel(task.id)])}</span>}
     <span className="batch-count" role="status" aria-live="polite">{t("显示 {0} / {1} 个游戏",[filtered.length,rows.length])}</span>
-    <button type="button" onClick={rescan}>{t("重新扫描")}</button>
+    <GlassButton size="sm" onClick={rescan}>{t("重新扫描")}</GlassButton>
   </div>;
   const table=<div className="batch-table" role="group" aria-label={t("兼容性扫描结果")} tabIndex={0}>
     <table data-driver={showDriver}><thead><tr><th>{t("游戏")}</th><th>{t("状态")}</th><th>API</th><th>{t("原生能力")}</th><th>{t("可用路线")}</th>{showDriver&&<th>{t("驱动补帧")}</th>}</tr></thead>
@@ -193,18 +159,18 @@ export function BatchScan({games,onClose,onOpenGame,message}:{games:Game[];onClo
         {showDriver&&<td>{row.driverHint?<>{t("此显卡可在 AMD Software: Adrenalin Edition 中设置 AFMF 驱动补帧。")}
           {row.driverHint==="afmf-fullscreen"&&<small>{t("RX 6000 系列需要独占全屏。")}</small>}</>:"—"}</td>}</tr>)}</tbody></table>
   </div>;
-  return <Modal title={t("批量兼容性扫描")} className="batch-modal" onClose={closed} footer={<><div className="batch-export">{exportMenu}</div><button onClick={closed}>{t("关闭报告")}</button></>}>
+  return <Modal title={t("批量兼容性扫描")} className="batch-modal" onClose={closed} footer={dismiss => <><div className="batch-export">{exportMenu}</div><GlassButton size="sm" onClick={dismiss}>{t("关闭报告")}</GlassButton></>}>
     <div className="batch-scan">
       <p className="muted batch-intro">{t("只读取游戏文件与兼容性信息，不修改游戏；报告不包含绝对路径。")}</p>
       {running&&<div className="batch-progress">
         <span className="batch-progress-copy" role="status" aria-live="polite">{starting&&!task?t("正在启动只读扫描…"):t("正在只读扫描 {0} / {1} 个游戏…",[rows.length,total])}</span>
         {starting&&!task&&<span className="batch-progress-track" aria-hidden="true"><i/></span>}
         {task&&<ProgressBar className="batch-progress-bar" max={Math.max(total,1)} value={rows.length} aria-label={t("批量扫描进度")}/>}
-        {task?.currentGame&&<span className="batch-progress-current">{t("正在读取：{0}",[task.currentGame])}</span>}
+        {task?.currentGame&&<span className="batch-progress-current">{tWithLiterals("正在读取：{0}",[task.currentGame])}</span>}
         {task&&<span className="batch-task-id" title={task.id}>{t("任务 {0}",[taskLabel(task.id)])}</span>}
-        {task&&<button type="button" className="batch-stop" disabled={stopping} onClick={()=>void stop()}>{stopping?t("正在停止…"):t("停止扫描")}</button>}
+        {task&&<GlassButton size="sm" className="batch-stop" disabled={stopping} onClick={()=>void stop()}>{stopping?t("正在停止…"):t("停止扫描")}</GlassButton>}
       </div>}
-      {(error||task?.status==="error")&&<div role="alert" className="error batch-error"><span>{t(error||task?.message||"扫描失败")}</span><button type="button" onClick={rescan}>{t("重试")}</button></div>}
+      {(error||task?.status==="error")&&<div role="alert" className="error batch-error"><span>{t(error||task?.message||"扫描失败")}</span><GlassButton size="sm" onClick={rescan}>{t("重试")}</GlassButton></div>}
       {(report||rows.length>0)&&<>
         {report&&<div className="batch-summary">
           <div className="batch-summary-copy">
@@ -241,7 +207,7 @@ export function BatchScan({games,onClose,onOpenGame,message}:{games:Game[];onClo
         {rows.length===0?(stopped?<Empty><strong>{t("扫描已停止，未读取任何游戏")}</strong><p>{t("可以重新扫描，或先确认游戏库仍然可用。")}</p></Empty>
           :<Empty><strong>{t("没有可扫描的游戏")}</strong><p>{t("先添加游戏，再运行批量扫描。")}</p></Empty>)
           :filtered.length===0?<Empty><strong>{t("没有匹配的游戏")}</strong><p>{t("调整搜索或筛选条件后重试。")}</p>
-            <button type="button" onClick={()=>{setQuery("");setStatus("all");searchInput.current?.focus();}}>{t("清除搜索和筛选")}</button></Empty>
+            <GlassButton size="sm" onClick={()=>{setQuery("");setStatus("all");searchInput.current?.focus();}}>{t("清除搜索和筛选")}</GlassButton></Empty>
           :table}
       </>}
       {!report&&!running&&!(error||task?.status==="error")&&<Empty><strong>{t("没有可扫描的游戏")}</strong><p>{t("先添加游戏，再运行批量扫描。")}</p></Empty>}

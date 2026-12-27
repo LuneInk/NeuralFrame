@@ -9,7 +9,7 @@ import "./overlay/overlay-typography.css";
 import "./overlay-preview.css";
 import "./overlay/overlay-panel.js";
 import "./overlay/overlay-live.js";
-import { setLanguage, t } from "./i18n";
+import { setLanguage, t } from "./overlay-language";
 import { motionQuality } from "./motionPreferences";
 import type { OverlayPrefs } from "./types";
 

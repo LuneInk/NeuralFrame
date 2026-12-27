@@ -1,3 +1,4 @@
+@layer legacy {
 .download-active {
   display: inline-grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -9,7 +10,8 @@
   display: grid;
   align-content: center;
   min-width: 0;
-  min-height: max(24px, 2.32em);
+  /* Reserve the h-7 action row after the pause/cancel buttons disappear. */
+  min-height: max(24px, 2.32em, calc(7 * var(--spacing, .25rem)));
   font-size: var(--text-2xs);
   line-height: 1.16;
   font-variant-numeric: tabular-nums;
@@ -28,12 +30,4 @@
 
 .download-active[data-stage="ready"] .download-summary { grid-column: 1/-1; color: var(--ready-ink, var(--accent-text)); }
 .download-active[data-stage="ready"] svg { vertical-align: -2px; margin-inline-end: 3px; }
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-safe-graphics="true"]) .download-active[data-stage="ready"] > span svg {
-    animation: transfer-ready var(--dur-dialog) var(--ease-fluid);
-  }
-}
-@keyframes transfer-ready {
-  from { opacity: .45; transform: scale(.68); }
-  65% { transform: scale(1.12); }
 }

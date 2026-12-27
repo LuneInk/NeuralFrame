@@ -47,20 +47,41 @@ function validOrigin(p,repository) {
       p.size===p.files.reduce((sum,f)=>sum+f.size,0);
   return allowedAsset(p.url,repository) && /^[a-f0-9]{64}$/.test(p.sha256);
 }
+// The official nightly is a solid 7z, not a user-supplied component ZIP.
+// Only this exact immutable archive and the built-in file list can use tar.
+// Extract into staging, excluding setup scripts, the stock host and FSR proxy.
+async function unpackOptiRuntime(archive, destination, signal) {
+  const pack = catalog.packs.find(p=>p.id==='mfg-opti-runtime');
+  if (!pack || await digest(archive) !== pack.sha256) throw error('OptiScaler 运行库压缩包与固定清单不符。');
+  const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe')
+    : process.platform === 'darwin' ? '/usr/bin/tar' : '/usr/bin/bsdtar';
+  const files = pack.files.map(f=>f.archivePath);
+  try {
+    await require('node:util').promisify(require('node:child_process').execFile)(
+      tar, ['-xf', archive, '-C', destination, ...files], {signal, windowsHide:true, timeout:120000});
+  } catch (cause) {
+    signal?.throwIfAborted();
+    throw Object.assign(error('无法解压 OptiScaler 运行库，请检查系统的 tar（bsdtar）是否支持 7z。'), {cause});
+  }
+}
+
 function transferSize(p) {
   return (p.size || 0) + (p.sha256 && p.direct ? p.files.reduce((sum,f)=>sum+(p.direct[f.path]?f.size:0),0) : 0);
 }
 
-function requiredPacks({kind, config = {}, route, mfgRoute, target, scan = {}, customModel = false, modelDownload, reuseSr = false, reuseProxy = false} = {}) {
+function requiredPacks({kind, config = {}, route, mfgRoute, target, scan = {}, customMfgAddon = false, customModel = false, modelDownload, reuseSr = false, reuseProxy = false} = {}) {
   if (kind === 'restore' || route === 'optifg') return [];
   if (kind === 'optiscaler-acceleration' && route === 'optiscaler') return [require('./optiscaler-acceleration').packId];
+  if (route === 'mfg-renodx-standalone') return require('./renodx-mfg').requiredPacks(
+    config.graphics, target || scan.chosen, !customModel && !modelDownload);
   if (route === 'mfg-scene-feed') {
+    if (config.graphics?.useOptiScaler) return ['mfg-license', ...require('./mfg-host').requiredPacks(config, target)];
     const gpuPlan = routes.sceneFeedGpuPlan({ name: config.gpuName, nvidiaPresent: config.nvidiaPresent });
     return ['mfg-license', ...(gpuPlan.vendor === 'xemfg' && !config.graphics?.intelPackageId ? ['xemfg-intel'] : [])];
   }
   if (route === 'xemfg' || route === 'xemfg-optiscaler') {
     return [...(config.graphics?.mfgPackageId ? [] : ['mfg-universal']), 'mfg-license',
-      ...(route === 'xemfg' ? (config.graphics?.intelPackageId ? [] : ['xemfg-intel']) : config.graphics?.upgradeHost ? ['xemfg-opti-host'] : [])];
+      ...(route === 'xemfg' ? (config.graphics?.intelPackageId ? [] : ['xemfg-intel']) : require('./mfg-host').requiredPacks(config, target))];
   }
   if (route === 'sm86' || route === 'sm86-delta') {
     const native = require('./sm86-native');
@@ -124,7 +145,7 @@ function requiredPacks({kind, config = {}, route, mfgRoute, target, scan = {}, c
   }
   if (mfg) {
     const opti = config.backend === 'mfg-unlocker-asi' || (config.backend !== 'renodx-mfgunlock' && (mfgRoute || route) === 'optiscaler');
-    ids.add(opti ? 'mfg-optiscaler-170' : 'mfg-renodx');
+    if (opti || !customMfgAddon) ids.add(opti ? 'mfg-optiscaler-170' : 'mfg-renodx');
     if (opti) ids.add('mfg-license');
     // Adding RenoDX can change the auto backend in an existing OptiScaler-INI
     // setup. Keep both small unlockers available for that mixed transition.
@@ -183,6 +204,7 @@ class RuntimePayload {
     return [...this.packs.values(),...optional].filter(p=>!p.bundled).map(p=>({
       id:p.id,name:p.name,component:p.component,version:p.version,size:transferSize(p),repository:p.repository || this.catalog.repository,
       url:p.url,sha256:p.sha256,files:p.files,upstreams:p.upstreams || [],
+      ...(p.publishedAt && {publishedAt:p.publishedAt}),
       compatibility:componentCompatibility({...p, trustedAdapter:true},this.userData,checks),
       ...(['encore','mfg-universal'].includes(p.component) ? {engine:require('./engine-packages').describe(p.component,p,this.userData,checks)} : {}),
       modelRequirements:modelRequirements(p),
@@ -306,11 +328,13 @@ class RuntimePayload {
     }
     for (const f of plan.direct) await download(f,safe(temp,f.path));
     if (!plan.archived.length) return;
-    const archive=safe(temp,'__archive.zip');
+    const nightly=p.id==='mfg-opti-runtime';
+    const archive=safe(temp,nightly?'__archive.7z':'__archive.zip');
     if (plan.archive) await this.copy(plan.archive,archive);
     else await download(p,archive);
     this.checkCancelled();this.onProgress({stage:'verify',...tag,loaded:total,total});
-    const extracted=safe(temp,'__unpacked');await fs.promises.mkdir(extracted);await unpack(archive,extracted,this.controller.signal);
+    const extracted=safe(temp,'__unpacked');await fs.promises.mkdir(extracted);
+    await (nightly ? unpackOptiRuntime : unpack)(archive,extracted,this.controller.signal);
     for(const f of plan.archived) {
       this.checkCancelled();
       const source=safe(extracted,f.archivePath || f.path);

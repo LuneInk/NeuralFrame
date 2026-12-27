@@ -1,0 +1,36 @@
+@layer legacy {
+.reno-mfg .module-heading { flex-wrap:wrap; }
+.game-detail .reno-mfg .reno-fields {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));
+  align-items:start;
+  gap:12px 18px;
+}
+.reno-mfg .reno-switch {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:10px;
+  /* Keep the glass switch's transparent drag area inside this panel. */
+  padding-inline-end:10px;
+  min-height:36px;
+  font-size:var(--text-sm);
+  font-weight:600;
+}
+.reno-mfg .reno-fields:has([role="combobox"]) .module-field:has(.reno-switch) { padding-top:20px; }
+.reno-mfg > .footnote { margin-block:0; }
+@container game-editor (max-width:500px) {
+  .reno-mfg .reno-fields:has([role="combobox"]) .module-field:has(.reno-switch) { padding-top:0; }
+}
+.reno-mfg .module-advanced { min-width:0; }
+.reno-mfg .module-advanced .footnote { margin:8px 0 0; }
+.reno-mfg .module-options .module-note { margin:0 0 4px; overflow-wrap:anywhere; }
+.reno-mfg .module-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.reno-mfg .module-actions > .module-command { margin-inline-start:auto; }
+
+/* Glass layers reserve motion and shadow pixels outside their control.
+   Leave room for them and the focus ring without widening the editor. */
+.reno-mfg :is(.reno-fields,.module-options) {
+  overflow-x:clip;
+  overflow-clip-margin:12px;
+}
+}

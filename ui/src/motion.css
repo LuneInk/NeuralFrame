@@ -6,19 +6,42 @@
   animation-timing-function: var(--ease-fluid);
 }
 
-/* Decorative loops can pause without changing loading, progress or status text. */
-:root[data-background="game"] *, :root[data-background="game"] *::before,
-:root[data-background="game"] *::after,
-:root:is([data-background], [data-window-hidden]) :is(.skeleton, .loading svg, .refresh-spinning, .batch-progress-track i, .tab-dot, .runtime-summary i),
-:root[data-background] :is(.progress-meter, .skeleton-rows, .skeleton-stack, .skeleton-grid)::before,
-:root[data-window-hidden] *, :root[data-window-hidden] *::before, :root[data-window-hidden] *::after {
-  animation-play-state: paused !important;
+/* Balanced motion weakens bounce and shortens transitions without snapping abruptly. */
+:root[data-motion="balanced"] {
+  --dur-press: 60ms;
+  --dur-fast: 80ms;
+  --dur-panel: 95ms;
+  --dur-page: 110ms;
+  --dur-menu: 135ms;
+  --dur-menu-exit: 65ms;
+  --dur-dialog: 145ms;
+  --dur-cover: 180ms;
+  --dur: 125ms;
+  --dur-slow: 175ms;
+  --ease-spring: cubic-bezier(0.2, 0.78, 0.3, 1);
+  --glass-swap-time: 0.16s !important;
+  --glass-letter-time: 0.16s !important;
 }
-:root[data-window-hidden] *, :root[data-window-hidden] *::before, :root[data-window-hidden] *::after,
-:root[data-background="game"] *, :root[data-background="game"] *::before,
-:root[data-background="game"] *::after {
+
+/* Pausing entry animations midway can leave a newly opened panel invisible.
+   Finish them instead. No new animation is started just by restoring focus. */
+:root:is([data-background], [data-window-hidden], [data-game-running]) *,
+:root:is([data-background], [data-window-hidden], [data-game-running]) *::before,
+:root:is([data-background], [data-window-hidden], [data-game-running]) *::after,
+:root:is([data-background], [data-window-hidden], [data-game-running]) dialog::backdrop {
+  animation-play-state: paused !important;
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
   transition: none !important;
   scroll-behavior: auto !important;
+}
+:root:is([data-background], [data-window-hidden], [data-game-running]) [data-glass-anchor]:not([data-glass-label="in"]) :is([data-glass-char], svg),
+:root[data-motion="reduced"] [data-glass-anchor]:not([data-glass-label="in"]) :is([data-glass-char], svg) {
+  opacity: 1 !important;
+}
+:root:is([data-background], [data-window-hidden], [data-game-running]) .card-face::after,
+:root[data-motion="reduced"] .card-face::after {
+  display: none;
 }
 :root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before, :root[data-motion="reduced"] *::after,
 :root[data-motion="reduced"] dialog::backdrop {
@@ -26,13 +49,22 @@
   animation: none !important;
   scroll-behavior: auto !important;
 }
-:root[data-motion="reduced"] details::details-content { transition: none !important; }
+:root[data-motion="reduced"] details::details-content,
+:root:is([data-background], [data-window-hidden], [data-game-running]) details::details-content {
+  transition: none !important;
+}
 :root[data-motion="reduced"] :is(.card-face, .card-cover .artwork img, .nav-item > svg, .launch-play-icon, .checkbox-box),
 :root[data-motion="reduced"] button:enabled:active,
 :root[data-motion="reduced"] .liquid-thumb::before {
   transform: none !important;
 }
-:root[data-motion="reduced"] .card-face::after { display: none; }
+/* The glass engine applies scale and translate as inline CSS properties,
+   independent of transform. Keep the hit area still even on a held press. */
+:root:is([data-motion="reduced"], [data-background], [data-window-hidden], [data-game-running])
+  :is(button[data-glass-host], [data-glass-variant]) {
+  scale: none !important;
+  translate: none !important;
+}
 :root[data-motion="reduced"] .loading svg { opacity: 0.65; }
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
   :root dialog::backdrop { transition: none !important; }
@@ -41,7 +73,7 @@
   .loading svg { opacity: 0.65; }
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  :root :is(.sidebar, .tabs-capsule, .settings-tabs, .modal, .toast, .apply-bar, .select-popup, .action-menu-items) {
+  :root :is(.sidebar, .tabs-capsule, .settings-tabs, .modal, .apply-bar) {
     backdrop-filter: none;
     background-color: var(--surface);
   }
@@ -78,20 +110,20 @@
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-safe-graphics="true"]) .control-tooltip {
+  :root:not([data-safe-graphics="true"], [data-motion="reduced"], [data-background], [data-window-hidden], [data-game-running]) .control-tooltip {
     opacity: 0;
     translate: 0 var(--tip-shift, -2px);
     transition: opacity var(--dur-menu-exit), translate var(--dur-menu-exit),
       display var(--dur-menu-exit) allow-discrete, overlay var(--dur-menu-exit) allow-discrete;
   }
   .control-tooltip[data-side="above"] { --tip-shift: 2px; }
-  :root:not([data-safe-graphics="true"]) .control-tooltip:popover-open {
+  :root:not([data-safe-graphics="true"], [data-motion="reduced"], [data-background], [data-window-hidden], [data-game-running]) .control-tooltip:popover-open {
     opacity: 1;
     translate: 0;
     transition-duration: var(--dur-fast);
     @starting-style { opacity: 0; translate: 0 var(--tip-shift, -2px); }
   }
-  :root:not([data-safe-graphics="true"]) :is(.warning-banner, .error[role="alert"], .error[role="status"]) {
+  :root:not([data-safe-graphics="true"], [data-motion="reduced"], [data-background], [data-window-hidden], [data-game-running]) :is(.warning-banner, .error[role="alert"], .error[role="status"]) {
     transition: opacity var(--dur-fast) var(--ease-fluid);
     @starting-style { opacity: .68; }
   }

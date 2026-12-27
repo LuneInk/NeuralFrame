@@ -147,4 +147,10 @@ test('preflight checks drive diagnosticSummary tone and blocker counts without d
   const infoOnly = diagnosticSummary({ coExecution: { dllConflicts: [] }, combinedStatus: 'verified', checks: [infoCheck] });
   assert.equal(infoOnly.tone, undefined);
   assert.equal(infoOnly.attention, false);
+
+  const redundantVramWarn = { id: 'vram-high-res-low-vram', level: 'warn', feature: '显存余量', reason: '2560x1600 / 8188 MiB' };
+  const vramOnly = diagnosticSummary({ coExecution: { dllConflicts: [] }, combinedStatus: 'verified', checks: [redundantVramWarn] });
+  assert.deepEqual(vramOnly.preflightChecks, []);
+  assert.equal(vramOnly.tone, undefined);
+  assert.equal(vramOnly.attention, false);
 });

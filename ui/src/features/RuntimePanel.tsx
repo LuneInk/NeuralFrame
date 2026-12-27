@@ -3,9 +3,12 @@ import { Camera, Check, ChevronRight, Copy, RefreshCw } from "lucide-react";
 import { locale, t } from "../i18n";
 import { getBridge } from "../bridge";
 import { windowHidden } from "../windowVisibility";
-import { Empty, Switch } from "../components";
-import { LibrarySearch } from "../GlassControls";
-import { errorText, frameRouteLabels, gamePathKey, usesFramePanel } from "../domain";
+import { Empty } from "../components";
+import { Switch } from "../components/GlassFields";
+import { GlassButton } from "../components/GlassControls";
+import { LibrarySearch } from "../TextFields";
+import { errorText, frameRouteLabels, gamePathKey } from "../gameIdentity";
+import { usesFramePanel } from "../domain";
 import { useRuntimeProbe } from "./useRuntimeProbe";
 import { baseName, buildPipelineGroups } from "./pipelineFiles";
 import {
@@ -28,6 +31,7 @@ import type { Inventory, MessageFn, Runtime, Status } from "../types";
 const frameDiskInfo:Record<keyof typeof frameRouteLabels, [string,string]> = {
   optifg:["OptiFG 磁盘配置","这些值来自 OptiScaler 配置文件。实际补帧效果请在游戏内查看。"],
   xemfg:["XeMFG 磁盘配置","这些值来自 XeMFG 配置文件。当前没有 XeMFG 专用的实时帧率或倍率读数。"],
+  "mfg-renodx-standalone":["RenoDX 独立版磁盘配置","读取 MFGAdaUnlock.ini 和 MFGUnlock-Core.ini。重启游戏后按 Ctrl + Home 核对实际生效的输入与倍率。"],
   "xemfg-optiscaler":["XeMFG 磁盘配置","插件和宿主来自游戏目录。实际补帧倍率请在游戏内的 OptiScaler 菜单中查看。"],
   "mfg-scene-feed":["MFG 场景输入磁盘配置","此处显示 MFG-Unlocker/RTXMFG-Universal.json 中的设置。请在游戏中按 Backspace 查看实际倍率。"],
 };
@@ -175,22 +179,22 @@ export function RuntimePanel({
       <div className="section-toolbar">
         <h2>{t("运行时检测")}</h2>
         <div className="inline-actions">
-          <button type="button" onClick={freeze} disabled={!current || busy}
+          <GlassButton size="sm" icon={<Camera size={15} />} onClick={freeze} disabled={!current || busy}
             title={t(current ? "保存当前检测值，刷新时继续对比" : "等待目标游戏运行后再冻结快照")}>
-            <Camera size={15} aria-hidden="true" />{t(frozen ? "更新快照" : "冻结快照")}
-          </button>
-          {frozen && <button type="button" onClick={() => onSnapshot(null)}>{t("解除快照")}</button>}
-          <button disabled={busy} onClick={refresh}>
-            <RefreshCw size={16} className={busy ? "refresh-spinning" : undefined} />
+            {t(frozen ? "更新快照" : "冻结快照")}
+          </GlassButton>
+          {frozen && <GlassButton size="sm" onClick={() => onSnapshot(null)}>{t("解除快照")}</GlassButton>}
+          <GlassButton size="sm" loading={busy} icon={<RefreshCw size={15} />} onClick={refresh}>
             {t(busy ? "检测中…" : "立即检测")}
-          </button>
-          <label className="check-label">
+          </GlassButton>
+          <span className="check-label">
             <Switch
+              aria-label={t("自动刷新")}
               checked={auto}
               onChange={onAutoChange}
             />
             {t("自动刷新")}
-          </label>
+          </span>
           {auto && (
             <span className="runtime-poll-pill" data-running={liveProcess || undefined}>
               <i aria-hidden="true" />
@@ -202,7 +206,7 @@ export function RuntimePanel({
       {probeError && (
         <p className="error" role="status">
           {probeError}{" "}
-          <button type="button" disabled={busy} onClick={refresh}>{t("重试")}</button>
+          <GlassButton size="sm" disabled={busy} onClick={refresh}>{t("重试")}</GlassButton>
         </p>
       )}
       {result && !probeError && (
@@ -254,7 +258,7 @@ export function RuntimePanel({
       {status?.graphicsRoute && usesFramePanel(status.graphicsRoute.route) && <section className="runtime-block" aria-label={t(frameDiskInfo[status.graphicsRoute.route][0])}>
         <h2>{t(frameDiskInfo[status.graphicsRoute.route][0])}</h2>
         <FrameSettingsReadout installed={status.graphicsRoute}/>
-        <p className="footnote">{t(frameDiskInfo[status.graphicsRoute.route][1])}</p>
+        <p className="footnote">{t(frameDiskInfo[status.graphicsRoute.useOptiScaler ? "xemfg-optiscaler" : status.graphicsRoute.route][1])}</p>
       </section>}
       {result ? (
         <>
@@ -335,15 +339,17 @@ export function RuntimePanel({
                   value={moduleQuery}
                   change={setModuleQuery}
                 />
-                <button
-                  type="button"
+                <GlassButton
+                  size="sm"
+                  variant={graphicsOnly ? "tinted" : "clear"}
                   aria-pressed={graphicsOnly}
                   onClick={() => setGraphicsOnly(!graphicsOnly)}
                 >
                   {t("仅看图形与注入模块")}
-                </button>
-                <button
-                  type="button"
+                </GlassButton>
+                <GlassButton
+                  size="sm"
+                  icon={modulesCopied ? <Check className="action-confirmed" size={13} /> : <Copy size={13} />}
                   disabled={!filteredModules.length}
                   data-copied={modulesCopied || undefined}
                   onClick={() =>
@@ -354,9 +360,8 @@ export function RuntimePanel({
                     )
                   }
                 >
-                  {modulesCopied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
                   {t(modulesCopied ? "已复制" : "复制列表")}
-                </button>
+                </GlassButton>
               </div>
               <div className="runtime-modules-list">
                 {filteredModules.length ? (
@@ -380,7 +385,7 @@ export function RuntimePanel({
         <Empty>
           {busy
             ? t("正在检查游戏进程和运行日志…")
-            : <>{t("暂无本次检测结果，请重试。")} <button onClick={refresh}>{t("重试")}</button></>}
+            : <>{t("暂无本次检测结果，请重试。")} <GlassButton size="sm" onClick={refresh}>{t("重试")}</GlassButton></>}
         </Empty>
       )}
     </div>

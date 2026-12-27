@@ -1,95 +1,76 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Children, Fragment, isValidElement, type MouseEventHandler, type ReactElement, type ReactNode } from "react";
 import { Ellipsis, Undo2 } from "lucide-react";
 import type { Draft, Status } from "../types";
 import type { applyPatch } from "../domain";
 import { t } from "../i18n";
-import { moveMenuFocus, useMenuDisclosure } from "../menuFocus";
+import { GlassButton } from "../components/GlassControls";
+import {
+  GlassDropdownMenu,
+  GlassDropdownMenuContent,
+  GlassDropdownMenuItem,
+  GlassDropdownMenuSeparator,
+  GlassDropdownMenuTrigger,
+} from "@/components/liquid-glass/glass-dropdown-menu";
+
+type ButtonElementProps = {
+  children?: ReactNode;
+  className?: string;
+  disabled?: boolean;
+  title?: string;
+  onClick?: MouseEventHandler<HTMLButtonElement>;
+};
+
+function flattenActionButtons(nodes: ReactNode): ReactElement<ButtonElementProps>[] {
+  const result: ReactElement<ButtonElementProps>[] = [];
+  for (const child of Children.toArray(nodes)) {
+    if (!isValidElement(child)) continue;
+    if (child.type === Fragment) {
+      result.push(...flattenActionButtons((child.props as { children?: ReactNode }).children));
+    } else {
+      result.push(child as ReactElement<ButtonElementProps>);
+    }
+  }
+  return result;
+}
 
 export function ActionMenu({ children, label = "更多操作", triggerRef }: {
   children: ReactNode; label?: string; triggerRef?: (node: HTMLButtonElement | null) => void;
 }) {
-  const { open, present, panel, setOpen } = useMenuDisclosure();
-  const [side, setSide] = useState<"above" | "below">("above");
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const initialFocus = useRef<"Home" | "End">("Home");
-  // A menu near the bottom of the window must open upward, and one with room
-  // below should expand downward; otherwise the anchored panel is clipped.
-  useLayoutEffect(() => {
-    if (!open || !trigger.current || !panel.current) return;
-    const button = trigger.current, menu = panel.current;
-    const place = () => {
-      const anchor = button.getBoundingClientRect();
-      const below = innerHeight - anchor.bottom - 12;
-      const above = anchor.top - 12;
-      const nextSide = below >= menu.offsetHeight || below >= above ? "below" : "above";
-      setSide(nextSide);
-      const menuWidth = menu.offsetWidth;
-      const naturalLeft = anchor.right - menuWidth;
-      const clampedLeft = Math.max(12, Math.min(naturalLeft, innerWidth - 12 - menuWidth));
-      const shiftRight = Math.round(clampedLeft - naturalLeft);
-      menu.style.insetInlineEnd = shiftRight ? `${-shiftRight}px` : "";
-      const originX = Math.round(Math.max(14, Math.min(menuWidth - 14, anchor.left + anchor.width / 2 - clampedLeft)));
-      menu.style.transformOrigin = `${originX}px ${nextSide === "above" ? "bottom" : "top"}`;
-    };
-    place();
-    moveMenuFocus(menu, initialFocus.current, { preventScroll: true });
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => {
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-    };
-  }, [open, panel]);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onBlur = () => setOpen(false);
-    document.addEventListener("pointerdown", outside);
-    window.addEventListener("blur", onBlur);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      window.removeEventListener("blur", onBlur);
-    };
-  }, [open, setOpen]);
-  return <div className="action-menu" ref={root} onBlur={e => {
-    if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
-  }} onKeyDown={e => {
-    if (open && e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      trigger.current?.focus();
-      setOpen(false);
-      return;
-    }
-    if (open && e.key === "Tab") {
-      trigger.current?.focus();
-      setOpen(false);
-      return;
-    }
-    if (open) {
-      if (moveMenuFocus(panel.current, e.key)) e.preventDefault();
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      initialFocus.current = e.key === "ArrowUp" ? "End" : "Home";
-      setOpen(true);
-    }
-  }}>
-    <button ref={node => { trigger.current = node; triggerRef?.(node); }} type="button" className="icon-button" aria-label={t(label)} data-tooltip={t(label)} aria-expanded={open}
-      onClick={() => {
-        initialFocus.current = "Home";
-        setOpen(!open);
-      }}><Ellipsis size={17} /></button>
-    {present && <div ref={panel} className="action-menu-items" data-side={side} inert={!open} aria-hidden={!open || undefined} onPointerDownCapture={e => {
-      if (!(e.target as Element).closest("button:enabled")) e.preventDefault();
-    }} onClick={e => {
-      if (!(e.target as Element).closest("button:enabled")) return;
-      if (root.current?.contains(document.activeElement)) trigger.current?.focus();
-      setOpen(false);
-    }}>{children}</div>}
-  </div>;
+  const items = flattenActionButtons(children);
+  return (
+    <div className="action-menu">
+      <GlassDropdownMenu tempo="quick">
+        <GlassDropdownMenuTrigger
+          ref={triggerRef}
+          aria-label={t(label)}
+          data-tooltip={t(label)}
+          className="h-[32px]! w-[32px]! px-0!"
+        >
+          <Ellipsis size={17} />
+        </GlassDropdownMenuTrigger>
+        <GlassDropdownMenuContent align="end" className="min-w-48">
+          {items.map((item, index) => {
+            const { children: content, className, disabled, title, onClick } = item.props;
+            const destructive = Boolean(className?.includes("danger"));
+            const prevDestructive = index > 0 && Boolean(items[index - 1].props.className?.includes("danger"));
+            return (
+              <Fragment key={item.key ?? index}>
+                {destructive && index > 0 && !prevDestructive && <GlassDropdownMenuSeparator />}
+                <GlassDropdownMenuItem
+                  disabled={disabled}
+                  destructive={destructive}
+                  title={title}
+                  onSelect={() => onClick?.({} as Parameters<MouseEventHandler<HTMLButtonElement>>[0])}
+                >
+                  {content}
+                </GlassDropdownMenuItem>
+              </Fragment>
+            );
+          })}
+        </GlassDropdownMenuContent>
+      </GlassDropdownMenu>
+    </div>
+  );
 }
 
 type Scope = NonNullable<Parameters<typeof applyPatch>[2]>;
@@ -122,15 +103,15 @@ export function GraphicsActions({ draft, status, configured, changed, busy, canR
               : t("先选择安装方式或路线")
     : undefined;
   return <>
-    {changed && <button disabled={busy} onClick={undo}>{t("撤销")}</button>}
+    {changed && <GlassButton size="sm" disabled={busy} onClick={undo}>{t("撤销")}</GlassButton>}
     {rescanPrimary ? (
-      <button className="primary" disabled={busy} onClick={rescan}>{t("重新检测文件")}</button>
+      <GlassButton variant="tinted" size="sm" disabled={busy} onClick={rescan}>{t("重新检测文件")}</GlassButton>
     ) : (
-      <button className="primary" title={blockedReason}
+      <GlassButton variant="tinted" size="sm" title={blockedReason}
         disabled={primaryBlocked}
         onClick={() => setupAction ? setupAction() : apply(enableBoth ? "enableBoth" : "changed")}>
         {t(parametersOnly ? "预览并应用参数" : setupAction ? (changed ? "预览并应用安装方式" : "预览推荐方案") : enableBoth ? "一键启用神经渲染与补帧" : "预览并应用")}
-      </button>
+      </GlassButton>
     )}
     <ActionMenu>
       {menuPreset}
@@ -139,7 +120,7 @@ export function GraphicsActions({ draft, status, configured, changed, busy, canR
         title={enableBothIssue ? t(enableBothIssue) : undefined}
         onClick={() => apply("enableBoth")}>{t("一键启用神经渲染与补帧")}</button>}
       <button disabled={disabled || !!bothIssue} title={bothIssue ? t(bothIssue) : undefined}
-        onClick={() => apply("both")}>{t("重新应用当前配置")}</button>
+        onClick={() => void apply("both")}>{t("重新应用当前配置")}</button>
       <button className="danger" disabled={busy || !canRestore} onClick={restore}><Undo2 size={15} />{t("一键卸载并恢复")}</button>
     </ActionMenu>
   </>;

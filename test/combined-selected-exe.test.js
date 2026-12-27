@@ -23,7 +23,7 @@ test('changing NR on a different executable cannot redirect the installed render
 for (const [feature, options, addon] of [
   ['MFG', {mfgMode:'off'}, 'renodx-mfgunlock.addon64'],
   ['NR', {neuralMode:'off'}, 'renodx-dlss5.addon64'],
-]) test(`combined ${feature} configuration applies to the explicitly selected executable`, async t => {
+]) test(`payload: combined ${feature} configuration applies to the explicitly selected executable`, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-selected-graphics-'));
   t.after(() => fs.rmSync(root, {recursive:true,force:true}));
   const game = path.join(root,'Game'), alternate = path.join(game,'Alternate');

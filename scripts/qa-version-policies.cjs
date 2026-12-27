@@ -3,7 +3,7 @@
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const {expect} = require('@playwright/test');
-const {launchFixture,openGamePresets} = require('../test/fixtures/launch-electron.cjs');
+const {horizontalOverflow, launchFixture,openGamePresets} = require('../test/fixtures/launch-electron.cjs');
 
 async function run() {
   const {app,close} = await launchFixture();
@@ -46,9 +46,9 @@ async function run() {
     const select=async name=>{await picker.click();await p.getByRole('option',{name}).click();};
     const save=p.getByRole('button',{name:'仅保存策略',exact:true});
     const preview=p.locator('.apply-bar').getByRole('button',{name:'预览版本变更',exact:true});
-    await p.getByRole('navigation').getByRole('button',{name:'游戏',exact:true}).click();
+    await p.getByRole('navigation').getByRole('tab',{name:'游戏',exact:true}).click();
     await open();
-    await expect(picker).toHaveValue('跟随推荐组合');
+    await expect(picker).toHaveText('跟随推荐组合');
     await picker.click();
     await expect(p.getByRole('option',{name:/^4\./})).toHaveCount(0);
     await expect(p.getByRole('option',{name:/3\.10\.1.*按需下载/})).toHaveCount(1);
@@ -62,10 +62,10 @@ async function run() {
     await expect(presets.getByRole('button',{name:'保存当前配置'})).toBeDisabled();
     await presets.getByRole('button',{name:'关闭',exact:true}).click();
     await open();
-    await expect(picker).toHaveValue('跟随最新兼容');
+    await expect(picker).toHaveText('跟随最新兼容');
     await save.click();
     await expect(save).toHaveCount(0);
-    await expect(picker).toHaveValue('跟随最新兼容');
+    await expect(picker).toHaveText('跟随最新兼容');
     await expect(preview).toBeEnabled();
     const audit=()=>p.evaluate(()=>window.qa.audit());
     assert.deepEqual((await audit()).savedPolicies,[{dir,patch:{[component]:{mode:'latest'}}}]);
@@ -73,10 +73,10 @@ async function run() {
     assert.equal((await audit()).prepared,0);
     await p.locator('.game-list').getByRole('button',{name:/Unconfigured game/}).click();
     await open();
-    await expect(picker).toHaveValue('跟随推荐组合');
+    await expect(picker).toHaveText('跟随推荐组合');
     await p.locator('.game-list').getByRole('button',{name:/Workflow test/}).click();
     await open();
-    await expect(picker).toHaveValue('跟随最新兼容');
+    await expect(picker).toHaveText('跟随最新兼容');
     await preview.click();
     const dialog=p.getByRole('dialog');
     await expect(dialog).toContainText('QA SR 3.10.1');
@@ -92,7 +92,7 @@ async function run() {
     await expect(p.locator('.game-version-overrides')).toContainText('固定版本');
     await save.click();
     await expect(save).toHaveCount(0);
-    await expect(picker).toHaveValue(/^3\.10\.1/);
+    await expect(picker).toHaveText(/^3\.10\.1/);
     assert.equal((await audit()).savedPolicies.at(-1).patch[component].candidateId,remote);
     await select('跟随推荐组合');
     await save.click();
@@ -106,7 +106,7 @@ async function run() {
     const engine=combo('MFG Unlocker 引擎');
     await engine.click();
     await p.getByRole('option',{name:/1\.8\.1.*按需下载/}).click();
-    await expect(engine).toHaveValue(/^1\.8\.1/);
+    await expect(engine).toHaveText(/^1\.8\.1/);
     assert.equal((await audit()).savedPolicies.at(-1).patch['mfg-universal'].candidateId,'9'.repeat(64));
     await p.setViewportSize({width:900,height:730});
     await expect(p.locator('.engine-version-policies')).toContainText('固定版本');
@@ -122,7 +122,7 @@ async function run() {
       }).map(n=>[n.tagName,n.className,n.getAttribute('aria-label'),n.offsetWidth,e.clientWidth]);
     });
     assert.deepEqual(overflow,[]);
-    assert.equal(await settings.evaluate(e=>e.scrollWidth>e.clientWidth+1),false);
+    assert.deepEqual(await settings.evaluate(horizontalOverflow),[]);
     // Changing the loader from the versions tab must not submit any pending
     // NR settings, multiplier, or a different executable.
     const swap=settings.getByRole('button',{name:'预览 MFG Unlocker 引擎 版本变更',exact:true});

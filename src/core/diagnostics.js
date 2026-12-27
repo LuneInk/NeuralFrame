@@ -223,7 +223,7 @@ function formatEnvironmentFacts(snapshot, options = {}) {
   const hagsPreference = ENV_STATES.has(env?.hags?.preference) ? env.hags.preference : 'unknown';
   const hagsEffective = ENV_STATES.has(env?.hags?.effective) ? env.hags.effective : 'unknown';
   const rawSource = typeof env?.hags?.source === 'string' ? sanitizeLineText(env.hags.source, 48) : '';
-  const hagsSource = /^(?:registry(?::HwSchMode)?|dxgi|unavailable)$/i.test(rawSource) ? rawSource : 'unknown';
+  const hagsSource = /^(?:registry(?::HwSchMode)?|d3dkmt:WDDM2_7_CAPS(?:\+registry:HwSchMode)?|dxgi|unavailable)$/i.test(rawSource) ? rawSource : 'unknown';
 
   let displayAdapters = 'unknown';
   if (Array.isArray(env?.adapters)) {

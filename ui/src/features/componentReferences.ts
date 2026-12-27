@@ -15,6 +15,7 @@ export type ComponentReference = {
 const fileTypes: Record<string, string> = {
   "nvngx_dlss.dll":"dlss-sr", "nvngx_dlssg.dll":"dlss-fg", "nvngx_dlssd.dll":"dlss-rr", "nvngx_dlssnr.dll":"dlss-nr",
   "renodx-dlss5.addon64":"renodx-nr", "renodx-dlss.addon64":"renodx-multipass",
+  "mfgunlock-standalone.dll":"mfg-renodx-standalone",
   "renodx-mfgunlock.addon64":"mfg-renodx", "mfgunlocker.dll":"mfg-universal", "mfgunlocker.asi":"mfg-universal", "rtxmfg.dll":"mfg-universal",
   "rtx-encore.dll":"encore", "optiscaler.dll":"optiscaler", "optiscaler.asi":"optiscaler",
   "libxess_fg.dll":"xemfg-intel", "libxell.dll":"xemfg-intel",
@@ -43,6 +44,7 @@ const providers = new Map<string, [string, string]>([
   ["anr-addon", ["anr-addon", "ANR FG"]],
   ["sm86", ["sm86", "Dlssg_for_sm86"]],
   ["sm86-delta", ["sm86-delta", "Dlssg_for_sm86"]],
+  ["mfg-renodx-standalone", ["mfg-renodx-standalone", "RenoDX MFG Unlock"]],
   ["renodx-mfgunlock", ["mfg-renodx", "MFGAdaUnlock-RenoDX"]],
   ["mfg-unlocker-asi", ["mfg-universal", "MFG-Unlocker ASI"]],
   ["standalone", ["mfg-universal", "MFG Universal"]],
@@ -78,6 +80,7 @@ export function matchingBuilds(versions: LibraryVersion[], hash?: string | null)
 const related: Record<string, string> = {
   anr:"anr-addon", "anr-addon":"anr", sm86:"sm86-delta", "sm86-delta":"sm86",
   "renodx-nr":"dlss-nr", "dlss-nr":"renodx-nr", "renodx-multipass":"renodx-nr",
+  "mfg-renodx-standalone":"xemfg-intel",
   "mfg-universal":"xemfg-intel", "xemfg-intel":"mfg-universal", "mfg-renodx":"dlss-fg",
   "dlss-fg":"mfg-renodx", "dlss-sr":"streamline", "dlss-rr":"dlss-sr", streamline:"dlss-sr",
   reshade:"renodx-nr", feeder:"reshade", preloader:"feeder", localization:"reshade", overlay:"reshade",

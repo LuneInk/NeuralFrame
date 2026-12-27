@@ -2,6 +2,7 @@
 // Shared by the public index and the desktop release parser. Keep this file data-only.
 const PROVIDERS = Object.freeze({
   mfg:{repo:'mavismmg/MFGAdaUnlock-RenoDx',asset:/^renodx-mfgunlock\.addon64$/i},
+  'mfg-standalone':{repo:'mavismmg/MFGAdaUnlock-RenoDx',asset:/^mfgunlock-standalone\.dll$/i},
   'smartergamers-nr':{repo:'SmarterGamers/SmarterGamers-DLSS5-Swapper',asset:/^nvngx_dlssnr(?:\.dll|(?:_[\w.-]+)?\.zip)$/i},
   universal:{repo:'dashdogy/MFG-Unlocker',asset:/^(?:MFGUnlocker|RTXMFG)-.+\.zip$/i},
   encore:{repo:'SilyNoMeta/rtx-encore',asset:/^RTX-Encore-v\d+\.\d+\.\d+\.zip$/i},

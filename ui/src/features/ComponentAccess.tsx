@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { KeyRound } from "lucide-react";
 import { t, dateTime } from "../i18n";
 import { getBridge } from "../bridge";
 import { onWindowVisibility, windowHidden } from "../windowVisibility";
+import { GlassButton } from "../components/GlassControls";
+import { GlassInput } from "@/components/liquid-glass/glass-input";
 import type { GithubAccess, GithubQuota, MessageFn, Updates } from "../types";
 
 export function useTimeLeft(deadline?: number) {
@@ -84,6 +86,7 @@ export function VersionSource({ updates }: { updates: Updates }) {
 }
 
 export function ComponentAccess({access, quota, disabled, message, changed}: Props) {
+  const tokenId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState(false);
   const [hasValue, setHasValue] = useState(false);
@@ -120,21 +123,33 @@ export function ComponentAccess({access, quota, disabled, message, changed}: Pro
       {quota && <Quota quota={quota}/>}
     </div>
     <div className="access-entry">
-      {access.available && <label className="source-address">
-        <span>{t(access.configured ? "更换 GitHub Token" : "GitHub Token（可选）")}</span>
-        <input type="password" ref={input} className="text-field" maxLength={260}
-          autoComplete="off" spellCheck={false} disabled={disabled || pending}
-          onChange={e => { setHasValue(!!e.target.value.trim()); setError(""); }}
-          placeholder={t(access.configured ? "已保存，输入新 Token 可替换" : "仅需公共仓库只读权限")}/>
-      </label>}
+      {access.available && <div className="source-address">
+        <label htmlFor={tokenId}>{t(access.configured ? "更换 GitHub Token" : "GitHub Token（可选）")}</label>
+        <GlassInput
+          id={tokenId}
+          ref={input}
+          size="md"
+          type="password"
+          start={<KeyRound size={14} aria-hidden="true" />}
+          clearable={false}
+          shake={false}
+          maxLength={260}
+          autoComplete="off"
+          spellCheck={false}
+          disabled={disabled || pending}
+          className="w-full"
+          onValueChange={next => { setHasValue(!!next.trim()); setError(""); }}
+          placeholder={t(access.configured ? "已保存，输入新 Token 可替换" : "仅需公共仓库只读权限")}
+        />
+      </div>}
       <small>{t(access.available ? "仅在本机加密保存，不发送给下载镜像。"
         : "系统加密存储不可用，无法保存 Token。")}</small>
       {error && <p role="alert" className="error">{error}</p>}
       <div className="access-actions">
-        {access.configured && <button type="button" disabled={disabled || pending}
-          onClick={() => void submit(true)}>{t("移除 Token")}</button>}
-        {access.available && <button type="submit" disabled={disabled || pending || !hasValue}>
-          {t(pending ? "处理中…" : "验证并保存")}</button>}
+        {access.configured && <GlassButton size="sm" variant="danger" disabled={disabled || pending}
+          onClick={() => void submit(true)}>{t("移除 Token")}</GlassButton>}
+        {access.available && <GlassButton size="sm" type="submit" variant="tinted" disabled={disabled || pending || !hasValue}>
+          {t(pending ? "处理中…" : "验证并保存")}</GlassButton>}
       </div>
     </div>
   </form>;

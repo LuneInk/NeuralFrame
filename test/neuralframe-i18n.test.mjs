@@ -116,6 +116,9 @@ test('dates follow the selected language and invalid legacy timestamps remain sa
   for (const language of ['en', 'zh']) {
     setLanguage(language);
     assert.equal(dateTime(value), new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(value)));
+    const release = '2026-11-16T16:36:00Z';
+    assert.equal(dateTime(release,true), new Intl.DateTimeFormat(locale(), {dateStyle:'medium'}).format(new Date(release)));
+    assert.equal(dateTime(release), new Intl.DateTimeFormat(locale(), {dateStyle:'medium',timeStyle:'medium'}).format(new Date(release)));
     assert.equal(dateTime('2026-12-12'),new Intl.DateTimeFormat(locale(),{dateStyle:'medium',timeZone:'UTC'}).format(new Date('2026-12-12')));
     assert.equal(t('3×'),'3×');
     assert.equal(t('{0} 次',[3]),language==='en' ? '3 passes' : '3 次');

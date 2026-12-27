@@ -16,7 +16,8 @@ repo = json.loads((source / 'package.json').read_text(encoding='utf-8'))['distri
 # Engine releases remain the authors' immutable original archives. Rebuilding
 # unrelated runtime packs must not downgrade them or replace their source URLs.
 current_catalog = json.loads((source / 'src/core/runtime-catalog.json').read_text(encoding='utf-8'))
-engine_ids = {'mfg-universal', 'mfg-optiscaler-170', 'encore', 'anr', 'anr-addon', 'sm86', 'sm86-delta', 'xemfg-intel', 'xemfg-opti-host', 'rr-modern',
+engine_ids = {'mfg-renodx-standalone', 'mfg-renodx-standalone-200', 'mfg-universal', 'mfg-optiscaler-170', 'encore', 'anr', 'anr-addon', 'sm86', 'sm86-delta', 'xemfg-intel', 'xemfg-opti-host', 'xemfg-opti-host-180', 'xemfg-opti-host-181',
+    'xemfg-opti-menu-173', 'xemfg-opti-menu-180', 'xemfg-opti-menu-181', 'mfg-opti-runtime', 'rr-modern',
               'sm86-native-sr', 'sm86-native-fg', 'sm86-native-streamline'}
 upstream_engines = [p for p in current_catalog['packs'] if p.get('repository') or p['id'] in engine_ids]
 if not engine_ids.issubset({p['id'] for p in upstream_engines}):
@@ -128,6 +129,9 @@ packs.extend(upstream_engines)
 catalog=dict(schema=1,release=release,repository=repo,packs=packs)
 raw=json.dumps(catalog,ensure_ascii=False,indent=2)+'\n'
 (source/'src/core/runtime-catalog.json').write_text(raw,encoding='utf-8')
+# Preset validation only needs the route for each supported build ID.
+preset_builds = {p['id']: p['component'] for p in catalog['packs'] if p['component'] in ('sm86', 'sm86-delta')}
+(source/'src/shared/sm86-preset-builds.json').write_text(json.dumps(preset_builds,indent=2)+'\n',encoding='utf-8')
 (out/'runtime-catalog.json').write_text(raw,encoding='utf-8')
 (out/'SHA256SUMS.txt').write_text(''.join(sha(p.read_bytes())+'  '+p.name+'\n' for p in sorted(out.iterdir()) if p.is_file() and p.name!='SHA256SUMS.txt'),encoding='utf-8')
 def transfer_size(pack):

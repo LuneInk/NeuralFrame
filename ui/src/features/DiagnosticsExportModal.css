@@ -1,3 +1,4 @@
+@layer legacy {
 .diagnostics-export-modal {
   width: min(640px, calc(100vw - 40px));
 }
@@ -119,13 +120,7 @@
 .diagnostics-preview-actions {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-}
-
-.diagnostics-preview-actions button {
-  min-height: 26px;
-  padding: 2px 9px;
-  font-size: var(--text-xs);
+  gap: 8px;
 }
 
 .diagnostics-preview-body {
@@ -210,4 +205,5 @@
 
 .diagnostics-export-modal .error {
   margin: 10px 0 0;
+}
 }

@@ -48,6 +48,17 @@ function configPaths(gameDir, exePath, route) {
   return files.filter(file => CONFIG_FILE.test(file));
 }
 async function saveProfile(gameDir, old) {
+  if (old.route === 'mfg-renodx-standalone') {
+    // Only the public, checked controls follow an executable between
+    // sessions. Never re-create a player's INI, RuntimePath or other add-ons.
+    const exe = journal.safePath(gameDir, old.game.exe);
+    const preferences = require('./renodx-mfg').profileSettings(gameDir,exe,old);
+    if (!preferences) return;
+    const file = profileFile(gameDir,exe,old.game.api,old.route);
+    await journal.capture(gameDir,file);
+    await journal.atomicJson(file,{version:1,files:{},preferences});
+    return;
+  }
   // These routes use field-level restoration or their own control file.
   if (['wuwa-proxy', 'xemfg', 'xemfg-optiscaler', 'optifg', 'mfg-scene-feed'].includes(old.route)) return;
   const exe = journal.safePath(gameDir, old.game.exe);
@@ -68,7 +79,20 @@ async function saveProfile(gameDir, old) {
   await journal.capture(gameDir, file);
   await journal.atomicJson(file, { version: 1, files });
 }
+function renoProfile(gameDir,exePath,api) {
+  if (api !== 'dxgi' && api !== 'vulkan') return;
+  const controls = require('../shared/renodx-mfg');
+  const file = profileFile(gameDir,exePath,api,controls.route);
+  if (!fs.existsSync(file)) return;
+  const stat = fs.lstatSync(file);
+  if (!stat.isFile() || stat.size > 16384) return;
+  const saved = JSON.parse(fs.readFileSync(file,'utf8'));
+  if (saved?.version === 1 && saved.preferences) return controls.parse(saved.preferences);
+}
 function loadProfile(config) {
+  // The standalone editor previews preferences explicitly. The installer
+  // must never import an opaque files map or turn on scene input by itself.
+  if (config.route === 'mfg-renodx-standalone') return {};
   const file = profileFile(config.gameDir, config.exePath, config.api, config.route);
   if (!fs.existsSync(file)) return {};
   const profile = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -121,6 +145,8 @@ async function configurePerformanceMonitor(config) {
     throw new Error('无效的监控浮窗位置。');
   return journal.transaction(config.gameDir, async () => {
     const activeManifest = readManifest(config.gameDir);
+    if (activeManifest?.route === 'mfg-renodx-standalone')
+      throw new Error('RenoDX 独立版使用自带的性能监测，请在帧生成设置中启用。');
     if (activeManifest && !matchesTarget(activeManifest.game,config))
       throw new Error('请为当前已部署的游戏程序和渲染 API 配置性能监控。');
     return optionalGraphics.install({...config, route:'hud', activeManifest});
@@ -136,6 +162,8 @@ async function install(config, log = () => {}) {
   if (config.route==='optiscaler' && config.optiSettingsOnly)
     return require('./optiscaler-settings').update(config.gameDir,config.exePath,config.api,config.optiSettings,config);
   const old = readManifest(config.gameDir);
+  if (config.route === 'mfg-renodx-standalone' && (old?.route === 'hud' || old?.performanceMonitor))
+    throw new Error('已有 ReShade 性能监控，请先卸载并还原原始文件，再选择 RenoDX 独立版。');
   const sameTarget = old && matchesTarget(old.game,config);
   const keepOptiHost = sameTarget && old.route === 'optiscaler' && ['anr-addon', 'optifg'].includes(config.route);
   const keepReShade = sameTarget && config.api === 'dxgi' && config.route === 'anr' &&
@@ -158,6 +186,8 @@ async function install(config, log = () => {}) {
     throw Object.assign(new Error('errBackendVulkanSwitch'), { code: 'errBackendVulkanSwitch' });
   }
   return journal.transaction(config.gameDir, async () => {
+    if (config.route !== 'mfg-renodx-standalone' && old?.route !== 'mfg-renodx-standalone')
+      require('./renodx-mfg-release').assertNoStandalone(config.exePath);
     if (reuseMonitorLayer) {
       optionalGraphics.checkOwned(config.gameDir,old);
       old.performanceMonitor = old.graphicsRoute;
@@ -210,6 +240,7 @@ async function install(config, log = () => {}) {
         await core.writeTracked(manifest, config.gameDir, journal.safePath(config.gameDir, rel), text, { kind: 'config' });
       }
     }
+    if (changed && old.route === 'mfg-renodx-standalone') require('./renodx-mfg-release').assertNoStandalone(config.exePath);
     let manifest;
     if (optional) manifest = await optionalGraphics.install({...config,profile,keepOptiHost});
     else if (config.route === 'encore') manifest = await require('./encore').install({ ...config, profile }, log);
@@ -271,4 +302,4 @@ async function restore(gameDir, log = () => {}, onRestored, { vulkanLayerTarget,
   catch (error) { if (error.code === 'errNoBackup') return false; throw error; }
   return true;
 }
-module.exports = { install, configurePerformanceMonitor, restore, readManifest, saveProfile, loadProfile };
+module.exports = { install, configurePerformanceMonitor, restore, readManifest, saveProfile, loadProfile, renoProfile };

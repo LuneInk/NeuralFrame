@@ -1,6 +1,6 @@
 'use strict';
 
-const {launchFixture}=require('../test/fixtures/launch-electron.cjs');
+const {horizontalOverflow,launchFixture,selectGameOption}=require('../test/fixtures/launch-electron.cjs');
 const {expect}=require('@playwright/test');
 const assert=require('node:assert/strict');
 const path=require('node:path');
@@ -17,9 +17,9 @@ async function scenario(driver,version='0.10.11') {
   const role=(type,name)=>page.getByRole(type,{name,exact:typeof name==='string'});
   const choose=async(label,option)=>{
     await role('combobox',label).click();
-    await role('option',option).click();
+    await selectGameOption(page,role('option',option));
   };
-  const nav=name=>page.getByRole('navigation').getByRole('button',{name,exact:true}).click();
+  const nav=name=>page.getByRole('navigation').getByRole('tab',{name,exact:true}).click();
   try {
     await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].show());
     await page.evaluate(async version=>{
@@ -64,18 +64,19 @@ async function scenario(driver,version='0.10.11') {
       await role('button','撤销参数修改').click();
       await choose('游戏内命名预设','分轮测试');
       await role('button','填入已识别参数').click();
-      await expect(role('combobox',scale(2))).toHaveAttribute('data-value','0.75');
-      await expect(role('combobox','第 3 轮 · 画面风格')).toHaveAttribute('data-value','1');
+      await expect(role('combobox',scale(2))).toContainText('75%');
+      await expect(role('combobox','第 3 轮 · 画面风格')).toHaveText('自然');
       await role('combobox',mode(3)).click();
       await expect(role('option','复用 1/8 及以下')).toBeDisabled();
       await page.keyboard.press('Escape');
       await group.locator('summary').first().click();
       await choose('第 2 轮 · 放大方式','匹配残差 + 独立超分');
       await choose('第 2 轮 · 独立超分','XeSS');
+      await page.mouse.move(0,0);
       for (const width of [1280,960]) {
         await app.evaluate(({BrowserWindow},w)=>BrowserWindow.getAllWindows()[0].setContentSize(w,w===960?720:900),width);
         await group.locator('.opti-pass').first().evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
-        await expect.poll(()=>group.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+        await expect.poll(()=>group.evaluate(horizontalOverflow), 'Neural rendering controls fit in the group').toEqual([]);
         await capture((version==='0.10.17' ? 'passes-017-' : 'passes-')+width);
       }
       await page.locator('.apply-bar').getByRole('button',{name:'预览并应用参数',exact:true}).click();
@@ -109,7 +110,7 @@ async function scenario(driver,version='0.10.11') {
       await expect(group).toContainText('当前驱动未确认达到 580');
       await expect(role('combobox','超分加速（SR）')).toContainText('M-INT8 · 配套文件不完整');
       await choose('超分加速（SR）','M-INT8');
-      await expect(role('combobox','超分加速（SR）')).toHaveAttribute('data-value','M-INT8');
+      await expect(role('combobox','超分加速（SR）')).toContainText('M-INT8');
       await expect(group).toContainText('待应用');
       await role('button','撤销参数修改').click();
       await expect(role('combobox','超分加速（SR）')).toContainText('配套文件不完整');
@@ -127,13 +128,14 @@ async function scenario(driver,version='0.10.11') {
     await expect(role('button','填入已识别参数')).toBeDisabled();
     await choose('游戏内命名预设','夜景');
     await role('button','填入已识别参数').click();
-    await expect(role('combobox','渲染次数')).toHaveAttribute('data-value','2');
+    await expect(role('combobox','渲染次数')).toContainText('2 次');
     await choose('超分加速（SR）','Auto-INT8');
     await choose('光线重建加速（RR）','Mixed');
+    await page.mouse.move(0,0);
     for (const width of [1280,960]) {
       await app.evaluate(({BrowserWindow},w)=>BrowserWindow.getAllWindows()[0].setContentSize(w,w===960?720:900),width);
       await group.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
-      await expect.poll(()=>group.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+      await expect.poll(()=>group.evaluate(horizontalOverflow), 'Neural rendering controls fit in the group').toEqual([]);
       await capture('opti-'+width);
     }
     await expect(page.locator('.apply-bar')).toContainText('5 项 OptiScaler 参数待应用');
@@ -142,7 +144,7 @@ async function scenario(driver,version='0.10.11') {
     assert.deepEqual(await page.evaluate(()=>window.qa.audit().installRequests.at(-1).optiSettings),
       {version:'0.10.11',values:{WorkingScale:'0.67',Passes:'2',Intensity:'0.5',AmpereMfgSrMode:'Auto-INT8',AmpereMfgRrMode:'Mixed'}});
     await role('button','撤销参数修改').click();
-    await expect(role('combobox','渲染次数')).toHaveAttribute('data-value','1');
+    await expect(role('combobox','渲染次数')).toHaveText('1 次');
     await role('radiogroup','实现方案').getByRole('radio',{name:/^Dlssg_for_sm86(?= |$)/}).click();
     await choose('补帧算法','XeSS');
     const note=page.locator('.sm86-compatibility');
@@ -157,7 +159,7 @@ async function scenario(driver,version='0.10.11') {
     await choose('sm86 组件版本',/0\.4\.3-bugfix2 · 原版/);
     await role('button','切回 DLSS 补帧').click();
     await expect(note).toHaveCount(0);
-    await expect(role('combobox','补帧算法')).toHaveAttribute('data-value','DLSS');
+    await expect(role('combobox','补帧算法')).toContainText('DLSS');
     await nav('设置');
     await role('tab','软件更新').click();
     const toggle=role('switch','自动预下载更新');

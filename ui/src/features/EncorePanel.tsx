@@ -1,5 +1,7 @@
-import { Checkbox, Select } from "../components";
-import { t } from "../i18n";
+import { Checkbox } from "../components/GlassFields";
+import { Select } from "../Select";
+import { GlassButton } from "../components/GlassControls";
+import { t, tWithLiterals } from "../i18n";
 import { modelArchitectureLimit, neuralModeForModel, recommendedNeuralModelId } from "../domain";
 import type { ReactNode } from "react";
 import type { EncoreSettings, Status, EngineInfo } from "../types";
@@ -179,7 +181,7 @@ export function EncorePanel({value,baseline,pin,status,hasNativeDlss,issue,chang
         {runtimes.kinds.map(kind=><label key={kind}><Checkbox checked={selected.includes(kind)}
           onChange={checked=>selectFiles(runtimes.kinds.filter(item=>item===kind ? checked : selected.includes(item)))}/>
           {t({fg:"补帧 · DLSS-G 与 Streamline",sr:"超分辨率 · DLSS SR",nr:"神经渲染 · DLSS NR"}[kind])}</label>)}
-        <button type="button" disabled={!selected.length} onClick={()=>selectFiles([])}>{t("仅安装补丁")}</button>
+        <GlassButton size="sm" disabled={!selected.length} onClick={()=>selectFiles([])}>{t("仅安装补丁")}</GlassButton>
       </div>
     </details>
     <div className="graphics-modules">
@@ -341,12 +343,12 @@ export function EncorePanel({value,baseline,pin,status,hasNativeDlss,issue,chang
               )}</div>
           </>}
           {pin && <div className="component-sync-note" role="status">
-            <span>{t("当前指定的组件模型 · {0}",[pin.name])}</span>
+            <span>{tWithLiterals("当前指定的组件模型 · {0}",[pin.name])}</span>
             {pin.pending && <span>{t("待应用的组件模型 · {0}。在「组件与版本」中确认后生效。",[pin.pending])}</span>}
             {pin.willReplace && <span>{t("应用后将清除此游戏原先指定的神经渲染组件版本。")}</span>}
             <div className="inline-actions">
-              {pin.pending && pin.onClearPending && <button type="button" onClick={pin.onClearPending}>{t("撤销待应用的模型变更")}</button>}
-              <button type="button" onClick={pin.onOpen}>{t(pin.pinned ? "查看固定版本" : "前往组件与版本")}</button>
+              {pin.pending && pin.onClearPending && <GlassButton size="sm" onClick={pin.onClearPending}>{t("撤销待应用的模型变更")}</GlassButton>}
+              <GlassButton size="sm" onClick={pin.onOpen}>{t(pin.pinned ? "查看固定版本" : "前往组件与版本")}</GlassButton>
             </div>
           </div>}
           {value.neuralMode !== 'off' && <div className="encore-subfields">
@@ -412,7 +414,7 @@ export function EncorePanel({value,baseline,pin,status,hasNativeDlss,issue,chang
       </section>
     </div>
     <div className="module-actions encore-actions">
-      <button className="module-command" disabled={!!issue || changed === false} title={issue ? t(issue) : changed === false ? t("当前没有待应用的更改") : undefined} onClick={onApply}>{t("预览并应用 Encore 配置")}</button>
+      <GlassButton size="sm" variant="tinted" className="module-command" disabled={!!issue || changed === false} title={issue ? t(issue) : changed === false ? t("当前没有待应用的更改") : undefined} onClick={onApply}>{t("预览并应用 Encore 配置")}</GlassButton>
     </div>
   </div>;
 }

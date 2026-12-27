@@ -56,6 +56,22 @@ function readNative(file, addon = true, includeBytes = addon) {
   }
 }
 
+// The list is informational. Resolving, installing and uninstalling always
+// read and verify the binary itself, even when its stat signature is unchanged.
+const listedBinaries = new Map();
+function listBinary(file) {
+  const info = fs.lstatSync(file, {bigint:true});
+  if (!info.isFile()) throw Error('Expected a regular Windows binary.');
+  const stamp = [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join('/');
+  const cached = listedBinaries.get(file);
+  if (cached?.stamp === stamp) return cached.value;
+  const { architecture, sha256 } = readNative(file);
+  const value = { architecture, sha256 };
+  if (listedBinaries.size >= 128) listedBinaries.delete(listedBinaries.keys().next().value);
+  listedBinaries.set(file, { stamp, value });
+  return value;
+}
+
 function createOverlayLibrary(root, builtinFile, forbiddenRoots = [], platform = process.platform) {
   const base = path.resolve(root);
   const entries = path.join(base, 'entries');
@@ -80,16 +96,16 @@ function createOverlayLibrary(root, builtinFile, forbiddenRoots = [], platform =
     const file = path.join(entries, `${id}.addon${entry.architecture}`);
     return { ...entry, file };
   }
-  function verifyCustom(entry) {
-    if (readNative(entry.file).sha256 !== entry.id) throw Error('Overlay changed since import. Import it again.');
+  function verifyCustom(entry, read = readNative) {
+    if (read(entry.file).sha256 !== entry.id) throw Error('Overlay changed since import. Import it again.');
     return entry;
   }
-  function builtin(includeBytes = true) {
+  function builtin(includeBytes = true, read = readNative) {
     const entry = { id: 'builtin', name: 'NeuralFrame', builtin: true, architecture: 64,
       ready: false, sha256: null, file: builtinFile,
       description: 'Compact in-game panel for RenoDX, Feeder and ReShade. Keep NeuralFrame open and press the configured hotkey (F8 by default).' };
     try {
-      const binary = readNative(builtinFile, true, includeBytes);
+      const binary = read(builtinFile, true, includeBytes);
       return { ...entry, ready:true, sha256:binary.sha256 || null };
     } catch (error) {
       if (error.code !== 'ENOENT') entry.error = error.message;
@@ -129,14 +145,14 @@ function createOverlayLibrary(root, builtinFile, forbiddenRoots = [], platform =
   }
   function list() {
     directory(base); directory(entries); directory(records);
-    const overlays = [builtin()];
+    const overlays = [builtin(true, listBinary)];
     const errors = overlays[0].error ? [overlays[0].error] : [];
     for (const file of fs.readdirSync(entries).filter(n => /^[a-f0-9]{64}\.json$/.test(n))) {
       const id = file.slice(0, -5);
       try {
         const entry = customEntry(id);
         try {
-          overlays.push(verifyCustom(entry));
+          overlays.push(verifyCustom(entry, listBinary));
         } catch (error) {
           overlays.push({ ...entry, ready:false });
           errors.push(error.message);

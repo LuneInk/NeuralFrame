@@ -1,6 +1,6 @@
 import { useLayoutEffect, useReducer } from "react";
 import { getBridge } from "../bridge";
-import { errorText, gamePathKey } from "../domain";
+import { errorText, gamePathKey } from "../gameIdentity";
 import type { Details, Status } from "../types";
 import { createInspectionStore, type InspectionResult } from "./inspectionCache";
 

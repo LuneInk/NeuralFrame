@@ -1,8 +1,11 @@
+import { NavHighlight } from "../components/NavHighlight";
 import { TriangleAlert } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
-import { navigateRadioGroup, Select } from "../components";
-import { SlidingPill } from "../SlidingPill";
-import { defaultStack, formatRuntimeStack, mfgGpuReason, modelArchitectureLimit, neuralChoice, neuralGpuReason, neuralModeForModel, recommendedNeuralModelId, resolveDraftResourceTier, sameExecutable } from "../domain";
+import { navigateRadioGroup } from "../components";
+import { Select } from "../Select";
+import { GlassButton, GlassNavTrack } from "../components/GlassControls";
+import { sameExecutable } from "../gameIdentity";
+import { defaultStack, formatRuntimeStack, mfgGpuReason, modelArchitectureLimit, neuralChoice, neuralGpuReason, neuralModeForModel, recommendedNeuralModelId, resolveDraftResourceTier } from "../domain";
 import { dateTime, t } from "../i18n";
 import { sampleTime } from "./RuntimeComparison";
 import { ComponentLink } from "./ComponentLink";
@@ -61,7 +64,7 @@ function MultiplierReading({ dir, exePath, active, onRuntime, showMeasurements, 
 }) {
   const now = useVerificationClock(active, [reading?.checkedAt, reading?.mfg.at, reading?.mfg.fpsAt]);
   const { error, busy, refresh } = useRuntimeProbe({ dir, active, target:exePath,
-    revision:returnRevision, afterApply:runtimeContext.appliedAt, onRuntime });
+    revision:returnRevision, afterApply:runtimeContext.appliedAt, onRuntime, deferInitial:true });
   const { matched, other, fresh, running, mfg, fps, fpsPending, fpsExpired, applied } = runtimeReadings(reading, exePath, now, runtimeContext);
   const stale = !!reading && (!fresh || mfg.expired);
   const liveValid = !error && matched && !stale && mfg.timed;
@@ -103,7 +106,7 @@ function MultiplierReading({ dir, exePath, active, onRuntime, showMeasurements, 
     ["补帧采样", <span className="sample-actions">
       <span aria-live="polite" data-copyable={!!error || !!other}>{label}</span>
       {reading && !error && <small title={dateTime(reading.checkedAt)}>{sampleTime(reading.checkedAt)}</small>}
-      <button type="button" disabled={busy} onClick={refresh}>{t("刷新检测")}</button>
+      <GlassButton size="sm" className="h-6! px-2.5! text-xs!" disabled={busy} onClick={refresh}>{t("刷新检测")}</GlassButton>
     </span>,
       false, sampleTone],
     ["插件接受", liveApplied ? frameModeLabel(liveApplied) : waiting, false, liveApplied ? undefined : "muted"],
@@ -131,13 +134,25 @@ export function Modes({ label, value, options, onChange, disabledValues = [] }: 
   onChange: (value: string) => void;
 }) {
   const focusId = options.some(([id]) => id === value && !disabledValues.includes(id)) ? value : options.find(([id]) => !disabledValues.includes(id))?.[0];
-  return <div className="module-modes" role="radiogroup" aria-label={t(label)} onKeyDown={navigateRadioGroup}>
-      <SlidingPill activeSelector='[role="radio"][aria-checked="true"]' activeKey={`${value}:${options.length}`} dragAxis="grid" />
-      {options.map(([id, title, hint]) => <button key={id} type="button" role="radio" disabled={disabledValues.includes(id)}
-        aria-checked={id === value} tabIndex={id === focusId ? 0 : -1} onClick={() => onChange(id)}>
-        <strong>{title}</strong><small>{t(hint)}</small>
-      </button>)}
-  </div>;
+  return (
+    <div className="module-modes relative isolate rounded-[18px]" data-glass-host="" role="radiogroup" aria-label={t(label)} onKeyDown={navigateRadioGroup}>
+      <GlassNavTrack value={`${value}:${options.length}`}>
+        {highlight => options.map(([id, title, hint], index) => {
+          const selected = id === value;
+          return (
+            <button key={id} type="button" role="radio" disabled={disabledValues.includes(id)}
+              aria-checked={selected} tabIndex={id === focusId ? 0 : -1} onClick={() => onChange(id)}>
+              {highlight(index, selected) && (
+                <NavHighlight roundedRect />
+              )}
+              <strong className="relative z-20">{title}</strong>
+              <small className="relative z-20">{t(hint)}</small>
+            </button>
+          );
+        })}
+      </GlassNavTrack>
+    </div>
+  );
 }
 
 export function GraphicsPanels({ status, details, exePath, base, draft, onChange, onApply, gameDir, active = true, onRuntime, runtime, runtimeContext, returnRevision, neuralAdvanced, advancedDraft, standaloneNeural: providedStandaloneNeural, engineControl, selectedEngineName, alternative, onResetTuning, resetPending, mfgSupported = true, mfgIssue, neuralApplyIssue, mfgApplyIssue, nativeDlss, nrRoute, hostStack = false, modelOverrideNote }: ReadingProps & {
@@ -229,7 +244,7 @@ export function GraphicsPanels({ status, details, exePath, base, draft, onChange
   const savedMode = installed?.mode;
   const savedModelId = targetInspected ? (nr?.mode === "off" && nr.rememberedModelId) || model?.id : undefined;
   const savedModeLabel = savedMode === "dynamic" ? t("动态 · 由运行库调节倍率") : savedMode === "follow" ? t("跟随游戏") : savedMode === "off" ? t("关闭") : savedMode?.startsWith("x") ? savedMode.slice(1) + "×" : t("未记录");
-  const hostControlsFrames = status.graphicsRoute?.route === "optifg" || status.graphicsRoute?.route === "xemfg-optiscaler";
+  const hostControlsFrames = status.graphicsRoute?.useOptiScaler || status.graphicsRoute?.route === "optifg" || status.graphicsRoute?.route === "xemfg-optiscaler";
   const savedModeFact: [string, string] = hostControlsFrames ? ["补帧设置", t("OptiScaler 游戏内菜单")] : status.graphicsRoute
     ? ["已保存倍率上限", status.graphicsRoute.driverDefault ? t("跟随驱动默认") : status.graphicsRoute.multiplier ? status.graphicsRoute.multiplier + "×" : t("未记录")]
     : ["已保存倍率", savedModeLabel];
@@ -458,9 +473,9 @@ export function GraphicsPanels({ status, details, exePath, base, draft, onChange
               {modelOverrideNote.willReplace && <span>{t("确认后将清除旧组件指定。神经渲染关闭时，所选模型留待下次启用。")}</span>}
               <div className="inline-actions">
                 {modelOverrideNote.pending && (
-                  <button type="button" onClick={modelOverrideNote.onClearPending}>{t("撤销待应用的模型变更")}</button>
+                  <GlassButton size="sm" onClick={modelOverrideNote.onClearPending}>{t("撤销待应用的模型变更")}</GlassButton>
                 )}
-                <button type="button" onClick={modelOverrideNote.onOpenComponents}>{t(modelOverrideNote.pinned ? "查看固定版本" : "前往组件与版本")}</button>
+                <GlassButton size="sm" onClick={modelOverrideNote.onOpenComponents}>{t(modelOverrideNote.pinned ? "查看固定版本" : "前往组件与版本")}</GlassButton>
               </div>
             </div>
           )}
@@ -491,15 +506,15 @@ export function GraphicsPanels({ status, details, exePath, base, draft, onChange
               )}
             </div>
             <p className="footnote">{t("自动模式按显存容量设定工作分辨率，10 GiB 及以下为 75%，更高为 100%。重新应用模型保留外观参数，重置恢复默认调校。")}</p>
-            <button type="button" disabled={noNvidia || draft.neuralMode === 'off' || resetPending} onClick={onResetTuning}>{t(resetPending ? "重置待应用" : "重置神经渲染调校")}</button>
+            <GlassButton size="sm" disabled={noNvidia || draft.neuralMode === 'off' || resetPending} onClick={onResetTuning}>{t(resetPending ? "重置待应用" : "重置神经渲染调校")}</GlassButton>
           </div>
         </section>}
       </div>
       <div className="module-actions">
-        <button className="module-command"
+        <GlassButton size="sm" className="module-command"
           title={neuralApplyIssue ? t(neuralApplyIssue) : undefined}
           disabled={!!neuralApplyIssue || (!!neuralUnavailable && draft.neuralMode !== "off")}
-          onClick={() => onApply("neural")}>{t("仅应用神经渲染设置")}</button>
+          onClick={() => onApply("neural")}>{t("仅应用神经渲染设置")}</GlassButton>
       </div>
       </>}
       </div>
@@ -521,7 +536,7 @@ export function GraphicsPanels({ status, details, exePath, base, draft, onChange
       </div>
       <div className="module-options">
       {alternative ? <><div className="module-fields">{alternative.controls}{alternative.details}{compatibility}</div>
-        <div className="module-actions"><button disabled={alternative.blocked} title={alternative.blockedReason} className="module-command" onClick={()=>onApply("mfg")}>{t("预览帧生成设置")}</button></div></> : !showMfgControls ? <p className="module-note">{t(noNvidia ? mfgGpuReason : mfgIssue || "多帧生成需要 64 位 DirectX 12 或 Vulkan 游戏。")}</p> : <>
+        <div className="module-actions"><GlassButton size="sm" disabled={alternative.blocked} title={alternative.blockedReason} className="module-command" onClick={()=>onApply("mfg")}>{t("预览帧生成设置")}</GlassButton></div></> : !showMfgControls ? <p className="module-note">{t(noNvidia ? mfgGpuReason : mfgIssue || "多帧生成需要 64 位 DirectX 12 或 Vulkan 游戏。")}</p> : <>
       <div className="module-fields">
         <div className="module-field" data-changed={mfgModeChanged ? "true" : undefined}><span className="mode-caption">{t("补帧倍率")}
           {mfgSupported && !noNvidia && <small>{t(protectedGame ? "动态或固定倍率" : blackwell ? "RTX 50 原生多帧生成" : "按显卡架构匹配补丁")}</small>}</span>
@@ -556,10 +571,10 @@ export function GraphicsPanels({ status, details, exePath, base, draft, onChange
         {compatibility}
       </div>
       <div className="module-actions">
-        <button className="module-command"
+        <GlassButton size="sm" className="module-command"
           title={mfgApplyIssue ? t(mfgApplyIssue) : undefined}
           disabled={!!mfgApplyIssue || ((!mfgSupported || noNvidia) && draft.mfgMode !== "off")}
-          onClick={() => onApply("mfg")}>{t("仅应用补帧设置")}</button>
+          onClick={() => onApply("mfg")}>{t("仅应用补帧设置")}</GlassButton>
       </div>
       </>}
       {!alternative && !showMfgControls && compatibility}

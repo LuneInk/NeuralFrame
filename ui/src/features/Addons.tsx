@@ -1,10 +1,13 @@
-import { t } from "../i18n";
+import { TextField, TextArea } from "../TextFields";
+import { t, tWithLiterals } from "../i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, Plus, Trash2 } from "lucide-react";
 import { getBridge } from "../bridge";
 import { useWindowReturn } from "../useWindowReturn";
-import { Empty, Loading, Modal, Switch } from "../components";
-import { errorText, gamePathKey, size } from "../domain";
+import { Empty, Loading, Modal } from "../components";
+import { Switch } from "../components/GlassFields";
+import { GlassButton } from "../components/GlassControls";
+import { errorText, gamePathKey, size } from "../gameIdentity";
 import type { AddonPick, AddonRow, MessageFn } from "../types";
 import "./Addons.css";
 
@@ -87,7 +90,9 @@ export function Addons({
       <div className="section-toolbar">
         <h2>{t("组件文件")}{rows && <small className="section-count">{rows.length}</small>}</h2>
         <div className="inline-actions">
-          <button
+          <GlassButton
+            size="sm"
+            icon={<Plus size={15} />}
             disabled={busy}
             onClick={() =>
               void run(async () => {
@@ -102,10 +107,8 @@ export function Addons({
               })
             }
           >
-            <Plus size={16} />
             {t("添加组件文件…")}
-          </button>
-
+          </GlassButton>
         </div>
       </div>
       <p className="muted">
@@ -118,7 +121,7 @@ export function Addons({
       </p>
       {error && (
         <p className="error" role="alert">
-          {t(error)} <button onClick={() => void load()}>{t("重试")}</button>
+          {t(error)} <GlassButton size="sm" onClick={() => void load()}>{t("重试")}</GlassButton>
         </p>
       )}
       {!rows ? (
@@ -150,7 +153,7 @@ export function Addons({
                   {replacementTarget && (
                     <p className="addon-replace-preview" id={`addon-replacement-${index}`}>
                       <ArrowLeftRight size={13} aria-hidden="true" />
-                      <span title={replacementTarget.path}>{t("启用后将停用 {0}", [replacementLabel(replacementTarget, row)])}</span>
+                      <span title={replacementTarget.path}>{tWithLiterals("启用后将停用 {0}", [replacementLabel(replacementTarget, row)])}</span>
                     </p>
                   )}
                   {row.caution && <p className="error">{t(row.caution)}</p>}
@@ -166,9 +169,9 @@ export function Addons({
                   )}
                 </div>
                 <div className="inline-actions">
-                  <label className="check-label">
+                  <span className="check-label">
                     <Switch
-                      aria-label={t("启用 {0}", [row.label])}
+                      aria-label={tWithLiterals("启用 {0}", [row.label])}
                       aria-describedby={replacementTarget ? `addon-replacement-${index}` : undefined}
                       checked={row.active}
                       disabled={busy || (row.missing && !row.active)}
@@ -190,12 +193,13 @@ export function Addons({
                       }}
                     />
                     {t("启用")}
-                  </label>
+                  </span>
                   {row.custom && (
-                    <button
-                      type="button"
-                      className="icon-button danger"
-                      aria-label={t("移除 {0}", [row.label])}
+                    <GlassButton
+                      size="sm"
+                      variant="danger"
+                      className="w-8! px-0!"
+                      aria-label={tWithLiterals("移除 {0}", [row.label])}
                       data-tooltip={t("从列表移除")}
                       disabled={busy}
                       onClick={() =>
@@ -204,7 +208,7 @@ export function Addons({
                             ask &&
                             !(await ask(
                               t("移除附加组件"),
-                              t("从列表中移除“{0}”？不会删除原始文件。", [row.label]),
+                              tWithLiterals("从列表中移除“{0}”？不会删除原始文件。", [row.label]),
                               t("移除"),
                             ))
                           )
@@ -217,7 +221,7 @@ export function Addons({
                       }
                     >
                       <Trash2 size={15} aria-hidden="true" />
-                    </button>
+                    </GlassButton>
                   )}
                 </div>
               </article>
@@ -241,19 +245,20 @@ export function Addons({
           onClose={() => {
             if (!busy) setPending(null);
           }}
-          footer={
+          footer={dismiss =>
             <>
-              <button type="button" disabled={busy} onClick={() => setPending(null)}>
+              <GlassButton size="sm" disabled={busy} onClick={dismiss}>
                 {t("取消")}
-              </button>
-              <button
+              </GlassButton>
+              <GlassButton
+                size="sm"
                 type="submit"
                 form="addon-add-form"
-                className="primary"
+                variant="tinted"
                 disabled={busy || !name.trim()}
               >
                 {t("保存")}
-              </button>
+              </GlassButton>
             </>
           }
         >
@@ -290,26 +295,23 @@ export function Addons({
           >
             <label>
               {t("组件名称")}
-              <input
-                className="text-field"
+              <TextField
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onValueChange={setName}
                 disabled={busy}
               />
             </label>
             <label>
               {t("标签（可选）")}
-              <input
-                className="text-field"
+              <TextField
                 value={tag}
-                onChange={(e) => setTag(e.target.value)}
+                onValueChange={setTag}
                 disabled={busy}
               />
             </label>
             <label>
               {t("说明（每行一条）")}
-              <textarea
-                className="text-field"
+              <TextArea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={4}

@@ -18,7 +18,7 @@ test('the recommendation explains its selected executable and the route that sur
   const noDlss = routeRecommendation(scan,{...alternate,hasNativeDlss:false});
   assert.equal(noDlss.route,'feeder');assert.match(noDlss.reason,/未检测到原生/);
   const amd = availableRecommendation(['anr','xemfg-optiscaler'],native.route,native.reason);
-  assert.equal(amd.route,'xemfg-optiscaler');assert.match(amd.reason,/OptiScaler 10/);
+  assert.equal(amd.route,'xemfg-optiscaler');assert.match(amd.reason,/配套 OptiScaler 宿主/);
   assert.deepEqual(availableRecommendation([],native.route,native.reason),{route:'',reason:null});
 });
 
@@ -44,11 +44,12 @@ test('OptiFG and standalone XeMFG respect the selected host and its DX12 input',
   assert.deepEqual(componentRoutesFor(target), ['optifg']);
   assert.deepEqual(componentRoutesFor({...target, hasOptiFgDx12Upscaler:false, hasNativeDlss:true}), []);
   assert.deepEqual(requiredPacks({kind:'install', route:'optifg'}), []);
-  for (const change of [{optiFgHost:false}, {hasOptiFgDx12Upscaler:false}, {bitness:32},
+  assert.deepEqual(componentRoutesFor({...target,optiFgHost:false}), ['mfg-renodx-standalone']);
+  for (const change of [{hasOptiFgDx12Upscaler:false}, {bitness:32},
     {api:'vulkan'}, {apiLabel:'DirectX 11'}, {antiCheatWarning:true}, {emulator:{}}])
     assert.deepEqual(componentRoutesFor({...target, ...change}), []);
   const xess = {...target, optiFgHost:false, hasOptiFgDx12Upscaler:false, hasXeMfgDx12Upscaler:true};
-  assert.deepEqual(componentRoutesFor(xess), ['xemfg']);
+  assert.deepEqual(componentRoutesFor(xess), ['xemfg','mfg-renodx-standalone']);
   assert.deepEqual(componentRoutesFor({...xess, hasOptiScalerConfig:true}), []);
 });
 

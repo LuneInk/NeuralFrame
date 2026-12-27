@@ -437,17 +437,45 @@ function resolveReplaceableVersion({ component, policy, library, rows = [], gpuS
   };
 }
 
-function engineMatchesConstraints(engine, { xeMfg = false, sceneFeed = false, requireStreamline = false } = {}) {
+// Only combinations reviewed against the author's plugin ABI and loader.
+const MFG_HOST_PACKS = Object.freeze({
+  '1.7.2':'xemfg-opti-host', '1.7.3':'xemfg-opti-host',
+  '1.8.0':'xemfg-opti-host-180', '1.8.1':'xemfg-opti-host-181',
+});
+
+// RTXManager's bilingual builds track the exact MFG ABI, including a
+// distinct 1.7.3 build. The original author's 1.7.2 pairing stays intact.
+const MFG_BILINGUAL_HOST_PACKS = Object.freeze({
+  '1.7.3':'xemfg-opti-menu-173', '1.8.0':'xemfg-opti-menu-180', '1.8.1':'xemfg-opti-menu-181',
+});
+
+function supportsPluginSupplement(version, api) {
+  return version === '1.8.1' || (version === '1.8.0' && api !== 'vulkan');
+}
+
+function pluginSupplementPlan(version, target, rtx) {
+  if (!rtx || !target || !supportsPluginSupplement(version,target.api)) return null;
+  if (target.hasNativeFg || target.hasNativeDlssFg || target.hasGameStreamlineFg ||
+      target.hasXeMfgDlssFgDx12 || target.gameDlssgProviders?.length) return 'native';
+  if (target.hasNativeFg !== false || target.hasNativeDlss === undefined) return null;
+  return target.hasNativeDlss || (target.api === 'vulkan' ? target.hasXeMfgDlssSrVk : target.hasXeMfgDlssSrDx12)
+    ? 'fg' : 'fg-sr';
+}
+
+function engineMatchesConstraints(engine, { xeMfg = false, sceneFeed = false, requireStreamline = false, vulkan = false, pairedHost = false } = {}) {
   if (!engine || !engine.compatible || !engine.verified) return false;
   if (xeMfg && !engine.capabilities?.xeMfgStreamline) return false;
   if (sceneFeed && !engine.capabilities?.sceneFeed) return false;
   if (requireStreamline && !engine.capabilities?.sceneFeedStreamline) return false;
+  if (pairedHost && !Object.hasOwn(MFG_HOST_PACKS, engine.version)) return false;
+  if (vulkan && sceneFeed && !engine.capabilities?.sceneFeedVulkan) return false;
+  if (vulkan && pairedHost && MFG_HOST_PACKS[engine.version] === 'xemfg-opti-host-180') return false;
   return true;
 }
 
-function collectEngineOptions({ component, library, xeMfg = false, sceneFeed = false, requireStreamline = false }) {
+function collectEngineOptions({ component, library, xeMfg = false, sceneFeed = false, requireStreamline = false, vulkan = false, pairedHost = false }) {
   if (!library || !ENGINE_COMPONENTS.includes(component)) return [];
-  const constraints = { xeMfg, sceneFeed, requireStreamline };
+  const constraints = { xeMfg, sceneFeed, requireStreamline, vulkan, pairedHost };
   const definition = library.definitions?.[component];
   const withdrawnIds = new Set((library.updates?.withdrawn || []).filter(w => w.component === component).map(w => w.packageId));
   const packs = (library.runtimePacks || []).filter(p => p.component === component);
@@ -543,9 +571,9 @@ function engineOptionMatchesCurrent(option, current) {
   return compareVersionStrings(option.version, current.version) === 0;
 }
 
-function resolveEngineVersion({ component, policy, library, current = null, xeMfg = false, sceneFeed = false, requireStreamline = false }) {
+function resolveEngineVersion({ component, policy, library, current = null, xeMfg = false, sceneFeed = false, requireStreamline = false, vulkan = false, pairedHost = false }) {
   const effectivePolicy = policy && policy.mode ? policy : { mode: 'recommended' };
-  const options = collectEngineOptions({ component, library, xeMfg, sceneFeed, requireStreamline });
+  const options = collectEngineOptions({ component, library, xeMfg, sceneFeed, requireStreamline, vulkan, pairedHost });
   const stable = options.filter(stableOption);
   const latestCompatible = stable[0] || null;
   const recommended = stable.find(o => o.recommended) || null;
@@ -679,6 +707,10 @@ function resolveOptiScalerVersion({ policy, builds = [], installedVersion = null
 
 module.exports = {
   POLICY_MODES,
+  MFG_HOST_PACKS,
+  MFG_BILINGUAL_HOST_PACKS,
+  supportsPluginSupplement,
+  pluginSupplementPlan,
   LATEST_OPTION_VALUE,
   CANDIDATE_PREFIX,
   PACK_PREFIX,

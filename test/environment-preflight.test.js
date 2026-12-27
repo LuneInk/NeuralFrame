@@ -142,6 +142,30 @@ test('buildEnvironmentSnapshot handles hybrid NVIDIA+iGPU, AMD-only, iGPU-only, 
   assert.equal(amdOnly.hags.preference, 'disabled');
   assert.equal(amdOnly.hags.effective, 'unknown');
 
+  const win11DefaultHags = envPreflight.buildEnvironmentSnapshot({
+    build: 26300,
+    ubr: 10253,
+    desktopWddm: 3200,
+    hwSchMode: null,
+    hagsEffective: 'enabled',
+    adapters: [
+      { Name: 'NVIDIA GeForce RTX 4080', PNPDeviceID: 'PCI\\VEN_10DE&DEV_2704', DriverVersion: '32.0.15.7216' },
+    ],
+    vcRuntime: { x64: 'available', x86: 'available' },
+  }, { now: () => 1700000000000 });
+  assert.equal(win11DefaultHags.hags.preference, 'unknown');
+  assert.equal(win11DefaultHags.hags.effective, 'enabled');
+  assert.equal(win11DefaultHags.hags.source, 'd3dkmt:WDDM2_7_CAPS');
+
+  const combinedHags = envPreflight.buildEnvironmentSnapshot({
+    build: 22631,
+    hwSchMode: 2,
+    hagsEffective: 'disabled',
+  }, { now: () => 1700000000000 });
+  assert.equal(combinedHags.hags.preference, 'enabled');
+  assert.equal(combinedHags.hags.effective, 'disabled');
+  assert.equal(combinedHags.hags.source, 'd3dkmt:WDDM2_7_CAPS+registry:HwSchMode');
+
   const igpuOnly = envPreflight.buildEnvironmentSnapshot({
     build: 26100,
     adapters: [

@@ -48,6 +48,7 @@ const componentImpact = {
   'renodx-nr': ['plugin', 'RenoDX'],
   'renodx-multipass': ['plugin', 'RenoDX'],
   'mfg-renodx': ['frame-generation', 'RenoDX'],
+  'mfg-renodx-standalone': ['frame-generation', 'RenoDX 独立版'],
   'mfg-universal': ['frame-generation', 'MFG Unlocker'],
   localization: ['plugin', 'NeuralFrame'],
   overlay: ['plugin', 'NeuralFrame'],

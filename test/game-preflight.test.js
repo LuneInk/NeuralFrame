@@ -172,3 +172,29 @@ test('batch counts only verified results and preserves each failed game’s outc
     assert.equal((await batch.apply('accepted',[rows[1].dir])).ok,false);
   }
 });
+
+test('RenoDX standalone follows the same DLSS-G checks in the editor, review and diagnostics except for XeMFG CUDA',async t=>{
+  const {dir,plan,exe,manifest}=fixture(t);
+  const route='mfg-renodx-standalone';
+  const snapshot={build:19040,hags:{preference:'disabled',effective:'disabled'}};
+  const gate=createGamePreflight({platform:'win32',cached:()=>snapshot,probe:async()=>snapshot});
+  const id=gate.bindTargets(dir,[{path:exe,bitness:64,routes:[route]}]);
+  const select=mfgMode=>gate.inspect(id,{index:0,route,mfgMode});
+  const blocked=checks=>checks.some(item=>item.id==='dlssg-windows-build' && item.level==='block');
+  for(const value of ['follow','dynamic','x2','x6']) assert.equal(blocked(await select(value)),true,value);
+  for(const value of ['off','wrong',null]) assert.deepEqual(await select(value),[]);
+  manifest.route=route;
+  delete manifest.mfg;
+  for(const renoEngine of ['dlssg','xmx','cuda']) {
+    manifest.graphicsRoute={renoEngine};
+    const gpu=plan.result.status.hardware;
+    const ctx=statusContext(dir,{installedRoute:route,exePath:exe,bitness:64,hardware:gpu,
+      graphicsRoute:manifest.graphicsRoute,mfg:{currentConfig:{installed:true,backend:route,mode:'follow'}}});
+    assert.equal(ctx.requiresDlssG,renoEngine!=='cuda');
+    assert.equal(blocked(await gate.review(plan)),renoEngine!=='cuda');
+    manifest.graphicsRoute.sceneFramesOff=true;
+    assert.equal(blocked(await gate.review(plan)),false);
+    assert.equal(statusContext(dir,{installedRoute:route,exePath:exe,bitness:64,hardware:gpu,
+      graphicsRoute:manifest.graphicsRoute,mfg:{currentConfig:{installed:true,backend:route,mode:'off'}}}).requiresDlssG,false);
+  }
+});

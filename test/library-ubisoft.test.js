@@ -13,14 +13,13 @@ const library = require('../src/library.js');
 function fakeRegistry(entries) {
   const root = 'HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Ubisoft\\Launcher\\Installs';
   return (args) => {
-    const [, key, flag, value] = args;
-    if (!/Ubisoft/i.test(key)) throw new Error('ERROR: The system was unable to find the specified registry key or value.');
-    if (flag !== '/v') {
-      return ['', key, ...Object.keys(entries).map(id => `${root}\\${id}`), ''].join('\r\n');
-    }
-    const id = key.split('\\').pop();
-    if (!entries[id] || value !== 'InstallDir') throw new Error('ERROR: not found');
-    return `\r\n${key}\r\n    InstallDir    REG_SZ    ${entries[id]}\r\n\r\n`;
+    const [, key, flag] = args;
+    if (!/Ubisoft/i.test(key)) throw Error('unavailable');
+    assert.equal(flag, '/s');
+    return ['', root, ...Object.entries(entries).flatMap(([id, dir]) => [
+      root + '\\' + id, '    InstallDir    REG_SZ    ' + dir,
+      root + '\\' + id + '\\Nested', '    InstallDir    REG_SZ    invalid'
+    ]), ''].join('\r\n');
   };
 }
 

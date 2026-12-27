@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Select } from "../components";
+import { Select } from "../Select";
+import { GlassButton } from "../components/GlassControls";
 import { getBridge } from "../bridge";
-import { errorText } from "../domain";
+import { errorText } from "../gameIdentity";
 import { t } from "../i18n";
 import type { EngineInfo, Library } from "../types";
 import { collectEngineOptions, resolveEngineVersion } from "../../../src/shared/game-version-policy.js";
@@ -39,17 +40,18 @@ export function selectedEngine(library:Library|undefined, component:string, sele
   return library.runtimePacks.find(p=>p.component===component && p.engine?.recommended)?.engine;
 }
 
-export function selectableEngines(library:Library|undefined, component:string, xeMfg=false, sceneFeed=false, requireStreamline=false) {
+type EngineConstraints = Pick<Parameters<typeof collectEngineOptions>[0], "xeMfg" | "sceneFeed" | "requireStreamline" | "vulkan" | "pairedHost">;
+export function selectableEngines(library:Library|undefined, component:string, constraints:EngineConstraints = {}) {
   if (!library) return [];
-  return collectEngineOptions({component, library, xeMfg, sceneFeed, requireStreamline})
+  return collectEngineOptions({component, library, ...constraints})
     .filter(option => !option.withdrawn && !option.prerelease && !option.stale)
     .map(option => ({id:option.optionValue, version:option.version, source:option.source, cached:option.cached,
       engine:option.engine as EngineInfo | undefined}));
 }
 
-export function EngineVersion({component,library,current,value,onChange,onBrowse,error,onRetry,xeMfg=false,sceneFeed=false,requireStreamline=false,children}: {
+export function EngineVersion({component,library,current,value,onChange,onBrowse,error,onRetry,xeMfg=false,sceneFeed=false,requireStreamline=false,vulkan=false,pairedHost=false,children}: EngineConstraints & {
   component:string; library?:Library; current?:EngineInfo; value?:string;
-  onChange:(value:string|undefined)=>void; onBrowse:()=>void; error?:string; onRetry:()=>void; xeMfg?:boolean; sceneFeed?:boolean; requireStreamline?:boolean; children?:ReactNode;
+  onChange:(value:string|undefined)=>void; onBrowse:()=>void; error?:string; onRetry:()=>void; children?:ReactNode;
 }) {
   const recommendation = library?.runtimePacks.find(p=>p.component===component && p.engine?.recommended);
   const selected = selectedEngine(library,component,value,current);
@@ -63,7 +65,7 @@ export function EngineVersion({component,library,current,value,onChange,onBrowse
       : firstTarget ? firstTarget.version ? t("首次安装按版本策略使用 {0}",[firstTarget.version]) : t("所选组件已不可用，请重新选择")
         : t("首次安装使用推荐版本")],
     ...(!sceneFeed ? [["",t("使用推荐版本 {0}",[recommendation?.version || "—"])]] : []),
-    ...selectableEngines(library,component,xeMfg,sceneFeed,requireStreamline)
+    ...selectableEngines(library,component,{xeMfg,sceneFeed,requireStreamline,vulkan,pairedHost})
       .map(p=>[p.id,[p.engine?.version || p.version, p.engine?.recommended ? t("推荐") : t("已验证"),
         !p.cached && t("按需下载"), p.source].filter(Boolean).join(" · ")]),
   ];
@@ -87,7 +89,7 @@ export function EngineVersion({component,library,current,value,onChange,onBrowse
         : "这里只显示组件库中已核验、支持场景输入的版本。请手动选择。"
       : "可选择已通过核验的版本。未缓存的版本需确认下载。仅调整参数会保留已安装的引擎。")}</p>
     {children}
-    {error && <p className="error" role="alert">{error} <button onClick={onRetry}>{t("重试")}</button></p>}
-    <button onClick={onBrowse}>{t("管理引擎版本与更新")}</button>
+    {error && <p className="error" role="alert">{error} <GlassButton size="sm" onClick={onRetry}>{t("重试")}</GlassButton></p>}
+    <GlassButton size="sm" onClick={onBrowse}>{t("管理引擎版本与更新")}</GlassButton>
   </section>;
 }

@@ -21,6 +21,29 @@ test('packaged notices retain the complete Lucide and Feather license and catalo
   }
 });
 
+test('the MFG runtime extractor accepts only the pinned nightly even if a second manifest claims different bytes', async t => {
+  const {runtime,hostPacks} = require('../src/core/mfg-host');
+  for (const pack of hostPacks) {
+    assert.equal(pack.repository,'dashdogy/OptiScaler');
+    assert.deepEqual(pack.files.map(f=>path.basename(f.path)).sort(),['LICENSE.txt','OptiScaler.dll','SOURCE.txt']);
+  }
+  const f = fixture(t);
+  const substitute = {...runtime,size:f.bytes.length,sha256:sha(f.bytes),contentId:sha('untrusted')};
+  const cache = new RuntimePayload(path.join(f.root,'profile'),{
+    manifest:{...f.manifest,packs:[substitute]},
+    fetcher:async url=>{
+      assert.equal(url,runtime.url);
+      return new Response(f.bytes,{headers:{'content-length':String(f.bytes.length)}});
+    }
+  });
+  let calls = 0;
+  t.mock.method(require('node:child_process'),'execFile',()=>{ calls++; throw Error('unexpected extractor'); });
+  await assert.rejects(cache.prepare([runtime.id]),/与固定清单不符/);
+  assert.equal(calls,0);
+  assert.deepEqual(stagingLeftovers(cache),[]);
+  assert.equal(await cache.complete(cache.payloadDir,substitute),false);
+});
+
 test('runtime status rechecks missing files and redirected parents on the next listing', async t => {
   const f = fixture(t);
   const pack = {...f.p, bundled:false, size:4, sha256:sha('good'), url:'https://github.com/owner/repo/releases/download/1/a.zip'};

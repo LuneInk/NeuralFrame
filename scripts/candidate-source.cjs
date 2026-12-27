@@ -17,7 +17,7 @@ function candidateFile(file) {
 }
 
 function previewConfig(pkg,lock,version) {
-  if (!previewVersion.test(version)) throw Error('Use a preview version such as X.Y.Z-preview.1');
+  if (!previewVersion.test(version)) throw Error('Use X.Y.Z-preview.1 or X.Y.Z-beta.1');
   const identity={name:'neuralframe-preview',version};
   Object.assign(pkg,identity);
   Object.assign(lock,identity);
@@ -71,7 +71,7 @@ module.exports={candidateFile,copyCandidate,previewConfig};
 if (require.main===module) {
   const [out,...flags]=process.argv.slice(2);
   if (!out || out.startsWith('-') || flags.some(f=>f!=='--working-tree' && !f.startsWith('--preview='))) {
-    throw Error('Usage: node scripts/candidate-source.cjs NEW_FOLDER [--working-tree] [--preview=X.Y.Z-preview.1]');
+    throw Error('Usage: node scripts/candidate-source.cjs NEW_FOLDER [--working-tree] [--preview=X.Y.Z-beta.1]');
   }
   console.log(copyCandidate(path.resolve(__dirname,'..'),path.resolve(out),{
     workingTree:flags.includes('--working-tree'),preview:flags.find(f=>f.startsWith('--preview='))?.slice(10)

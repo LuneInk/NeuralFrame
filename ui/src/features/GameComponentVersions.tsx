@@ -1,9 +1,10 @@
 import { ChevronRight, TriangleAlert } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { VersionPicker } from "../GlassControls";
+import { VersionPicker } from "../Select";
 import { Empty, Row } from "../components";
+import { GlassButton } from "../components/GlassControls";
 import { getBridge } from "../bridge";
-import { errorText } from "../domain";
+import { errorText } from "../gameIdentity";
 import { InstalledFiles, type PlannedFilePolicy } from "./InstalledFiles";
 import { t } from "../i18n";
 import type { EngineInfo, FileRow, Library, MessageFn } from "../types";
@@ -38,6 +39,8 @@ export type RoutePolicyContext = {
     xeMfg?: boolean;
     sceneFeed?: boolean;
     requireStreamline?: boolean;
+    vulkan?: boolean;
+    pairedHost?: boolean;
   };
   encore?: {
     current?: EngineInfo;
@@ -314,20 +317,16 @@ export function GameComponentVersions({
 
   const focusVersion = useCallback((component: string) => {
     const details = choices.current;
-    const label = t(library.definitions[component]?.name || component);
-    const control = details?.querySelector<HTMLElement>(
-      `input[role="combobox"][aria-label="${CSS.escape(label)}"]`,
-    );
-    if (!details || !control) return false;
+    const row = details?.querySelector<HTMLElement>("#version-choice-" + CSS.escape(component));
+    const control = row?.querySelector<HTMLElement>('[role="combobox"]');
+    if (!details || !row || !control) return false;
     details.open = true;
-    if ((control as HTMLInputElement).disabled) {
-      const row = control.closest<HTMLElement>(".setting-row");
-      if (!row) return false;
+    if (control.matches(':disabled, [aria-disabled="true"]')) {
       row.tabIndex = -1;
       row.focus();
     } else control.focus();
     return true;
-  }, [library.definitions]);
+  }, []);
 
   useLayoutEffect(() => {
     if (focusFixedModel && !focused.current && !busy) focused.current = focusVersion("dlss-nr");
@@ -363,6 +362,8 @@ export function GameComponentVersions({
     xeMfg: routePolicy?.mfg?.xeMfg,
     sceneFeed: routePolicy?.mfg?.sceneFeed,
     requireStreamline: routePolicy?.mfg?.requireStreamline,
+    vulkan: routePolicy?.mfg?.vulkan,
+    pairedHost: routePolicy?.mfg?.pairedHost,
   });
   const showMfg = Boolean(
     routePolicy?.mfg?.available || routePolicy?.mfg?.deployedRoute || mfgPolicy.mode !== "recommended",
@@ -448,7 +449,7 @@ export function GameComponentVersions({
   const modelLink = hideNeuralDropdown && hasEligibleNeural && onOpenGraphics && (
     <div className="inline-actions">
       <span className="muted">{t("DLSS 神经渲染模型请在「画质与补帧」中统一选择。")}</span>
-      <button type="button" disabled={busy} onClick={onOpenGraphics}>{t("前往画质与补帧")}</button>
+      <GlassButton size="sm" disabled={busy} onClick={onOpenGraphics}>{t("前往画质与补帧")}</GlassButton>
     </div>
   );
 
@@ -471,7 +472,7 @@ export function GameComponentVersions({
               <div className="inline-actions">
                 <span>{t("{0} {1} 已退出上游正式发布列表。当前游戏版本已保留。", [t(library.definitions[row.component]?.name || row.component), row.tag])}</span>
                 {(resolvedMap.get(row.component)?.options.some(opt => opt.packageId !== row.packageId)) && (
-                  <button type="button" disabled={busy} onClick={() => openVersion(row.component)}>{t("选择其他版本")}</button>
+                  <GlassButton size="sm" disabled={busy} onClick={() => openVersion(row.component)}>{t("选择其他版本")}</GlassButton>
                 )}
               </div>
             </div>
@@ -510,7 +511,7 @@ export function GameComponentVersions({
                 }
                 const hint = formatStatusHint(resolved, isPending, t("文件或适用条件已变化，请重新选择。"));
                 return (
-                  <Row key={id} label={name} hint={hint} copyHint={!resolved.unavailable && resolved.installed.present}>
+                  <Row key={id} id={"version-choice-" + id} label={name} hint={hint} copyHint={!resolved.unavailable && resolved.installed.present}>
                     <VersionPicker label={name} value={pinValue} options={pinOptions}
                       disabled={controlsDisabled || pinOptions.length === 1}
                       unavailable={resolved.unavailable ? pinValue : undefined}
@@ -520,21 +521,21 @@ export function GameComponentVersions({
               })}
               {modelLink}
               <div className="inline-actions">
-                <button type="button" disabled={controlsDisabled} onClick={onBrowse}>{t("打开组件库")}</button>
+                <GlassButton size="sm" disabled={controlsDisabled} onClick={onBrowse}>{t("打开组件库")}</GlassButton>
                 {!preset && pendingCount > 0 && (
-                  <button type="button" disabled={controlsDisabled} onClick={savePendingReplaceablePolicies}>
+                  <GlassButton size="sm" disabled={controlsDisabled} onClick={savePendingReplaceablePolicies}>
                     {t("仅保存策略")}
-                  </button>
+                  </GlassButton>
                 )}
                 {(activeReplaceableCount > 0 || Object.keys(saved).length > 0) && (
-                  <button type="button" disabled={controlsDisabled} onClick={() => {
+                  <GlassButton size="sm" disabled={controlsDisabled} onClick={() => {
                     const reset: Record<string, string> = {};
                     for (const id of replaceableList) {
                       const savedP = savedReplaceablePolicy(library, id);
                       if (savedP.mode !== "recommended" || saved[id]) reset[id] = "";
                     }
                     onChange(reset);
-                  }}>{t("全部跟随推荐")}</button>
+                  }}>{t("全部跟随推荐")}</GlassButton>
                 )}
               </div>
             </details>
@@ -588,16 +589,16 @@ export function GameComponentVersions({
                         void persistPolicyPatch({ [key]: policy });
                       }} />
                     {deployed && onPreview && (
-                      <button
-                        type="button"
+                      <GlassButton
+                        size="sm"
                         aria-label={t("预览 {0} 版本变更", [label])}
-                        className={canPreviewRow ? "primary" : undefined}
+                        variant={canPreviewRow ? "tinted" : "clear"}
                         disabled={controlsDisabled || !canPreviewRow}
                         title={resolved.needsDownload ? t("预览前将按需下载并核验所需缓存") : undefined}
                         onClick={onPreview}
                       >
                         {t("预览版本变更")}
-                      </button>
+                      </GlassButton>
                     )}
                   </div>
                 </Row>
@@ -605,8 +606,8 @@ export function GameComponentVersions({
             })}
             {customEngineCount > 0 && (
               <div className="inline-actions">
-                <button
-                  type="button"
+                <GlassButton
+                  size="sm"
                   disabled={controlsDisabled}
                   onClick={() => {
                     const patch: Record<string, GameVersionPolicy> = {};
@@ -617,7 +618,7 @@ export function GameComponentVersions({
                   }}
                 >
                   {t("引擎与 OptiScaler 全部跟随推荐")}
-                </button>
+                </GlassButton>
               </div>
             )}
           </details>

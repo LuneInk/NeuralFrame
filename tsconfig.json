@@ -10,7 +10,10 @@
     "noEmit": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "paths": {
+      "@/*": ["./ui/src/*"]
+    }
   },
   "include": ["ui"]
 }

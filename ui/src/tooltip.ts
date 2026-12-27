@@ -38,10 +38,11 @@ export function installTooltips() {
   const dismissCold = () => dismiss(false);
   function show(anchor: HTMLElement) {
     const text = anchor.dataset.tooltip;
-    if (button !== anchor || !text || windowHidden() || !anchor.isConnected || anchor.closest("[hidden], [inert]") ||
-        !anchor.matches(":hover, :focus-visible") || anchor.matches("[aria-expanded=true], :active")) return;
+    if (button !== anchor) return;
+    if (!text || windowHidden() || !anchor.isConnected || anchor.closest("[hidden], [inert]") ||
+        !anchor.matches(":hover, :focus-visible") || anchor.matches("[aria-expanded=true], :active")) return dismissCold();
     const rect = anchor.getBoundingClientRect();
-    if (!rect.width || !rect.height || rect.bottom <= 0 || rect.top >= innerHeight) return;
+    if (!rect.width || !rect.height || rect.bottom <= 0 || rect.top >= innerHeight) return dismissCold();
     const layer = anchor.closest("dialog") || document.body;
     if (tip.parentElement !== layer) layer.append(tip);
     tip.textContent = text;

@@ -22,7 +22,7 @@ async function withFixture(fn) {
   }
 }
 
-const nav = (page, name) => page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
+const nav = (page, name) => page.getByRole('navigation').getByRole('tab', { name, exact: true }).click();
 const gameTab = (page, name) => page.locator('.game-detail .tabs-capsule').getByRole('tab', { name, exact: true }).click();
 
 async function checkVersionRemovalStaleSelection() {
@@ -61,7 +61,7 @@ async function checkVersionRemovalStaleSelection() {
 
     await expect(checkA).toBeEnabled();
     await checkA.check();
-    await expect(submit).toHaveText('删除所选版本（1）');
+    await expect(submit).toHaveAccessibleName('删除所选版本（1）');
 
     // Hold the reload triggered after delete failure so we inspect the in-flight reload state.
     await page.evaluate(() => window.qa.holdGameRead('removal-load'));
@@ -73,7 +73,7 @@ async function checkVersionRemovalStaleSelection() {
     await expect(checkA).toBeDisabled();
     await expect(checkB).toBeDisabled();
     await expect(submit).toBeDisabled();
-    await expect(submit).toHaveText('删除所选版本（0）');
+    await expect(submit).toHaveAccessibleName('删除所选版本（0）');
     assert.equal(await dialog.locator('input[type="checkbox"]:checked, [role="checkbox"][aria-checked="true"]').count(), 0);
     assert.deepEqual(await page.evaluate(() => window.qa.audit().removalAttempts), [['ver-a']]);
 
@@ -84,7 +84,7 @@ async function checkVersionRemovalStaleSelection() {
     await expect(alerts.filter({ hasText: 'SECOND LOAD FAILED' })).toBeVisible();
     await expect(checkB).toBeDisabled();
     await expect(submit).toBeDisabled();
-    await expect(submit).toHaveText('删除所选版本（0）');
+    await expect(submit).toHaveAccessibleName('删除所选版本（0）');
     assert.deepEqual(await page.evaluate(() => window.qa.audit().removalAttempts), [['ver-a']]);
 
     // Retry reload: B is now protected, C is removable, stale load error clears, submit stays disabled until C is selected.
@@ -96,13 +96,13 @@ async function checkVersionRemovalStaleSelection() {
     await expect(checkC).toBeEnabled();
     assert.equal(await dialog.locator('input[type="checkbox"]:checked, [role="checkbox"][aria-checked="true"]').count(), 0);
     await expect(submit).toBeDisabled();
-    await expect(submit).toHaveText('删除所选版本（0）');
+    await expect(submit).toHaveAccessibleName('删除所选版本（0）');
     assert.deepEqual(await page.evaluate(() => window.qa.audit().removalAttempts), [['ver-a']]);
 
     // Explicitly select C and submit successfully.
     await checkC.check();
     await expect(submit).toBeEnabled();
-    await expect(submit).toHaveText('删除所选版本（1）');
+    await expect(submit).toHaveAccessibleName('删除所选版本（1）');
     await submit.click();
     await expect(dialog).toHaveCount(0);
     assert.deepEqual(await page.evaluate(() => window.qa.audit().removalAttempts), [['ver-a'], ['ver-c']]);
@@ -132,7 +132,7 @@ async function checkVersionRemovalStaleSelection() {
     await expect(dialog).toContainText('DLSS SR · 310.5');
     await expect(dialog.getByRole('alert').filter({ hasText: 'DELETE GONE FAILED' })).toBeVisible();
     await expect(submit).toBeDisabled();
-    await expect(submit).toHaveText('删除所选版本（0）');
+    await expect(submit).toHaveAccessibleName('删除所选版本（0）');
     assert.equal(await dialog.locator('input[type="checkbox"]:checked, [role="checkbox"][aria-checked="true"]').count(), 0);
     assert.deepEqual(await page.evaluate(() => window.qa.audit().removalAttempts), [['gone-a', 'gone-b']]);
     await dialog.getByRole('button', { name: '取消', exact: true }).click();
@@ -325,7 +325,7 @@ async function checkDownloadSourcesConsistency() {
     await expect(save).toBeEnabled();
     await expect(mirror).toHaveValue('https://new.example/');
     await expect(src.locator('summary')).toContainText('GitHub 直连');
-    await expect(page.locator('.toast').filter({ hasText: '下载设置已保存' })).toHaveCount(0);
+    await expect(page.locator('[data-slot="toast"]').filter({ hasText: '下载设置已保存' })).toHaveCount(0);
     assert.deepEqual(await triggerLibraryDownload(page), { mirror: '', priority: 'mirror' });
     assert.deepEqual(await triggerRuntimePrepare(page), { mirror: '', priority: 'mirror' });
 
@@ -337,7 +337,7 @@ async function checkDownloadSourcesConsistency() {
     await expect(src.getByRole('alert')).toHaveCount(0);
     await expect(save).toBeDisabled();
     await expect(src.locator('summary')).toContainText('镜像优先');
-    await expect(page.locator('.toast').filter({ hasText: '下载设置已保存' })).toBeVisible();
+    await expect(page.locator('[data-slot="toast"]').filter({ hasText: '下载设置已保存' })).toBeVisible();
     assert.deepEqual(await triggerLibraryDownload(page), { mirror: 'https://new.example/', priority: 'mirror' });
     assert.deepEqual(await triggerRuntimePrepare(page), { mirror: 'https://new.example/', priority: 'mirror' });
 
@@ -383,7 +383,7 @@ async function checkDownloadSourcesConsistency() {
     await expect(save).toBeEnabled();
     await expect(mirror).toHaveValue('');
     await expect(src.locator('summary')).toContainText('镜像优先');
-    await expect(page.locator('.toast').filter({ hasText: '下载设置已保存' })).toHaveCount(0);
+    await expect(page.locator('[data-slot="toast"]').filter({ hasText: '下载设置已保存' })).toHaveCount(0);
     assert.deepEqual(await triggerLibraryDownload(page), { mirror: 'https://old.example/', priority: 'mirror' });
     assert.deepEqual(await triggerRuntimePrepare(page), { mirror: 'https://old.example/', priority: 'mirror' });
 
@@ -436,8 +436,8 @@ async function checkDownloadSourcesConsistency() {
         await settings.getByRole('button', { name: '重置', exact: true }).click();
         const confirm = page.getByRole('dialog', { name: '重置软件设置', exact: true });
         await confirm.getByRole('button', { name: '重置', exact: true }).click();
-        await expect(page.locator('.toast-error').filter({ hasText: '下载源设置未重置' })).toBeVisible();
-        await expect(page.locator('.toast-ok').filter({ hasText: '设置已重置' })).toHaveCount(0);
+        await expect(page.locator('[data-slot="toast"][data-type="error"]').filter({ hasText: '下载源设置未重置' })).toBeVisible();
+        await expect(page.locator('[data-slot="toast"][data-type="success"]').filter({ hasText: '设置已重置' })).toHaveCount(0);
         assert.equal(await page.evaluate(() => window.qa.audit().settingsResets), 1);
       }
       await page.getByRole('button', { name: '查看重置选项' }).click();

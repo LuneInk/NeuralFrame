@@ -94,6 +94,11 @@ const PATCH_BASELINES = Object.freeze({
     markers: Object.freeze(['DlssNr', 'OptiScaler.ini', 'ProcessFilter', 'EnableDlssInputs']),
     extendedMarkers: Object.freeze(['nvngx.dll_dlssnr.dll']),
   }),
+  'mfg-standalone': Object.freeze({
+    host: 'mfgunlock-standalone.dll',
+    markers: Object.freeze(['MFGAdaUnlock.ini', 'MFGUnlock-Core.ini']),
+    extendedMarkers: Object.freeze(['MFGUnlock-Streamline', 'XeFG', 'nvngx_dlssg.dll']),
+  }),
   mfg: Object.freeze({
     host: 'renodx-mfgunlock.addon64',
     markers: Object.freeze(['ReShade', 'sl.dlss_g.dll']),
@@ -102,7 +107,7 @@ const PATCH_BASELINES = Object.freeze({
 });
 
 const TARGET_FAMILIES = Object.freeze({
-  mfg: Object.freeze(['universal', 'mfg']),
+  mfg: Object.freeze(['universal', 'mfg', 'mfg-standalone']),
   encore: Object.freeze(['encore']),
   optiscaler: Object.freeze(['shyvortex-presr', 'optiscaler-presr', 'feeder-presr', 'optiscaler']),
 });
@@ -189,23 +194,27 @@ function baselineCatalogForProvider(provider) {
       patchBaseline: PATCH_BASELINES.universal,
     };
   }
-  if (provider === 'mfg') {
-    const pack = runtimeCatalog.packs.find(p => p.id === 'mfg-renodx');
-    const file = pack?.files?.find(f => path.basename(f.path).toLowerCase() === 'renodx-mfgunlock.addon64');
+  if (provider === 'mfg' || provider === 'mfg-standalone') {
+    const {standalone,legacy,addon} = require('../src/core/renodx-mfg-release');
+    const build = provider === 'mfg' ? addon : standalone;
+    const pack = runtimeCatalog.packs.find(p => p.id === build.component);
+    const bundled = pack.files.find(f => path.basename(f.path) === build.fileName);
+    const knownArchives = new Map([[bundled.sha256,pack.version],[build.sha256,build.version]]);
+    if (provider === 'mfg-standalone') knownArchives.set(legacy.sha256,legacy.version);
     return {
       family: 'mfg',
       provider,
-      component: 'mfg-renodx',
+      component: build.component,
       repo: PROVIDERS[provider].repo,
-      latestSupportedVersion: pack?.version || '1.5.5',
-      recommendedVersion: pack?.version || '1.5.5',
-      knownVersions: [pack?.version || '1.5.5'],
-      knownArchives: new Map(file?.sha256 ? [[file.sha256, pack.version]] : []),
-      latestArchiveSha256: file?.sha256 || null,
-      hostPath: 'renodx-mfgunlock.addon64',
-      expectedFiles: file ? [{ path: 'renodx-mfgunlock.addon64', size: file.size, sha256: file.sha256 }] : [],
+      latestSupportedVersion: build.version,
+      recommendedVersion: pack.version,
+      knownVersions: [...new Set(knownArchives.values())],
+      knownArchives,
+      latestArchiveSha256: build.sha256,
+      hostPath: build.fileName,
+      expectedFiles: [{path:build.fileName, size:build.size, sha256:build.sha256}],
       notice: null,
-      patchBaseline: PATCH_BASELINES.mfg,
+      patchBaseline: PATCH_BASELINES[provider],
     };
   }
   if (provider === 'encore') {
@@ -680,6 +689,9 @@ function buildReviewItems({
     add('review', 'rollback', '核对 MFG Unlocker 升级与回退链路：src/core/engine-packages.js、src/core/mfg-config-paths.js（根目录与 MFG-Unlocker/ 双配置冲突/迁移）、src/core/mfg-scene-feed.js 与 src/core/wuthering-waves.js。');
   }
 
+  if (provider === 'mfg-standalone') {
+    add('review', 'rollback', '核对独立版入口、两个 INI、私有 Streamline 和 XeFG 配套文件，并验证切换引擎与卸载还原。');
+  }
   if (provider === 'mfg') {
     add('review', 'rollback', '核对 MFGAdaUnlock-RenoDx 变更：确认 ReShade Add-on ABI、支持驱动与 DLSS-G/Streamline 组合（src/core/mfg-manager.js、src/core/runtime-catalog.json）。');
   }
@@ -751,16 +763,18 @@ async function analyzeLocalPackage({
       (!knownVersion && baseline.knownVersions.includes(resolvedVersion)))) {
     integrity = {...integrity,ok:false,reason:'发布版本和已登记的文件指纹不一致，请核实是否为重打包或上游替换。'};
   }
+  const releaseTag = PROVIDERS[provider].releaseTag ||
+    (provider === 'mfg' || provider === 'mfg-standalone' ? resolvedVersion : 'v' + resolvedVersion);
   const synthCandidate = candidate || {
     provider,
     component: baseline.component,
     repo: baseline.repo,
-    tag: PROVIDERS[provider].releaseTag || ('v' + resolvedVersion),
+    tag: releaseTag,
     version: resolvedVersion,
     name: path.basename(archivePath),
     size: archiveInfo.size,
     sha256: archiveInfo.sha256,
-    url: `https://github.com/${baseline.repo}/releases/download/${PROVIDERS[provider].releaseTag || ('v' + resolvedVersion)}/${path.basename(archivePath)}`,
+    url: `https://github.com/${baseline.repo}/releases/download/${releaseTag}/${path.basename(archivePath)}`,
     downloadable: true,
     prerelease: !!PROVIDERS[provider].releaseTag,
   };

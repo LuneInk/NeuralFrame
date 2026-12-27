@@ -397,12 +397,17 @@ test('launch-game honors requestedExe for non-Steam multi-EXE games and game-fil
   host.on = () => host;
   const context = vm.createContext({
     require: name => name === 'electron' ? electron
-      : name === './src/core/scan.js' ? {
-          scanGame: async () => ({
-            chosen: { path: exe1, rel: 'LauncherGame.exe' },
-            exeCandidates: [{ path: exe1, rel: 'LauncherGame.exe' }, { path: exe2, rel: 'Binaries\\RealShipping.exe' }]
-          }),
-          scanSource: () => ({ ok: false })
+      : name === './src/core/game-inspection' ? {
+          GameInspection: class {
+            async run(task, dir) {
+              assert.equal(task, 'scan');
+              assert.equal(dir, gameDir);
+              return {
+                chosen: { path: exe1, rel: 'LauncherGame.exe' },
+                exeCandidates: [{ path: exe1, rel: 'LauncherGame.exe' }, { path: exe2, rel: 'Binaries\\RealShipping.exe' }]
+              };
+            }
+          }
         }
       : realRequire(name),
     __dirname: path.dirname(mainFile),

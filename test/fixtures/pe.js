@@ -66,19 +66,22 @@ function writeNr(file, version = '310.9.16.0', sm = 89) {
   return file;
 }
 // A named PE export table. Text embedded elsewhere in a DLL is not an API.
-function writeProvider(file, symbols, bitness = 64) {
-  writePe(file, {bitness});
+function writeProvider(file, symbols, bitness = 64, version = null) {
+  writePe(file, {bitness,version});
   const bytes = fs.readFileSync(file);
   const opt = 0x80 + 24, directory = opt + (bitness === 64 ? 112 : 96);
   const section = opt + (bitness === 64 ? 240 : 224);
-  const raw = 0x200, rva = 0x1000;
+  // When requested, keep the resource table written by writePe intact.
+  const raw = version ? 0x400 : 0x200, rva = version ? 0x1200 : 0x1000;
   bytes.writeUInt16LE(1, 0x80 + 6);
   bytes.writeUInt32LE(rva, directory);
   bytes.writeUInt32LE(0x200, directory + 4);
-  bytes.writeUInt32LE(0x400, section + 8);
-  bytes.writeUInt32LE(rva, section + 12);
-  bytes.writeUInt32LE(0x400, section + 16);
-  bytes.writeUInt32LE(raw, section + 20);
+  if (!version) {
+    bytes.writeUInt32LE(0x400, section + 8);
+    bytes.writeUInt32LE(rva, section + 12);
+    bytes.writeUInt32LE(0x400, section + 16);
+    bytes.writeUInt32LE(raw, section + 20);
+  }
   bytes.writeUInt32LE(symbols.length, raw + 20);
   bytes.writeUInt32LE(symbols.length, raw + 24);
   bytes.writeUInt32LE(rva + 0x50, raw + 28);

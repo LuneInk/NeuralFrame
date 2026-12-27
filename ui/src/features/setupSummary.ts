@@ -1,3 +1,6 @@
+import reno from "../../../src/shared/renodx-mfg.js";
+import { pluginDescription } from "./pluginPreset.ts";
+import { renoEngines, renoInputs, renoMultiplier, renoSettings } from "./renoSettings.ts";
 import installRoutes from "../../../src/shared/install-routes.js";
 import encoreRuntimes from "../../../src/shared/encore-runtimes.js";
 import { sameExecutable } from "../domain.ts";
@@ -84,6 +87,10 @@ const encoreSpatialLabels: Record<string, string> = {
   nis: "NIS",
   fsr1: "FSR 1",
 };
+
+function hasPluginOptions(graphics?: GraphicsRouteSettings | null) {
+  return !!graphics?.upgradeHost || graphics?.bilingualHost !== undefined || graphics?.supplementFg !== undefined;
+}
 
 function stateText(state: SummaryItemState, tr: TranslateFn): string {
   if (state === "deployed") return tr("已部署");
@@ -404,7 +411,7 @@ function buildInputItem(params: {
     };
   }
   if (activeRoute === "xemfg-optiscaler") {
-    const state: SummaryItemState = isSetupDraft || summaryContext?.graphics?.upgradeHost
+    const state: SummaryItemState = isSetupDraft || hasPluginOptions(summaryContext?.graphics)
       ? "draft" : currentGraphics?.filesPresent ? "deployed" : "uninstalled";
     return {
       label,
@@ -413,12 +420,19 @@ function buildInputItem(params: {
       stateLabel: stateText(state, tr),
     };
   }
+  if (activeRoute === reno.route) {
+    const settings = renoSettings({...exe.renoDefaults, ...currentGraphics, ...summaryContext?.graphics});
+    const {input} = reno.plan(settings, target);
+    const state = isSetupDraft || summaryContext?.graphics?.addFrameGeneration !== undefined ? "draft" : baseState;
+    const value = input === "scene" && !settings.addFrameGeneration ? tr("场景输入已关闭") : tr(renoInputs[input]);
+    return {label, value, state, stateLabel:stateText(state,tr)};
+  }
   if (activeRoute === "mfg-scene-feed") {
-    const state: SummaryItemState = isSetupDraft || summaryContext?.graphics?.mfgPackageId !== undefined || summaryContext?.graphics?.intelPackageId !== undefined
+    const state: SummaryItemState = isSetupDraft || summaryContext?.graphics?.mfgPackageId !== undefined || summaryContext?.graphics?.intelPackageId !== undefined || summaryContext?.graphics?.useOptiScaler !== undefined || hasPluginOptions(summaryContext?.graphics)
       ? "draft" : currentGraphics?.filesPresent ? "deployed" : "uninstalled";
     return {
       label,
-      value: tr("无 DLSS 场景输入（实验性）"),
+      value: tr((summaryContext?.graphics?.useOptiScaler ?? currentGraphics?.useOptiScaler) ? "场景输入 · OptiScaler 插件" : "MFG 场景输入（实验性）"),
       state,
       stateLabel: stateText(state, tr),
     };
@@ -472,6 +486,13 @@ function buildNeuralItem(params: {
   }
   const noNvidia = status?.hardware?.gpu?.nvidiaPresent === false;
 
+  if (activeRoute === reno.route) {
+    const settings = renoSettings({...exe.renoDefaults, ...currentGraphics, ...summaryContext?.graphics});
+    const state = isSetupDraft || summaryContext?.graphics?.neural !== undefined || summaryContext?.graphics?.neuralScale !== undefined
+      ? "draft" : currentGraphics?.filesPresent ? "deployed" : "uninstalled";
+    const value = settings.neural ? "DLSS NR · "+settings.neuralScale+"%" : tr("关闭");
+    return {label, value, state, stateLabel:stateText(state,tr)};
+  }
   if (["anr-addon", "sm86", "sm86-delta", "xemfg", "xemfg-optiscaler", "optifg", "mfg-scene-feed"].includes(activeRoute)) {
     return { label, value: tr("此路线不管理"), state: "na", stateLabel: "" };
   }
@@ -611,15 +632,27 @@ function buildMfgItem(params: {
   }
   const noNvidia = status?.hardware?.gpu?.nvidiaPresent === false;
 
+  if (activeRoute === reno.route) {
+    const settings = reno.effective(renoSettings({...exe.renoDefaults, ...currentGraphics, ...summaryContext?.graphics}), target);
+    const state = isSetupDraft || summaryContext?.graphics ? "draft" : currentGraphics?.filesPresent ? "deployed" : "uninstalled";
+    const value = !settings.sceneFrameGeneration ? tr("中间帧已关闭") :
+      renoEngines[settings.renoEngine]+" · "+renoMultiplier(settings,tr);
+    return {label, value, state, stateLabel:stateText(state,tr)};
+  }
+  const pluginDraft = summaryContext?.graphics?.pluginSettings;
+  const pluginChanged = !!(pluginDraft || summaryContext?.graphics?.hostEntry);
+  const pluginValue = pluginDraft || currentGraphics?.pluginSettings
+    ? pluginDescription({...currentGraphics?.pluginSettings,...pluginDraft},tr) : undefined;
   if (activeRoute === "mfg-scene-feed") {
     const deployed = currentGraphics?.filesPresent && !currentGraphics.error ? currentGraphics : undefined;
     const draftMult = summaryContext?.graphics?.multiplier;
-    const state: SummaryItemState = isSetupDraft || draftMult !== undefined || summaryContext?.graphics?.mfgPackageId !== undefined || summaryContext?.graphics?.intelPackageId !== undefined
+    const state: SummaryItemState = isSetupDraft || pluginChanged || draftMult !== undefined || summaryContext?.graphics?.mfgPackageId !== undefined || summaryContext?.graphics?.intelPackageId !== undefined || summaryContext?.graphics?.useOptiScaler !== undefined || hasPluginOptions(summaryContext?.graphics)
       ? "draft" : deployed ? "deployed" : "uninstalled";
     const effMult = draftMult ?? deployed?.multiplier;
     return {
       label,
-      value: effMult ? tr("场景输入 · 固定 {0}×", [effMult]) : tr("场景输入 · Backspace 调节"),
+      value: (summaryContext?.graphics?.useOptiScaler ?? currentGraphics?.useOptiScaler) ? pluginValue || tr("OptiScaler 游戏内菜单")
+        : effMult ? tr("场景输入 · 固定 {0}×", [effMult]) : tr("场景输入 · Backspace 调节"),
       state,
       stateLabel: stateText(state, tr),
     };
@@ -639,11 +672,11 @@ function buildMfgItem(params: {
 
   if (activeRoute === "xemfg-optiscaler") {
     const deployed = currentGraphics?.filesPresent && !currentGraphics.error ? currentGraphics : undefined;
-    const state: SummaryItemState = isSetupDraft || summaryContext?.graphics?.upgradeHost || summaryContext?.graphics?.mfgPackageId !== undefined
+    const state: SummaryItemState = isSetupDraft || pluginChanged || hasPluginOptions(summaryContext?.graphics) || summaryContext?.graphics?.mfgPackageId !== undefined
       ? "draft" : deployed ? "deployed" : "uninstalled";
     return {
       label,
-      value: tr("XeMFG · OptiScaler 菜单调节"),
+      value: pluginValue || tr("XeMFG · OptiScaler 菜单调节"),
       state,
       stateLabel: stateText(state, tr),
     };

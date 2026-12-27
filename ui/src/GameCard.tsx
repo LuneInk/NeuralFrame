@@ -1,13 +1,13 @@
-import { memo, useId } from "react";
-import { t } from "./i18n";
+import { memo, useId, useSyncExternalStore } from "react";
+import { t, tWithLiterals, useLanguage } from "./i18n";
 import { ImagePlus, FolderOpen, EyeOff } from "lucide-react";
 import { Artwork } from "./components";
 import type { Game, MessageFn } from "./types";
 import { getBridge } from "./bridge";
-import { errorText } from "./domain";
+import { errorText } from "./gameIdentity";
 
 export type CardAction =
-  "poster" | "open" | "hide" | "scan" | "details" | "copy" | "restore";
+  "poster" | "open" | "hide" | "unhide" | "scan" | "details" | "copy" | "restore";
 type GameMenuPosition = { x?: number; y?: number; keyboard?: boolean };
 export type GameMenuHandler = (game: Game, position: GameMenuPosition) => void;
 
@@ -22,6 +22,7 @@ export async function showGameMenu(
     const choice = await getBridge().gameMenu(game.dir, {
       position,
       busy,
+      hidden: Boolean(game.hidden),
       labels: {
         details: t("查看游戏详情"),
         open: t("打开游戏目录"),
@@ -30,6 +31,7 @@ export async function showGameMenu(
         poster: t("更换封面"),
         restore: t("卸载并恢复游戏原始状态"),
         hide: t("隐藏游戏"),
+        unhide: t("恢复显示"),
         cancel: t("取消"),
         confirmRestore: t("恢复这款游戏的原始文件？"),
         restoreHint: t(
@@ -44,7 +46,8 @@ export async function showGameMenu(
       choice === "poster" ||
       choice === "restore" ||
       choice === "scan" ||
-      choice === "hide"
+      choice === "hide" ||
+      choice === "unhide"
     )
       action(game, choice);
   } catch (e) {
@@ -66,11 +69,38 @@ export function gameMenuEvents(game: Game, openMenu: GameMenuHandler) {
   };
 }
 
+export function createCardScans() {
+  const pending = new Map<string, symbol>();
+  const listeners = new Set<() => void>();
+  const notify = () => listeners.forEach(listener => listener());
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    has: (dir: string) => pending.has(dir),
+    start(dir: string) {
+      const token = Symbol(dir);
+      pending.set(dir, token);
+      notify();
+      const current = () => pending.get(dir) === token;
+      return {
+        current,
+        finish() {
+          if (!current()) return;
+          pending.delete(dir);
+          notify();
+        },
+      };
+    },
+  };
+}
+
 export const GameCard = memo(function GameCard({
   game,
   title = game.name,
   busy,
-  scanning,
+  scans,
   onSelect,
   onAction,
   openMenu,
@@ -78,11 +108,13 @@ export const GameCard = memo(function GameCard({
   game: Game;
   title?: string;
   busy: boolean;
-  scanning: boolean;
+  scans: ReturnType<typeof createCardScans>;
   onSelect: (dir: string) => void;
   onAction: (game: Game, action: CardAction) => void;
   openMenu: GameMenuHandler;
 }) {
+  useLanguage();
+  const scanning = useSyncExternalStore(scans.subscribe, () => scans.has(game.dir));
   const statusId = useId();
   const scan = game.cached;
   const api = scan?.apiLabel || scan?.api;
@@ -141,12 +173,12 @@ export const GameCard = memo(function GameCard({
           <div
             className="card-actions"
             role="group"
-            aria-label={t("{0} 操作", [title])}
+            aria-label={tWithLiterals("{0} 操作", [title])}
           >
             <button
               disabled={busy}
               data-tooltip={t("更换封面")}
-              aria-label={t("更换封面：{0}", [title])}
+              aria-label={tWithLiterals("更换封面：{0}", [title])}
               onClick={() => onAction(game, "poster")}
             >
               <ImagePlus size={16} />
@@ -154,15 +186,15 @@ export const GameCard = memo(function GameCard({
             <button
               disabled={busy}
               data-tooltip={t("打开游戏目录")}
-              aria-label={t("打开目录：{0}", [title])}
+              aria-label={tWithLiterals("打开目录：{0}", [title])}
               onClick={() => onAction(game, "open")}
             >
               <FolderOpen size={16} />
             </button>
             <button
               disabled={busy}
-              data-tooltip={t("隐藏游戏（可在设置中恢复）")}
-              aria-label={t("隐藏游戏：{0}", [title])}
+              data-tooltip={t("隐藏游戏（可在游戏筛选中恢复）")}
+              aria-label={tWithLiterals("隐藏游戏：{0}", [title])}
               onClick={() => onAction(game, "hide")}
             >
               <EyeOff size={16} />
@@ -175,7 +207,7 @@ export const GameCard = memo(function GameCard({
             aria-busy={scanning || undefined}
             aria-disabled={scanning || undefined}
             data-tooltip={scanning ? t("正在检测…") : t("{0} · 点击重新检测", [api || "尚未识别图形 API"])}
-            aria-label={t("检测图形 API：{0}", [title])}
+            aria-label={tWithLiterals("检测图形 API：{0}", [title])}
             onClick={() => { if (!scanning) onAction(game, "scan"); }}
           >
             {apiLabel}

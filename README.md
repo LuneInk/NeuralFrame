@@ -1,13 +1,15 @@
 <p align="center"><img src="assets/neuralframe/mark-ui.png" width="68" height="68" alt=""></p>
-<h1 align="center">NeuralFrame</h1>
-<p align="center"><strong>Windows 游戏的超分辨率、神经渲染与帧生成管理器</strong></p>
-<p align="center"><a href="https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Setup-x64.exe"><strong>下载安装版</strong></a> · <a href="https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Portable-x64.exe">下载便携版</a> · <a href="https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.2.0">0.2.0 发行页</a></p>
+<h1 align="center">NeuralFrame v0.2.1-beta.1</h1>
+<p align="center"><strong>液态玻璃 Beta 测试版 · Windows x64</strong></p>
+<p align="center"><a href="https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.1-beta.1/NeuralFrame-0.2.1-beta.1-Source.zip"><strong>下载可构建的源码资源包</strong></a> · <a href="docs/beta.md">测试版说明</a> · <a href="https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.2.1-beta.1">预发布页</a> · <a href="https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.2.0">正式版 0.2.0</a></p>
 
 NeuralFrame 根据每款游戏的可执行文件、图形 API 和显卡列出可用组件。你可以比较模型和补帧引擎，先预览将要改动的文件，再按游戏应用配置。当前发行包适用于 **Windows x64**，附带简体中文与英文界面。
 
 ## 开始使用
 
-安装后在首页扫描游戏库，选中实际运行的游戏 EXE，预览要部署的文件，再应用配置。进入游戏后，可在「运行诊断」查看本次会话加载的组件和输出。
+请先按[测试版说明](docs/beta.md)安装依赖并从源码启动。测试版使用独立的 `NeuralFrame-Preview` 配置目录，液态玻璃首次加载可能出现短暂停顿。仅体验界面时无需部署游戏文件。
+
+在首页扫描游戏库，选中实际运行的游戏 EXE，预览要部署的文件，再应用配置。进入游戏后，可在「运行诊断」查看本次会话加载的组件和输出。
 
 | 想做什么 | 手册入口 |
 | --- | --- |
@@ -21,7 +23,7 @@ NeuralFrame 根据每款游戏的可执行文件、图形 API 和显卡列出可
 
 ## 源码与项目来源
 
-想运行或重新打包桌面应用，可下载含原生启动组件和 F8 桥接的源码包。安装版、便携版和源码包共用一份 SHA-256 清单。[源码包](https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Source.zip) · [校验清单](https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.0/SHA256SUMS.txt) · [开发与构建](docs/development.md)
+本次预发布提供[源码资源包](https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.1-beta.1/NeuralFrame-0.2.1-beta.1-Source.zip)和项目说明。包内附有测试版专用的 F8 桥接与启动资源，可按[开发与构建指南](docs/development.md)运行或自行打包。GitHub 自动生成的代码归档缺少这两组原生输入。
 
 NeuralFrame 基于 skyi7943-cmd 的 DLSS5-Swapper-Enhanced 2.3.0，继承 Rakan Alkhaldi 的 DLSS 5 Swapper（截至 v2.2.9）的 MIT 代码。桌面布局参考 NVIDIA App。管理器使用 MIT 许可，模型、运行库与插件遵循各自许可。[Enhanced 上游](https://github.com/skyi7943-cmd/DLSS5-Swapper-Enhanced) · [MIT 许可](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
 

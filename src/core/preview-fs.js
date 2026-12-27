@@ -70,7 +70,12 @@ function stats(e) {
 }
 const virtual = {
   existsSync(p) { try { entry(p); return true; } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; } },
-  statSync: p => stats(entry(p)), lstatSync: p => stats(entry(p)),
+  statSync: p => stats(entry(p)), lstatSync(p, options) {
+    const e = entry(p);
+    // Preserve exact file IDs when previewing cleanup of an existing entry.
+    if (options?.bigint && e.stat && e.source === String(p)) return native.lstatSync(p, options);
+    return stats(e);
+  },
   readFileSync(p, options) { const b = bytes(entry(p)); const enc = typeof options === 'string' ? options : options?.encoding; return enc ? b.toString(enc) : Buffer.from(b); },
   writeFileSync(p, data, options) { if (options?.flag === 'wx' && virtual.existsSync(p)) throw Object.assign(new Error(`EEXIST: ${p}`),{code:'EEXIST'}); put(p, { buffer: Buffer.from(data, typeof options === 'string' ? options : options?.encoding) }); },
   copyFileSync(src, dest, mode = 0) {

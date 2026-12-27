@@ -2,7 +2,9 @@ import { useEffect, useId, useState } from "react";
 import { Check, ChevronRight, Copy, Eraser, ScrollText } from "lucide-react";
 import { getBridge } from "../bridge";
 import { RecordSummary } from "../components";
-import { errorText } from "../domain";
+import { GlassButton } from "../components/GlassControls";
+import { usePanelToggle } from "../menuFocus";
+import { errorText } from "../gameIdentity";
 import { t } from "../i18n";
 import { JOB_LOG_LIMIT, type JobRow } from "../useJobLog";
 import "./SessionLog.css";
@@ -96,6 +98,7 @@ export function SessionLogList({ rows }: { rows: JobRow[] }) {
 
 export function SessionLog({ rows, clear }: { rows: JobRow[]; clear: () => void }) {
   const [open, setOpen] = useState(false);
+  const panel = usePanelToggle(setOpen);
   const [feedback, setFeedback] = useState<{ ok: boolean; detail?: string } | null>(null);
   const id = useId();
   useEffect(() => {
@@ -117,25 +120,25 @@ export function SessionLog({ rows, clear }: { rows: JobRow[]; clear: () => void 
   return (
     <section className="session-log" aria-label={t("本次操作日志")}>
       <div className="session-log-toolbar">
-        <button type="button" className="session-log-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        <button type="button" className="session-log-toggle" aria-expanded={open} aria-controls={id} onClick={() => panel.toggle(!open)}>
           <ScrollText size={17} aria-hidden="true" />
           <strong>{t("本次操作日志")}</strong>
           <span className="session-log-count" title={t("最多保留 {0} 条记录", [JOB_LOG_LIMIT])}>{rows.length} / {JOB_LOG_LIMIT}</span>
           <ChevronRight size={14} aria-hidden="true" className="session-log-chevron" />
         </button>
         <div className="session-log-tools">
-          <button type="button" title={feedback?.detail} data-copied={feedback?.ok}
+          <GlassButton size="sm" title={feedback?.detail} data-copied={feedback?.ok}
             disabled={!rows.length} onClick={copy}>
-            {feedback?.ok ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+            {feedback?.ok ? <Check className="action-confirmed" size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
             <span>{t(feedback ? feedback.ok ? "日志已复制" : "复制失败" : "复制日志")}</span>
-          </button>
-          <button type="button" disabled={!rows.length} onClick={() => { clear(); setFeedback(null); }}>
+          </GlassButton>
+          <GlassButton size="sm" disabled={!rows.length} onClick={() => { clear(); setFeedback(null); }}>
             <Eraser size={14} aria-hidden="true" />{t("清空显示")}
-          </button>
+          </GlassButton>
         </div>
       </div>
-      <div id={id} hidden={!open}>
-        {open && (rows.length ? <SessionLogList rows={rows} /> : <p className="session-log-empty">{t("暂无操作记录。")}</p>)}
+      <div id={id} className="session-log-body" hidden={!open && !panel.closing} {...panel.body}>
+        {(open || panel.closing) && (rows.length ? <SessionLogList rows={rows} /> : <p className="session-log-empty">{t("暂无操作记录。")}</p>)}
       </div>
     </section>
   );

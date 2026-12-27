@@ -1,9 +1,10 @@
 'use strict';
 
-// Explicit opt-in route for MFG-Unlocker v1.8.0+ scene feed in 64-bit DX11/DX12
-// games without native DLSS (see upstream docs/scene-feed.md).
+// Explicit opt-in: DX11/12 from 1.8.0, Vulkan frame generation from 1.8.1.
+// Vulkan keeps the game upscaler (see upstream docs/scene-feed.md).
 // Never auto-selected, never relaxes 1.7.2/legacy XeMFG gates, never borrows
-// ShyVortex Streamline files, and never installs NVIDIA companions on AMD/Intel.
+// ShyVortex Streamline files. Only a hosted Vulkan XeMFG output needs
+// Streamline presentation on AMD/Intel.
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { fs, active: previewActive } = require('./preview-fs');
@@ -17,7 +18,7 @@ const compatibility = require('./compatibility');
 const cfgPaths = require('./mfg-config-paths');
 
 const ROUTE = 'mfg-scene-feed';
-const PROXY = 'version.dll';
+const proxyFor = api => api === 'vulkan' ? 'winmm.dll' : 'version.dll';
 const CONTROL = cfgPaths.MOD_CONTROL;
 const ROOT_CONTROL = cfgPaths.CONTROL;
 const STREAMLINE_FOLDER = cfgPaths.STREAMLINE_FOLDER;
@@ -25,7 +26,7 @@ const XESS_FOLDER = 'RTXMFG-XeSS';
 
 const noticePack = catalog.packs.find(pack => pack.id === 'mfg-license');
 const intelPack = catalog.packs.find(pack => pack.id === 'xemfg-intel');
-const otherProxyNames = ['dinput8', 'winmm', 'd3d9', 'd3d10', 'd3d11', 'd3d12', 'dxgi', 'dsound',
+const otherProxyNames = ['version', 'dinput8', 'winmm', 'd3d9', 'd3d10', 'd3d11', 'd3d12', 'dxgi', 'dsound',
   'wininet', 'winhttp', 'binkw64', 'bink2w64', 'xinput1_1', 'xinput1_2', 'xinput1_3',
   'xinput1_4', 'xinput9_1_0', 'xinputuap'].map(stem => stem + '.dll');
 const conflicting = [
@@ -67,15 +68,15 @@ function matches(file, item, diagnostics = false) {
 }
 
 // Single source of truth shared with UI and runtime-payload.js.
-function resolveGpuVendor(options) {
-  const plan = routes.sceneFeedGpuPlan({ name: options.gpuName, nvidiaPresent: options.nvidiaPresent });
-  if (!plan.vendor) throw fail(plan.reason);
+function resolveGpuVendor(options, mode) {
+  const plan = routes.sceneFeedGpuPlan({ name: options.gpuName, nvidiaPresent: options.nvidiaPresent }, mode);
+  if (plan.reason || !plan.vendor) throw fail(plan.reason);
   return plan.vendor;
 }
 
 // Authoritative API resolution: real scan has final veto. User apiOverride may
 // disambiguate DXGI/dual-renderer/undetected targets, never override a
-// definitively non-DX11/DX12 executable (e.g. Vulkan, DX9, DX10, OpenGL).
+// definitively different renderer (e.g. Vulkan, DX9, DX10, OpenGL).
 function resolveEffectiveRenderer(scannedExe, options) {
   let api = scannedExe.api;
   let apiLabel = scannedExe.apiLabel;
@@ -222,7 +223,7 @@ function planControl(current, previous, vendor, multiplier, startingLoader, allo
   };
 }
 
-async function install(options) {
+async function install(options, installComponent) {
   const { gameDir, exePath, graphics = {}, payloadDir, userDataDir } = options;
   const local = name => localPath(gameDir, exePath, name);
   journal.safePath(gameDir, path.relative(gameDir, exePath));
@@ -247,7 +248,8 @@ async function install(options) {
     emulator: scannedExe.emulator || options.target?.emulator || null,
     launcherProtected: Boolean(scannedExe.launcherProtected || options.target?.launcherProtected || require('./wuthering-waves').gameRoot(gameDir, exePath)),
     antiCheatWarning: Boolean(scannedExe.antiCheatWarning || options.target?.antiCheatWarning || compatibility.hasAntiCheat(gameDir, exePath)),
-    hasNativeDlss: Boolean(scannedExe.hasNativeDlss || options.target?.hasNativeDlss),
+    hasNativeDlss: Boolean(scannedExe.hasNativeDlss || (api !== 'vulkan' && options.target?.hasNativeDlss)),
+    sceneFeedHost: !!scannedExe.sceneFeedHost,
     hasNativeDlssFg: Boolean(scannedExe.hasNativeDlssFg || options.target?.hasNativeDlssFg),
     hasGameStreamlineFg: Boolean(scannedExe.hasGameStreamlineFg || options.target?.hasGameStreamlineFg),
     hasOptiScalerConfig: Boolean(scannedExe.hasOptiScalerConfig || options.target?.hasOptiScalerConfig),
@@ -257,7 +259,11 @@ async function install(options) {
   const reason = routes.sceneFeedReason(effectiveTarget);
   if (reason) throw fail(reason);
 
-  const allowedKeys = new Set(['mfgPackageId', 'intelPackageId', 'multiplier']);
+  if (api !== options.api) throw fail('场景输入的渲染 API 与当前扫描不符，请重新选择 DirectX 11、DirectX 12 或 Vulkan。');
+  const proxy = proxyFor(api);
+  const allowedKeys = new Set(['mfgPackageId', 'intelPackageId', 'multiplier', 'useOptiScaler', 'upgradeHost', 'hostEntry', 'pluginSettings', 'bilingualHost', 'supplementFg']);
+  if (graphics.useOptiScaler !== undefined && typeof graphics.useOptiScaler !== 'boolean')
+    throw fail('请选择有效的场景输入安装方式。');
   for (const key of Object.keys(graphics)) {
     if (!allowedKeys.has(key)) throw fail('MFG 场景输入不支持此设置：' + key);
   }
@@ -265,24 +271,40 @@ async function install(options) {
     throw fail('MFG 场景输入倍率需要为 2–6 的整数。');
   }
 
-  const vendor = resolveGpuVendor(options);
-  if (vendor === 'nvidia' && graphics.intelPackageId) {
-    throw fail('NVIDIA RTX 场景输入使用 RTXMFG-Streamline 补件，不需选择 Intel XeSS 组合。');
-  }
-
   return journal.transaction(gameDir, async () => {
     const manifest = apply.beginManifest(gameDir, exePath, effectiveTarget.api, { requireSameExe: true });
     if (manifest.route && manifest.route !== ROUTE) throw conflict(manifest.route);
     const old = manifest.graphicsRoute;
+    const hosted = graphics.useOptiScaler ?? old?.useOptiScaler ?? false;
+    if (!hosted && (graphics.hostEntry !== undefined || graphics.pluginSettings !== undefined))
+      throw fail('宿主入口和插件预设仅适用于插件模式。');
+    const vendor = resolveGpuVendor(options, {vulkan:api === 'vulkan', hosted});
+    if (vendor === 'nvidia' && graphics.intelPackageId) {
+      throw fail('NVIDIA RTX 场景输入使用 RTXMFG-Streamline 补件，不需选择 Intel XeSS 组合。');
+    }
     if (old?.vendor && old.vendor !== vendor) {
       throw fail('当前游戏已按其他显卡路径部署 MFG 场景输入，请先一键卸载并恢复后再切换。');
     }
-    const reserved = require('./reserved-proxies').reservation(local(PROXY));
+    if (['bilingualHost','supplementFg'].some(key => graphics[key] !== undefined && (!hosted || typeof graphics[key] !== 'boolean')))
+      throw fail('双语宿主和 MFG 补件仅可在插件模式下选择。');
+    if (graphics.upgradeHost !== undefined && (!hosted || typeof graphics.upgradeHost !== 'boolean'))
+      throw fail('仅插件模式可以同步更新宿主。');
+    if (old && (!!old.useOptiScaler !== hosted || (!hosted && old.proxy && old.proxy !== proxy)))
+      throw fail('切换场景输入的加载方式前，请先卸载并恢复当前安装。');
+    const packageId = graphics.mfgPackageId !== undefined ? graphics.mfgPackageId : old?.mfgPackageId;
+    const needsStreamline = vendor === 'nvidia' && !effectiveTarget.hasNativeDlss;
+    const selected = await resolveSceneFeedEngine(packageId, userDataDir, needsStreamline);
+    if (api === 'vulkan' && !selected.capabilities.sceneFeedVulkan)
+      throw fail('Vulkan 场景输入需要已核验的 MFG Unlocker 1.8.1 或兼容更新版本。');
+    if (hosted) {
+      if (graphics.multiplier !== undefined || graphics.intelPackageId)
+        throw fail('插件模式使用配套运行库，倍率请在 OptiScaler 游戏内菜单设置。');
+      return installComponent({...options, api, apiLabel, bitness:effectiveTarget.bitness, target:effectiveTarget},
+        { manifest, selected, vendor, needsStreamline });
+    }
+    const reserved = require('./reserved-proxies').reservation(local(proxy));
     if (reserved && !old) throw fail(reserved);
     if (old || manifest.performanceMonitor) require('./optional-graphics').checkOwned(gameDir, manifest);
-
-    const packageId = graphics.mfgPackageId !== undefined ? graphics.mfgPackageId : old?.mfgPackageId;
-    const selected = await resolveSceneFeedEngine(packageId, userDataDir, vendor === 'nvidia');
 
     const intelPackageId = vendor === 'xemfg' ? (graphics.intelPackageId ?? old?.intelPackageId) : undefined;
     const sdk = vendor === 'xemfg' ? await intelSelection(intelPackageId, userDataDir) : null;
@@ -292,6 +314,7 @@ async function install(options) {
       if (fs.existsSync(local(name))) throw conflict(name);
     }
     for (const name of otherProxyNames) {
+      if (name === proxy) continue;
       const file = local(name);
       if (fs.existsSync(file) && (competingLoaders.some(item => matches(file, item)) ||
           ['MFG Unlocker', 'MFGUnlocker.dll', 'RTXMFG.dll', 'OptiScaler'].some(marker => pe.versionMentions(file, marker)))) {
@@ -301,7 +324,7 @@ async function install(options) {
 
     // Build exact vendor-scoped deployment list (NO ShyVortex borrowing, NO NVIDIA files on AMD/Intel).
     const entries = [
-      { name: PROXY, src: selected.filePath, item: { size: selected.size, sha256: selected.sha256 } },
+      { name: proxy, src: selected.filePath, item: { size: selected.size, sha256: selected.sha256 } },
     ];
     const noticeItem = noticePack.files[0];
     const noticeSrc = selected.noticePath || (payloadDir && journal.safePath(payloadDir, noticeItem.path));
@@ -338,7 +361,7 @@ async function install(options) {
       if (exists) {
         const canReplace = ownedHash && hash(fs.readFileSync(dest)) === ownedHash;
         if (!canReplace) {
-          if (entry.name === PROXY) throw fail(require('./reserved-proxies').occupied(dest) + ' 场景输入需要此入口，请在原工具中核对。');
+          if (entry.name === proxy) throw fail(require('./reserved-proxies').occupied(dest) + ' 场景输入需要此入口，请在原工具中核对。');
           throw conflict(entry.name);
         }
       }
@@ -362,14 +385,14 @@ async function install(options) {
       old?.control,
       vendor,
       graphics.multiplier,
-      !fs.existsSync(local(PROXY)),
+      !fs.existsSync(local(proxy)),
       allowOffFrame,
     );
     record.originRel = cfgPaths.resolveControlOriginRel({
       gameDir, manifest, exePath, old, controlName: CONTROL, otherName: ROOT_CONTROL, migrating, created: record.created,
     });
 
-    const uiPlan = cfgPaths.planUiMigration({ local, old, prevEngine: selected, targetModFolder: true });
+    const uiPlan = cfgPaths.planUiMigration({ manifest, local, old, prevEngine: selected, targetModFolder: true });
     const migratedFrom = new Set(Array.isArray(old?.migratedFrom) ? old.migratedFrom : []);
     if (migrating) migratedFrom.add(ROOT_CONTROL);
 
@@ -387,14 +410,14 @@ async function install(options) {
       mfgPackageId: selected.packageId,
       providerSha256: selected.sha256,
       vendor,
-      streamlineInstalled: vendor === 'nvidia',
+      streamlineInstalled: needsStreamline,
       xeMfgInstalled: vendor === 'xemfg',
       ...(sdk && { intelPackageId, intelVersion: sdk.version, intelFiles: sdk.files }),
-      proxy: PROXY,
+      proxy,
     };
 
     for (const { src, dest, item, expectedBefore } of pending) {
-      await apply.copyTracked(manifest, gameDir, src, dest, { kind: 'addon', expectedBefore });
+      await apply.copyTracked(manifest, gameDir, src, dest, { kind: 'addon', expectedBefore, fixedSource:true });
       if (!matches(dest, item)) throw fail('部署后组件指纹不匹配：' + path.basename(dest));
     }
     await cfgPaths.commitControl({
@@ -408,9 +431,26 @@ async function install(options) {
 
 function inspect(gameDir, manifest, userDataDir) {
   if (manifest?.route !== ROUTE) return null;
+  const state = inspectInstalled(gameDir, manifest, userDataDir);
+  if (manifest.game.api !== 'vulkan' || state.error) return state;
+  // Read the player's switch without silently re-enabling the bridge.
+  try {
+    const bin = path.dirname(state.exePath);
+    const menu = cfgPaths.resolveUiConfigForInspect(bin, true);
+    if (menu.conflict) throw fail('同时检测到两份 MFG 菜单设置，请先核对配置位置。');
+    const file = localPath(gameDir,state.exePath,menu.rel);
+    if (fs.existsSync(file) && require('./feeder-config').getIni(cfgPaths.readUiSettings(file).text, 'SceneFeed', 'BridgeVulkan') === '0')
+      return {...state,enabled:false,error:'Vulkan 场景输入已在 RTX40MFG-UI.ini 中关闭（BridgeVulkan=0）。'};
+  } catch (error) { return {...state,error:error.message}; }
+  return state;
+}
+
+function inspectInstalled(gameDir, manifest, userDataDir) {
   const exePath = journal.safePath(gameDir, manifest.game.exe);
   const local = name => localPath(gameDir, exePath, name);
   const receipt = manifest.graphicsRoute || {};
+  if (receipt.useOptiScaler) return require('./xemfg-optiscaler').inspect(gameDir,manifest,userDataDir);
+  const proxy = proxyFor(manifest.game.api);
   const vendor = receipt.vendor === 'xemfg' ? 'xemfg' : 'nvidia';
   const state = {
     route: ROUTE,
@@ -420,7 +460,8 @@ function inspect(gameDir, manifest, userDataDir) {
     intelPackageId: receipt.intelPackageId,
     intelVersion: receipt.intelVersion || (vendor === 'xemfg' ? intelPack.version : undefined),
     vendor,
-    streamlineInstalled: vendor === 'nvidia',
+    proxy,
+    streamlineInstalled: vendor === 'nvidia' && receipt.streamlineInstalled !== false,
     xeMfgInstalled: vendor === 'xemfg',
     controlRel: CONTROL,
     engine: vendor === 'xemfg' ? 'XeSS' : 'DLSS',
@@ -432,15 +473,16 @@ function inspect(gameDir, manifest, userDataDir) {
   };
   try {
     const engineInfo = require('./engine-packages').byVersion('mfg-universal', receipt.version, receipt.providerSha256, userDataDir);
-    if (!engineInfo || !engineInfo.capabilities?.sceneFeed) {
+    if (!engineInfo?.capabilities?.sceneFeed || (receipt.proxy && receipt.proxy !== proxy) ||
+        (manifest.game.api === 'vulkan' && !engineInfo.capabilities.sceneFeedVulkan)) {
       return { ...state, error: '当前场景输入引擎指纹无法识别。' };
     }
     const required = [
-      [PROXY, engineInfo],
+      [proxy, engineInfo],
       [path.basename(noticePack.files[0].path), noticePack.files[0]],
     ];
     if (vendor === 'nvidia') {
-      for (const spec of engineInfo.streamlineFiles || []) required.push([spec.name, spec]);
+      if (state.streamlineInstalled) for (const spec of engineInfo.streamlineFiles || []) required.push([spec.name, spec]);
     } else {
       for (const item of intelPack.files) {
         const member = path.basename(item.path);
@@ -480,6 +522,7 @@ const { isSharedConfig, restoreSharedConfig } = cfgPaths.createSharedConfigHandl
 
 module.exports = {
   ROUTE,
+  resolveEffectiveRenderer,
   install,
   inspect,
   isSharedConfig,

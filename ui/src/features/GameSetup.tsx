@@ -1,9 +1,12 @@
 import { type CSSProperties, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Info } from "lucide-react";
-import { t } from "../i18n";
+import { t, tWithLiterals } from "../i18n";
 import { getBridge } from "../bridge";
-import { navigateRadioGroup, PathText, Select } from "../components";
-import { errorText, gameRouteLabels as routes, getRouteCardMeta, isNvidiaOnlyRoute, neuralGpuReason, sameExecutable, size, usesFramePanel } from "../domain";
+import { navigateRadioGroup, PathText } from "../components";
+import { Select } from "../Select";
+import { GlassButton } from "../components/GlassControls";
+import { errorText, gameRouteLabels as routes, sameExecutable, size } from "../gameIdentity";
+import { getRouteCardMeta, isNvidiaOnlyRoute, neuralGpuReason, usesFramePanel } from "../domain";
 import type { Details, ForeignInstallInfo, MessageFn, Status } from "../types";
 import { buildSetupSummary, type ExecutableWithEvidence, type SetupSummaryContext } from "./setupSummary";
 import * as installRoutes from "../../../src/shared/install-routes.js";
@@ -74,7 +77,7 @@ export function resolveSetup(details: Details, selection: SetupSelection | null,
   }
   const route = available.includes(wanted) ? wanted : recommended;
   const graphicsIssue = routeIssues.get(route);
-  const afmf = !selectable.some(id => id !== "mfg-scene-feed") && available.includes("feeder") && !exe?.installIssue && !deploymentIssue && installRoutes.afmfDriverMode(target,hardware);
+  const afmf = !selectable.some(id => id !== "mfg-scene-feed" && id !== "mfg-renodx-standalone") && available.includes("feeder") && !exe?.installIssue && !deploymentIssue && installRoutes.afmfDriverMode(target,hardware);
   return { exe, target, available, selectable, routeIssues, route, encoreIssue, graphicsIssue, afmf, protectedGame, recommended, recommendationReason, installed, ownsInstall, deploymentIssue };
 }
 
@@ -128,7 +131,7 @@ export function GameSetup({ dir, details, status, busy, selection, summaryContex
   const classicGpuIssue = gpu?.nvidiaPresent === false && !protectedGame && ["native","feeder","renodx","optiscaler"].includes(route);
   const frameRoute = classicGpuIssue && recommended;
   const preferredRecommended = protectedGame ? undefined : recommended;
-  const routeOrder = ["native", "feeder", "optiscaler", "renodx", "anr", "anr-addon", "sm86", "sm86-delta", "xemfg", "xemfg-optiscaler", "optifg", "mfg-scene-feed", "encore"];
+  const routeOrder = ["native", "feeder", "optiscaler", "renodx", "anr", "anr-addon", "sm86", "sm86-delta", "xemfg", "xemfg-optiscaler", "optifg", "mfg-renodx-standalone", "mfg-scene-feed", "encore"];
   const orderedRoutes = protectedGame ? ["wuwa-proxy"] : [...new Set(available)].sort((a, b) => {
     const aRec = a === preferredRecommended ? 0 : a === installed ? 1 : 2;
     const bRec = b === preferredRecommended ? 0 : b === installed ? 1 : 2;
@@ -207,7 +210,7 @@ export function GameSetup({ dir, details, status, busy, selection, summaryContex
           : "仅支持 DirectX 9、DirectX 11 和 DirectX 12 渲染程序。",
       ]);
     }
-    for (const id of ["xemfg", "xemfg-optiscaler", "optifg"] as const) {
+    for (const id of ["xemfg", "xemfg-optiscaler", "optifg", "mfg-renodx-standalone"] as const) {
       if (!available.includes(id)) {
         const why = installRoutes.graphicsRouteReasons[id]?.(target);
         if (why) unavailableRoutes.push([routes[id] || id, why]);
@@ -230,13 +233,13 @@ export function GameSetup({ dir, details, status, busy, selection, summaryContex
     <h2>{t("安装与运行环境")}</h2>
     <fieldset disabled={busy || saving}>
       <div className="setup-fields">
-        <label className="setup-field setup-target"><span>{t("可执行文件")}</span>
-          <Select label={t("可执行文件")} value={exe?.path || selection?.exePath || ""} disabled={!details.exes?.length || details.launcherProtected}
+        <div className="setup-field setup-target"><span>{t("可执行文件")}</span>
+          <Select literalOptions label={t("可执行文件")} value={exe?.path || selection?.exePath || ""} disabled={!details.exes?.length || details.launcherProtected}
             onChange={onSelectExe}
             options={(details.exes || []).map(item => [item.path,
               `${item.rel} — ${item.apiLabel} — ${item.bitness}-bit — ${size(item.size)}`])} />
-        </label>
-        <label className="setup-field setup-target"><span>{t("渲染 API")}</span>
+        </div>
+        <div className="setup-field setup-target"><span>{t("渲染 API")}</span>
           <Select label={t("渲染 API")} value={exe?.apiOverride || "auto"} disabled={!exe}
             options={[["auto", t("自动（检测到：{0}）", [exe?.apiLabel || t("未知")])], ...renderingApi.choices.map(item => [item.value, item.label])]}
             onChange={value => void save(async () => {
@@ -246,14 +249,14 @@ export function GameSetup({ dir, details, status, busy, selection, summaryContex
               if (currentSelection.current === selection && installed && details.installedApi && !protectedGame)
                 onChange({...selection,exePath:exe.path,route:selection?.route || "",previousApi:selection?.previousApi || exe.apiOverride || "auto"});
             })} />
-        </label>
+        </div>
         <div className="setup-field setup-wide route-picker">
           <div className="mode-caption">
             <span>{t("实现方案")}</span>
             {protectedGame && <small id={routeGroupId + "-scope"}>{t("由启动器保护路线固定")}</small>}
             {!protectedGame && preferredRecommended && (
               <p className="route-recommendation" id={routeGroupId + "-reason"}>
-                <strong>{t("推荐使用 {0}", [t(getRouteCardMeta(preferredRecommended, target).title)])}</strong>
+                <strong>{tWithLiterals("推荐使用 {0}", [t(getRouteCardMeta(preferredRecommended, target).title)])}</strong>
                 {recommendationReason && <span>{t(recommendationReason)}</span>}
               </p>
             )}
@@ -317,21 +320,21 @@ export function GameSetup({ dir, details, status, busy, selection, summaryContex
           {exe?.installIssue && deploymentIssue && deploymentIssue !== commonIssue &&
             <p className="error" role="alert">{t(deploymentIssue)}</p>}
           {pendingRoute && chosen && <p className="route-change" role="status">{installed
-            ? t("已安装 {0} → 待应用 {1}", [t(getRouteCardMeta(installed, target).title), t(chosen.title)])
-            : t("此程序尚未安装 · 待应用 {0}", [t(chosen.title)])}</p>}
+            ? tWithLiterals("已安装 {0} → 待应用 {1}", [t(getRouteCardMeta(installed, target).title), t(chosen.title)])
+            : tWithLiterals("此程序尚未安装 · 待应用 {0}", [t(chosen.title)])}</p>}
         </div>
         {protectedGame && <p className="footnote setup-wide">{t("官方启动器会校验游戏文件。主程序与实现方案固定；模型、加载器版本和补帧倍率可在下方调整。")}</p>}
         {!protectedGame && backend === "reshade" && target && (target.api === "dxgi" || (route === "feeder" && ["d3d8", "d3d9", "ddraw"].includes(target.api))) && target.apiLabel !== "DirectX 12" &&
-          <label className="setup-field setup-wide"><span>{t("ReShade 加载文件")}</span>
+          <div className="setup-field setup-wide"><span>{t("ReShade 加载文件")}</span>
             <Select label={t("ReShade 加载文件")} value={exe?.reshadeProxy || "dxgi"} options={[["dxgi", "dxgi.dll"], ["d3d11", "d3d11.dll"]]}
               onChange={value => void save(async () => {
                 if (!exe) return;
                 const result = await getBridge().setReshadeProxy(dir, exe.path, value);
                 if (!result.ok) throw Error(result.message || result.code || t("保存失败"));
               })} />
-          </label>}
+          </div>}
         {!protectedGame && route === "optiscaler" &&
-          <label className="setup-field setup-wide"><span>{t("OptiScaler 构建版本")}</span>
+          <div className="setup-field setup-wide"><span>{t("OptiScaler 构建版本")}</span>
             <Select label={t("OptiScaler 构建版本")} value={builds?.current || ""} disabled={!builds}
               options={(builds?.builds || []).map(item => [item.version, item.cached === false ? t("{0} · 按需下载", [t(item.label)]) : t(item.label)])}
               onChange={value => void save(async () => {
@@ -342,7 +345,7 @@ export function GameSetup({ dir, details, status, busy, selection, summaryContex
                   onChange({...selection,optiSettings:undefined});
                 setBuilds(previous => previous ? { ...previous, current } : previous);
               })} />
-          </label>}
+          </div>}
         {!protectedGame && route==="optiscaler" && exe && builds && supportsOptiControls(builds.current) &&
           <OptiControls key={exe.path+"|"+builds.current} version={builds.current} api={target?.apiLabel}
             hardware={status?.hardware} windows={details.linux===false || (details.linux==null && /^Windows\b/i.test(status?.hardware?.os || ""))}
@@ -361,11 +364,11 @@ export function GameSetup({ dir, details, status, busy, selection, summaryContex
     {classicGpuIssue && <p className="error">{t(neuralGpuReason)}</p>}
     {!protectedGame && !selectable.length && available.length > 0 && !exe?.installIssue && !deploymentIssue &&
       <p className="error">{t("当前程序、图形 API 与显卡没有匹配的安装路线。")}</p>}
-    {frameRoute && exe && <button disabled={busy || saving} onClick={()=>onViewFrameRoute({exePath:exe.path,route:frameRoute,explicitRoute:true})}>{t("查看 {0} 设置", [t(routes[frameRoute])])}</button>}
+    {frameRoute && exe && <GlassButton size="sm" disabled={busy || saving} onClick={()=>onViewFrameRoute({exePath:exe.path,route:frameRoute,explicitRoute:true})}>{t("查看 {0} 设置", [t(routes[frameRoute])])}</GlassButton>}
     {afmf && <div className="footnote">
       <p>{t("此显卡可在 AMD Software: Adrenalin Edition 中设置 AFMF 驱动补帧。")}
         {afmf === "afmf-fullscreen" && " " + t("RX 6000 系列需要独占全屏。")}</p>
-      <button onClick={()=>void getBridge().openProject("amd-afmf").then(ok=>{if (!ok) message(t("无法打开项目链接"), "error");}).catch(e=>message(errorText(e), "error"))}>{t("查看 AMD 官方 AFMF 说明")}</button>
+      <GlassButton size="sm" onClick={()=>void getBridge().openProject("amd-afmf").then(ok=>{if (!ok) message(t("无法打开项目链接"), "error");}).catch(e=>message(errorText(e), "error"))}>{t("查看 AMD 官方 AFMF 说明")}</GlassButton>
     </div>}
     <div className="setup-inspection">
       <div className="setup-status">

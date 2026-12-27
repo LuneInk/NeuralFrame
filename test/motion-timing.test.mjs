@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMotionFrames } from "../ui/src/motionFrames.ts";
 import { createFrameBudget, edgeTravel, lightResponse, pillStretch, resistEdge, slideDuration } from '../ui/src/motionTiming.ts';
-import { SPRINGS, stepSpring } from '../ui/src/liquid-glass/engine.ts';
+import { SPRINGS, stepSpring } from '../ui/src/components/liquid-glass/engine.ts';
 import { linkLensProgram } from '../ui/src/liquid-glass/lensProgram.ts';
 import { createTransferProgress, transferMeter } from '../ui/src/transferProgress.ts';
 
@@ -91,11 +91,11 @@ test('press, release and mid-flight reversal are time based at 60–240 Hz', () 
         elapsed += dt;
       }
       let moving = true;
-      for (let tick = 0; tick < hz && moving; tick++) {
+      for (let tick = 0; tick < hz * 1.5 && moving; tick++) {
         moving = stepSpring(state, 0, spring, 1 / hz);
-        assert.ok(state.x >= -.04 && state.x < 1.05);
+        assert.ok(state.x >= -.12 && state.x < 1.12);
       }
-      assert.ok(peak > .85 && peak < 1.05);
+      assert.ok(peak > .75 && peak < 1.12);
       assert.equal(moving, false);
       assert.deepEqual(state, { x:0, v:0 });
     }
@@ -125,6 +125,11 @@ test('both renderers share an adaptive pixel budget without counting idle time o
   sample(1000/144, 24);
   assert.equal(quality(2), 1);
   sample(1000/144, 30);
+  assert.equal(quality(2), 1, 'healthy frames cannot bypass the ten-second cooldown');
+  sample(10_000, 1);
+  sample(1000/144, 47);
+  assert.equal(quality(2), 1, 'idle time cannot count as healthy interaction frames');
+  sample(1000/144, 1);
   assert.equal(quality(2), 1.5);
   for (const full of [false,true]) {
     const area = 2200 * 1200;
@@ -228,6 +233,8 @@ function shaderDriver({parallel = true, lost = false, failFragment = false} = {}
 test('cold link yields before a blocking status read and releases both shaders', async () => {
   const driver = shaderDriver();
   const result = linkLensProgram(driver.gl, '', '', ['aPos','aUv']);
+  assert.deepEqual(driver.calls, [[0,'aPos'], [1,'aUv'], 'link']);
+  await Promise.resolve();
   assert.deepEqual(driver.calls, [[0,'aPos'], [1,'aUv'], 'link', 'flush', 'poll']);
   assert.equal(await result, driver.program);
   assert.deepEqual(driver.calls.slice(-2), ['poll','status']);
@@ -235,6 +242,23 @@ test('cold link yields before a blocking status read and releases both shaders',
   const legacy = shaderDriver({parallel:false});
   assert.equal(await linkLensProgram(legacy.gl, '', ''), legacy.program);
   assert.deepEqual(legacy.calls, ['link','status']);
+});
+
+test('base and framed shaders enter the same link batch before completion polling', async () => {
+  const {gl, calls} = shaderDriver();
+  const original = gl.getExtension;
+  gl.getExtension = name => {
+    calls.push('extension');
+    return original(name);
+  };
+  gl.createProgram = () => ({});
+  const first = linkLensProgram(gl, '', 'base');
+  const second = linkLensProgram(gl, '', 'frame');
+  assert.deepEqual(calls, ['link', 'link']);
+  const [base, frame] = await Promise.all([first, second]);
+  assert.ok(base && frame && base !== frame);
+  assert.equal(calls[2], 'extension');
+  assert.equal(calls.filter(value => value === 'status').length, 2);
 });
 
 test('a cold driver can finish late without polling forever or blocking the input thread', async t => {

@@ -87,7 +87,8 @@ export function graphicsBlockers(report: ReturnType<typeof diagnosticSummary> | 
 export function diagnosticSummary(diagnostics: StatusDiagnostics) {
   const conflicts = conflictSummary(diagnostics);
   const errorLogs = diagnosticErrorLogs(diagnostics);
-  const preflightChecks = diagnostics.checks || [];
+  // Display-resolution VRAM guidance is already shown inline in the VRAM budget meter.
+  const preflightChecks = (diagnostics.checks || []).filter(check => check.id !== "vram-high-res-low-vram");
   const preflightBlockerList = preflightChecks.filter(check => check.level === "block");
   const preflightBlockers = preflightBlockerList.length;
   const firstPreflightBlocker = preflightBlockerList[0];
@@ -129,7 +130,7 @@ export function diagnosticChecks(diagnostics: StatusDiagnostics, {conflictRows:c
     { id: "hud", title: "HUD / HDR 闪烁与拖影抑制", state: !d.hudFlickerCheck || d.hudFlickerCheck.configurationSupported === false ? "unknown" : d.hudFlickerCheck.hdrGameNeedsGuard ? "warn" : "pass",
       message: !d.hudFlickerCheck ? "尚无检查数据" : d.hudFlickerCheck.configurationSupported === false ? d.hudFlickerCheck.message : d.hudFlickerCheck.hdrGameNeedsGuard ? "此游戏有 HDR UI 保护建议，请按实际 HDR 状态选择输入策略。" : String(d.hudFlickerCheck.qualityGuardMode) === "2" ? "已配置 HDR UI 保护；画面稳定性需在游戏中确认。" : "当前采用原生输入策略；画面稳定性需在游戏中确认。" },
     { id: "memory", title: "显存预算", state: level === "unknown" ? "unknown" : level === "safe" ? "estimate" : "warn",
-      message: level === "unknown" ? "尚无有效显存预算数据" : "按硬件档位和配置的神经渲染、补帧模式估算。游戏实际占用需在运行时测量。" },
+      message: level === "unknown" ? "尚无有效显存预算数据" : "根据显卡和当前的神经渲染、补帧配置估算。游戏实际占用需在运行时测量。" },
     { id: "reflex", title: "Reflex 帧同步与延迟控制", state: !d.reflexCheck ? "unknown" : d.reflexCheck.hasReflexDll ? "pass" : "unknown",
       message: !d.reflexCheck ? "尚无检查数据" : d.reflexCheck.hasReflexDll ? "已检测到 Reflex DLL，是否执行需在游戏中验证。" : "未检测到独立 Reflex DLL，无法据此判断延迟控制是否生效。" },
     { id: "backup", title: "游戏退出后完整恢复能力", state: !d.backupCheck ? "unknown" : !d.backupCheck.ok ? "warn" : d.backupCheck.hasManifest === false ? "idle" : "pass",

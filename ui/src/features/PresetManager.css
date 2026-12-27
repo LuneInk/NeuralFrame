@@ -1,3 +1,4 @@
+@layer legacy {
 .preset-create {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -28,7 +29,7 @@
 .preset-row small.preset-reason { color: var(--warning-text); }
 .preset-review-dialog { width: min(880px, 92vw); }
 /* Earlier save/export confirmations must not cover the comparison column. */
-.preset-review-dialog .toast-ok:not(:has(.toast-action)) { display: none; }
+.preset-review-dialog [data-glass-toast][data-type="success"]:not(:has([data-glass-pick])) { display: none; }
 .preset-review { min-width: 0; overflow-wrap: anywhere; }
 .preset-review h3 { margin: 0; }
 .preset-review table {
@@ -59,4 +60,5 @@
 .preset-build summary { cursor: pointer; color: var(--accent); }
 @media (max-width: 640px) {
   .preset-create { grid-template-columns: 1fr; }
+}
 }

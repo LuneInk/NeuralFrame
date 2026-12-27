@@ -1,3 +1,6 @@
+import reno from "../../../src/shared/renodx-mfg.js";
+import { renoSettings } from "./renoSettings.ts";
+import { pluginPreset } from "./pluginPreset.ts";
 import sm86Modes from "../../../src/shared/sm86-modes.js";
 import * as renderingApiModule from "../../../src/shared/rendering-api.js";
 const renderingApi = "default" in renderingApiModule
@@ -36,7 +39,7 @@ import type { SetupSelection, resolveSetup } from "./GameSetup.tsx";
 type ResolvedSetup = ReturnType<typeof resolveSetup>;
 
 export type GraphicsRouteValues = Partial<Omit<GraphicsRouteStatus, "multiplier" | "engine">> &
-  Partial<Omit<GraphicsRouteSettings, "multiplier" | "engine">> & {
+  Partial<Omit<GraphicsRouteSettings, "multiplier" | "engine" | "dynamic">> & {
     multiplier?: number | null;
     engine?: GraphicsRouteStatus["engine"];
   };
@@ -360,7 +363,15 @@ export function setupAfterUndo(params: {
   return { setup: saved, otherSetups };
 }
 
+export type MfgPluginOptions = {
+  bilingual: boolean;
+  supplement: "fg" | "fg-sr" | "native" | null;
+  unsupportedVersion?: boolean;
+  managed: boolean;
+};
+
 export function normalizeGraphicsDrafts(params: {
+  existingBilingualHost?: boolean;
   editorGraphics?: Record<string, GraphicsRouteSettings | undefined>;
   graphicsKey: string;
   graphicsDraft?: GraphicsRouteSettings;
@@ -385,10 +396,54 @@ export function normalizeGraphicsDrafts(params: {
   for (const key of Object.keys(next) as (keyof GraphicsRouteSettings)[]) {
     if (next[key] === undefined) delete next[key];
   }
+  if (graphicsRoute === reno.route) {
+    for (const key of Object.keys(next) as (keyof GraphicsRouteSettings)[]) {
+      if (!(Object.hasOwn(reno.defaults, key) || key === "neuralModelId") ||
+          (currentGraphics?.filesPresent && next[key] === currentGraphics[key])) delete next[key];
+    }
+    return { ...editorGraphics, [graphicsKey]: Object.keys(next).length ? next : undefined };
+  }
   for (const key of ["buildId", "mfgPackageId", "intelPackageId", "srMode", "dlssQuality", "xessQuality", "rrMode"] as const) {
     if (next[key] === currentGraphics?.[key]) delete next[key];
   }
   if (next.intelPackageId === "" && !currentGraphics?.intelPackageId) delete next.intelPackageId;
+  if (graphicsRoute === "mfg-scene-feed") {
+    if (next.useOptiScaler) {
+      delete next.multiplier;
+      delete next.intelPackageId;
+    } else if (next.useOptiScaler === false) {
+      delete next.upgradeHost;
+      delete next.bilingualHost;
+      delete next.supplementFg;
+    }
+    if (next.useOptiScaler === !!currentGraphics?.useOptiScaler) delete next.useOptiScaler;
+  }
+  const pluginRoute = graphicsRoute === "xemfg-optiscaler" ||
+    (graphicsRoute === "mfg-scene-feed" && (next.useOptiScaler ?? currentGraphics?.useOptiScaler));
+  if (!pluginRoute) {
+    delete next.pluginSettings;
+    delete next.hostEntry;
+    delete next.bilingualHost;
+    delete next.supplementFg;
+  } else {
+    // Existing verified entries belong to this installation, not the PC
+    // where a portable preset was created.
+    if (currentGraphics?.hostEntry) delete next.hostEntry;
+    if (next.pluginSettings) {
+      const values = {...next.pluginSettings};
+      for (const key of Object.keys(values) as (keyof typeof values)[]) {
+        if (values[key] === currentGraphics?.pluginSettings?.[key]) delete values[key];
+      }
+      if (Object.keys(values).length) next.pluginSettings = values;
+      else delete next.pluginSettings;
+    }
+  }
+  if (patch.upgradeHost === false && !currentGraphics?.upgradeHost) {
+    delete next.bilingualHost;
+    delete next.supplementFg;
+  }
+  if (next.bilingualHost === !!(currentGraphics?.bilingualHost ?? params.existingBilingualHost)) delete next.bilingualHost;
+  if (next.supplementFg === !!currentGraphics?.supplementFg) delete next.supplementFg;
   if (next.upgradeHost !== undefined && Boolean(next.upgradeHost) === Boolean(currentGraphics?.upgradeHost)) {
     delete next.upgradeHost;
   }
@@ -422,29 +477,56 @@ export function normalizeGraphicsDrafts(params: {
 }
 
 export function buildGraphicsApplyPayload(params: {
+  pluginOptions?: MfgPluginOptions;
   graphicsRoute: ComponentRoute;
   graphicsDraft?: GraphicsRouteSettings;
   currentGraphics?: GraphicsRouteStatus;
   defaultSm86?: string;
   graphicsValues: GraphicsRouteValues;
-  exe: Pick<GameExecutable, "path" | "apiOverride" | "xeMfgHostCurrent">;
+  exe: GameExecutable;
   gameSwitch: boolean;
 }) {
   const { graphicsRoute, graphicsDraft, currentGraphics, defaultSm86, graphicsValues, exe, gameSwitch } = params;
   let graphics: GraphicsRouteSettings | undefined = graphicsDraft;
   if (defaultSm86 && !currentGraphics) graphics = { ...graphicsDraft, buildId: graphicsValues.buildId };
+  if (graphicsRoute === reno.route) {
+    graphics = reno.effective(renoSettings(graphicsValues), renderingApi.effective(exe,exe.apiOverride || "auto"));
+  }
   if (graphicsRoute === "optifg") graphics = undefined;
+  // Re-evaluate a preset or stale draft against this specific game, GPU and
+  // engine. Preserve an explicit false when retiring an installed option.
+  const options = params.pluginOptions;
+  const canSupplement = options && (options.supplement === "fg" || options.supplement === "fg-sr") &&
+    (options.managed || currentGraphics?.supplementFg);
+  const bilingual = options?.managed && options.bilingual ? graphicsDraft?.bilingualHost
+    : options?.managed && (currentGraphics?.bilingualHost || exe.xeMfgBilingualHost) ? false : undefined;
+  const retire = options?.unsupportedVersion || options?.supplement === "native" || graphicsDraft?.supplementFg === false;
+  const supplement = canSupplement ? graphicsDraft?.supplementFg
+    : currentGraphics?.supplementFg && retire ? false : undefined;
+  const pluginFields = {
+    ...(graphicsDraft?.hostEntry && { hostEntry: graphicsDraft.hostEntry }),
+    ...(graphicsDraft?.pluginSettings && { pluginSettings: graphicsDraft.pluginSettings }),
+    ...(bilingual !== undefined && { bilingualHost: bilingual }),
+    ...(supplement !== undefined && { supplementFg: supplement }),
+  };
   if (graphicsRoute === "xemfg-optiscaler") {
     graphics = {
-      ...(graphicsDraft?.upgradeHost && !exe.xeMfgHostCurrent && { upgradeHost: true }),
+      ...pluginFields,
+      ...(graphicsDraft?.upgradeHost && { upgradeHost: true }),
       ...(graphicsDraft?.mfgPackageId !== undefined && { mfgPackageId: graphicsDraft.mfgPackageId }),
     };
   }
   if (graphicsRoute === "mfg-scene-feed") {
     graphics = {
       ...(graphicsDraft?.mfgPackageId !== undefined && { mfgPackageId: graphicsDraft.mfgPackageId }),
-      ...(graphicsDraft?.intelPackageId !== undefined && { intelPackageId: graphicsDraft.intelPackageId }),
-      ...(graphicsDraft?.multiplier !== undefined && { multiplier: graphicsDraft.multiplier }),
+      ...(graphicsValues.useOptiScaler ? {
+        useOptiScaler: true,
+        ...pluginFields,
+        ...(graphicsDraft?.upgradeHost && { upgradeHost: true }),
+      } : {
+        ...(graphicsDraft?.intelPackageId !== undefined && { intelPackageId: graphicsDraft.intelPackageId }),
+        ...(graphicsDraft?.multiplier !== undefined && { multiplier: graphicsDraft.multiplier }),
+      }),
     };
     if (!Object.keys(graphics).length) graphics = undefined;
   }
@@ -461,6 +543,8 @@ export function buildGraphicsApplyPayload(params: {
     route: graphicsRoute,
     exePath: exe.path,
     apiOverride: exe.apiOverride || "auto",
+    ...(graphicsRoute === reno.route && graphics?.neural && graphicsValues.neuralModelId &&
+      { neuralModelId: graphicsValues.neuralModelId }),
     graphics,
   };
 }
@@ -1033,7 +1117,19 @@ export function serializePresetSettings(params: {
     presetSettings.encorePackageId =
       encorePackageId ?? installedEncoreEngine?.packageId ?? (installedEncoreEngine?.recommended ? "" : undefined);
   } else if (graphicsRoute) {
-    if (!hostManaged && !gameManagedXeMfg) {
+    if (graphicsRoute === reno.route) {
+      presetSettings.graphics = renoSettings(graphicsValues);
+      if (graphicsValues.neural && graphicsValues.neuralModelId) presetSettings.neuralModelId = graphicsValues.neuralModelId;
+    } else if (graphicsRoute === "xemfg-optiscaler" || (graphicsRoute === "mfg-scene-feed" && graphicsValues.useOptiScaler)) {
+      const portable = pluginPreset(currentGraphics, graphicsDraft, graphicsRoute === "mfg-scene-feed");
+      if (Object.keys(portable).length) presetSettings.graphics = portable;
+    } else if (graphicsRoute === "mfg-scene-feed") {
+      presetSettings.graphics = {
+        mfgPackageId: graphicsValues.mfgPackageId,
+        intelPackageId: graphicsValues.intelPackageId,
+        multiplier: graphicsDraft?.multiplier ?? currentGraphics?.multiplier ?? undefined,
+      };
+    } else if (!hostManaged && !gameManagedXeMfg) {
       const saved = currentGraphics?.filesPresent && !currentGraphics.error ? currentGraphics : undefined;
       const fallback = graphicsRoute.startsWith("anr") ? 6 : graphicsRoute.startsWith("sm86") ? 4 : 2;
       presetSettings.graphics = {
@@ -1172,7 +1268,17 @@ export function restorePresetDraft(params: {
         graphicsDraft,
         currentGraphics,
         graphicsRoute,
-        patch: settings.graphics as GraphicsRouteSettings,
+        patch: {
+          ...(graphicsRoute === "xemfg-optiscaler" || (graphicsRoute === "mfg-scene-feed" &&
+            (settings.graphics as GraphicsRouteSettings).useOptiScaler) ? {
+            bilingualHost: graphicsDraft?.bilingualHost,
+            upgradeHost: graphicsDraft?.upgradeHost,
+            supplementFg: graphicsDraft?.supplementFg,
+          } : {}),
+          ...settings.graphics as GraphicsRouteSettings,
+          ...(graphicsRoute === reno.route && typeof settings.neuralModelId === "string" &&
+            { neuralModelId: settings.neuralModelId }),
+        },
         replace: true,
       });
     }

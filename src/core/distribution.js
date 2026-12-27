@@ -5,7 +5,7 @@
 const appId = 'io.github.lxl2000927.neuralframe';
 const previewProfile = 'NeuralFrame-Preview';
 const previewName = 'NeuralFrame Preview';
-const previewVersion = /^\d+\.\d+\.\d+-preview\.[1-9]\d*$/;
+const previewVersion = /^\d+\.\d+\.\d+-(?:preview|beta)\.[1-9]\d*$/;
 function isPreview(version, distribution) {
   return distribution?.channel === 'preview' || /^\d+\.\d+\.\d+-/.test(version);
 }

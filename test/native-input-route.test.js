@@ -218,7 +218,7 @@ test('invalid or renamed executables do not qualify as native SR/FG runtime DLLs
     // A non-native manual route may be shown, but none of these stubs may
     // qualify an input-dependent route or produce an automatic choice.
     const available = routes.componentRoutesFor(scan.chosen);
-    assert.deepEqual(available, ['mfg-scene-feed']);
+    assert.deepEqual(available, ['mfg-scene-feed','mfg-renodx-standalone']);
     assert.equal(routes.preferredAvailableRoute(available, ''), '');
   }
 });

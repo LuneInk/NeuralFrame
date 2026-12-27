@@ -29,7 +29,10 @@ class FakeWindow {
       isDestroyed: () => false
     };
   }
-  loadFile() { return Promise.resolve(); }
+  loadFile(file) {
+    this.webContents.mainFrame = { url: require('node:url').pathToFileURL(file).href };
+    return Promise.resolve();
+  }
   setContentSize() {}
   on() {}
   destroy() { this.destroyed = true; }
@@ -57,7 +60,15 @@ test('closing during panel load releases IPC and does not subscribe a dead rende
       this.webContents.executeJavaScript = async () => { throw Error('window closed'); };
     }
   }
-  await assert.rejects(startBridge({BrowserWindow:ClosingWindow, userData:root}), /closed/);
+  const live = await startBridge({BrowserWindow:ClosingWindow, userData:root});
+  t.after(() => live.close());
+  assert.equal(live.window, null);
+  const game = await connectLive(live);
+  await settle();
+  assert.equal(game.destroyed, true);
+  assert.equal(live.state().listening, true, 'failed panel leaves the endpoint usable');
+  assert.equal(live.window, null);
+  live.close();
   assert.equal(events.listenerCount('change'), before);
   assert.equal(ipcMain.listenerCount('lab-overlay-control'), 0);
   assert.equal(ipcMain.listenerCount('lab-overlay-resize'), 0);
@@ -79,7 +90,11 @@ test('the desktop and development bridges load their own generated overlay entry
     const live = await startBridge({BrowserWindow:EntryWindow,userData:root,devUI});
     try {
       const expected = path.resolve(__dirname,devUI ? '../dist/dev-ui' : '../src/ui-dist','overlay-panel.html');
+      assert.equal(live.window, null);
+      const game = await connectLive(live);
+      await settle();
       assert.equal(live.window.file,expected);
+      game.destroy();
       const blocked = url => {
         let denied = false;
         live.window.events.get('will-navigate')({preventDefault:() => { denied = true; }},url);
@@ -106,6 +121,7 @@ test('Proton authenticates before rendering or accepting input and retires only 
   await settle();
   assert.equal(live.state().connected, false);
   assert.equal(frames.length, 0);
+  assert.equal(live.window, null);
   const hello = Buffer.alloc(20);
   hello.writeUInt32LE(0x31494c44);
   hello.writeInt32LE(require('../src/overlay-protocol').HELLO_VALUE, 16);
@@ -157,6 +173,7 @@ test('a game left holding the pipe does not lock every later game out', async (t
 
   const first = await connectLive(live);
   const statuses = [];
+  await settle(30);
   const sender = live.window.webContents;
   sender.send = (channel, status) => { if (channel === 'lab-overlay-status') statuses.push(status); };
   publish(first, true);
@@ -190,10 +207,11 @@ test('a game left holding the pipe does not lock every later game out', async (t
   const session = statuses.at(-1).session;
   assert.notEqual(session, oldSession);
   const cmd = {epoch:1, id:0, kind:3, value:1};
-  ipcMain.emit('lab-overlay-control', {sender}, {...cmd, session:oldSession});
+  ipcMain.emit('lab-overlay-control', {sender, senderFrame:{...sender.mainFrame}}, {...cmd, session});
+  ipcMain.emit('lab-overlay-control', {sender, senderFrame:sender.mainFrame}, {...cmd, session:oldSession});
   await settle();
   assert.equal(packets.length, 0, 'late control from the first game is ignored even when epochs match');
-  ipcMain.emit('lab-overlay-control', {sender}, {...cmd, session});
+  ipcMain.emit('lab-overlay-control', {sender, senderFrame:sender.mainFrame}, {...cmd, session});
   await settle();
   assert.equal(Buffer.concat(packets).readUInt32LE(0), 0x31434c44);
   first.destroy(); third.destroy();

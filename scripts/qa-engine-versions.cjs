@@ -9,12 +9,12 @@ const path=require('node:path'),assert=require('node:assert/strict'),fs=require(
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].show());
   await p.evaluate(async()=>{window.qa.setEngineCatalog(true);window.qa.setGraphicsEvidence('D:\\QA\\Game',{sm86NativeKinds:['sr','fg','streamline']});await window.lab.componentPrepare(['runtime:nr-3108']);});
   const nav=p.getByRole('navigation');
-  await nav.getByRole('button',{name:'游戏',exact:true}).click();
+  await nav.getByRole('tab',{name:'游戏',exact:true}).click();
   const choose=async(label,option)=>{await p.getByRole('combobox',{name:label,exact:true}).click();await p.getByRole('listbox').getByRole('option',{name:option}).click();};
   const pickGame=async name=>p.locator('.game-list').getByRole('button',{name}).click();
   await pickGame(/Wuthering Waves/);
   const engine=p.getByRole('combobox',{name:'鸣潮独立加载器版本',exact:true});
-  await engine.waitFor();assert.equal(await engine.getAttribute('data-value'),'__keep__');
+  await engine.waitFor();await expect(engine).toHaveText('保留已安装版本 1.7.0');
   for (const name of ['可执行文件','底层 DLSS 运行库'])
     await expect(p.getByRole('combobox',{name,exact:true})).toBeDisabled();
   await expect(p.getByRole('radiogroup',{name:'实现方案',exact:true}).getByRole('radio').first()).toBeDisabled();
@@ -33,11 +33,11 @@ const path=require('node:path'),assert=require('node:assert/strict'),fs=require(
   assert.equal(await logging.isEnabled(),true);
   await p.getByRole('spinbutton',{name:'结构强度',exact:true}).fill('1.15');
   await pickGame(/Workflow test/);await pickGame(/Wuthering Waves/);
-  assert.equal(await engine.getAttribute('data-value'),'');
+  await expect(engine).toHaveText('使用推荐版本 1.7.2');
   await expect(p.getByRole('spinbutton',{name:'结构强度',exact:true})).toBeVisible();
   assert.equal(await p.getByRole('spinbutton',{name:'结构强度',exact:true}).inputValue(),'1.15');
   const preview=async(button='预览并应用')=>{
-   await p.getByRole('button',{name:button,exact:true}).click();
+   await p.getByRole(button==='重新应用当前配置'?'menuitem':'button',{name:button,exact:true}).click();
    await p.getByRole('heading',{name:'应用前变更预览'}).waitFor();
    return p.evaluate(()=>window.qa.audit().requests.at(-1).patch);
   };
@@ -56,12 +56,19 @@ const path=require('node:path'),assert=require('node:assert/strict'),fs=require(
   patch=await preview('仅应用补帧设置');
   assert.equal(patch.mfgPackageId,'');assert.equal(patch.mfgAdvanced,undefined,'MFG-only does not apply pending NR appearance');await cancel();
   patch=await preview();assert.equal(patch.mfgAdvanced.structure,1.15);assert.equal(patch.mfgPackageId,'');await cancel();
+  // Move focus immediately after Undo. The footer's delayed restoration must
+  // not steal it before the following arrow key reaches this slider.
+  const slider=p.getByRole('slider',{name:'结构强度',exact:true});
+  await slider.evaluate(el=>{
+    document.addEventListener('click',()=>requestAnimationFrame(()=>el.focus()),{once:true});
+  });
   await p.locator('.apply-bar').getByRole('button',{name:'撤销',exact:true}).click();
-  assert.equal(await engine.getAttribute('data-value'),'__keep__');
+  await expect(engine).toHaveText('保留已安装版本 1.7.0');
   const structure=p.getByRole('spinbutton',{name:'结构强度',exact:true});
   assert.equal(await structure.inputValue(),'0.7');
-  const slider=p.getByRole('slider',{name:'结构强度',exact:true});
-  await slider.focus();await slider.press('ArrowRight');
+  await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  await expect(slider).toBeFocused();
+  await p.keyboard.press('ArrowRight');
   await expect(structure).toHaveValue('0.75');
   await structure.fill('1.15');
   await structure.fill('0.7');
@@ -118,7 +125,7 @@ const path=require('node:path'),assert=require('node:assert/strict'),fs=require(
   await expect(encoreFrame.locator('.pending-setting')).toHaveText('尚未配置 → 待应用 3×');
   await choose('运动估计来源','RTX Encore');
   await encoreFrame.getByRole('button',{name:'撤销DLSS 帧生成倍率的修改',exact:true}).click();
-  await expect(encoreFrame.getByRole('combobox',{name:'DLSS 帧生成倍率'})).toHaveAttribute('data-value','off');
+  await expect(encoreFrame.getByRole('combobox',{name:'DLSS 帧生成倍率'})).toHaveText('关闭');
   await expect(encoreFrame.locator('.pending-setting')).toHaveText('尚未配置 → 待应用 RTX Encore');
   await encoreFrame.getByRole('button',{name:'撤销运动估计来源的修改',exact:true}).click();
   await expect(encoreFrame.locator('.pending-setting')).toHaveCount(0);
@@ -157,7 +164,7 @@ const path=require('node:path'),assert=require('node:assert/strict'),fs=require(
   assert.equal((await p.evaluate(()=>window.lab.librarySelection('D:\\QA\\New'))).selected['dlss-nr'],'qa-model');
   await encoreImage.getByRole('button',{name:'恢复神经渲染模型的已保存值',exact:true}).click();
   await expect(nrRuntime).toBeChecked();
-  await expect(encoreImage.getByRole('combobox',{name:'Encore 神经渲染'})).toHaveAttribute('data-value','off');
+  await expect(encoreImage.getByRole('combobox',{name:'Encore 神经渲染'})).toHaveText('关闭');
   await expect(encoreImage.locator('.pending-setting')).toHaveCount(0);
   patch=await preview();
   assert.equal(patch.replaceComponentModel,undefined);
@@ -188,8 +195,8 @@ const path=require('node:path'),assert=require('node:assert/strict'),fs=require(
   await p.getByText('逐遍处理位置',{exact:true}).click();
   await choose('第 2 遍处理位置','最终画面');
   await encoreImage.getByRole('button',{name:'撤销第 2 遍处理位置的修改'}).click();
-  await expect(p.getByRole('combobox',{name:'第 2 遍处理位置'})).toHaveAttribute('data-value','inherit');
-  await expect(p.getByRole('combobox',{name:'NR 处理次数'})).toHaveAttribute('data-value','2');
+  await expect(p.getByRole('combobox',{name:'第 2 遍处理位置'})).toHaveText('跟随全局');
+  await expect(p.getByRole('combobox',{name:'NR 处理次数'})).toHaveText('2');
   await choose('第 2 遍处理位置','最终画面');
   await choose('原生 DLSS 超分比例','自定义');
   await p.getByRole('spinbutton',{name:'DLSS 自定义比例',exact:true}).fill('33');
@@ -200,7 +207,7 @@ const path=require('node:path'),assert=require('node:assert/strict'),fs=require(
   await expect(p.getByRole('row').filter({hasText:'nvngx_dlssnr.dll'})).toContainText('选装运行库');await cancel();
   if(process.env.NEURALFRAME_QA_OUT)await p.screenshot({path:path.join(process.env.NEURALFRAME_QA_OUT,'encore-engine.png'),fullPage:true});
   await choose('可执行文件',/^Alt\\game.exe/);
-  assert.equal(await p.getByRole('combobox',{name:'Encore 引擎版本',exact:true}).getAttribute('data-value'),'__keep__','Engine overrides belong to their executable');
+  await expect(p.getByRole('combobox',{name:'Encore 引擎版本',exact:true}), 'Engine overrides belong to their executable').toHaveText(/^首次安装/);
   assert.equal(await p.getByRole('combobox',{name:'原生 DLSS 超分比例',exact:true}).count(),0,'SR override is limited to native DLSS');
   await choose('附加超分引擎','MWSR');
   await p.getByRole('spinbutton',{name:'空间超分锐化（0–100%）',exact:true}).fill('42');
@@ -243,22 +250,22 @@ const path=require('node:path'),assert=require('node:assert/strict'),fs=require(
   await expect(p.getByRole('combobox',{name:'光线重建模式',exact:true})).toHaveCount(0);
   patch=await preview();assert.equal(patch.graphics.buildId,'sm86-042-stock');
   assert.equal(patch.graphics.srMode,'Off');assert.equal(patch.graphics.rrMode,undefined);await cancel();
-  await expect(p.getByRole('combobox',{name:'超分模式',exact:true})).toHaveAttribute('data-value','Off');
+  await expect(p.getByRole('combobox',{name:'超分模式',exact:true})).toHaveText('关闭');
   const runtimes=p.getByRole('group',{name:'更新游戏现有运行库'});
   assert.equal(await runtimes.getByRole('checkbox').count(),4);
   assert.equal(await runtimes.locator('input:checked').count(),0);
   await expect(runtimes.getByRole('checkbox',{name:/DLSS 光线重建/})).toBeDisabled();
   await runtimes.getByRole('checkbox',{name:'DLSS 超分辨率',exact:true}).check();
   await runtimes.getByRole('checkbox',{name:'DLSS 帧生成',exact:true}).check();
-  assert.equal(await p.getByRole('combobox',{name:'倍率上限',exact:true}).getAttribute('data-value'),'4');
+  await expect(p.getByRole('combobox',{name:'倍率上限',exact:true})).toHaveText('4×');
   await choose('倍率上限','6×');await choose('补帧算法','XeSS');
   patch=await preview();assert.equal(patch.route,'sm86');assert.equal(patch.graphics.buildId,'sm86-042-stock');assert.equal(patch.graphics.engine,'XeSS');assert.equal(patch.graphics.multiplier,4);assert.deepEqual(patch.graphics.nativeRuntimes,['sr','fg']);await cancel();
   assert.equal(await scheme.getByRole('radio',{name:/F7 性能监控/}).count(),0);
   assert.equal(await p.getByRole('region',{name:'F7 性能监控',exact:true}).count(),0);
-  await nav.getByRole('button',{name:'附加组件',exact:true}).click();
+  await nav.getByRole('tab',{name:'附加组件',exact:true}).click();
   await expect(p.getByRole('button',{name:'添加组件文件…',exact:true})).toBeVisible();
   await expect(p.getByRole('button',{name:/在线插件与运行库|F7 性能监控/})).toHaveCount(0);
-  await nav.getByRole('button',{name:'组件',exact:true}).click();
+  await nav.getByRole('tab',{name:'组件',exact:true}).click();
   await expect(p.locator('.component-catalog')).toBeVisible();
   const standard=p.locator('.component-catalog [data-component="sm86"]');
   await standard.locator('.component-history-toggle').click();
@@ -266,7 +273,7 @@ const path=require('node:path'),assert=require('node:assert/strict'),fs=require(
   await expect(legacy.locator('.component-action')).toContainText('仅供维护旧安装');
   await expect(legacy.locator('.component-action button')).toHaveCount(0);
   await expect(standard.locator('[data-version-id="runtime:sm86-043"]')).toHaveCount(0);
-  await nav.getByRole('button',{name:'叠加层',exact:true}).click();
+  await nav.getByRole('tab',{name:'叠加层',exact:true}).click();
   const monitor=p.getByRole('region',{name:'F7 性能监控'});
   await expect(monitor).toBeVisible();
   patch=await preview('预览安装并应用设置');assert.deepEqual(patch.performanceMonitor,{install:true});assert.equal(patch.route,undefined);
@@ -287,9 +294,9 @@ const path=require('node:path'),assert=require('node:assert/strict'),fs=require(
   patch=await preview('预览监控设置');assert.deepEqual(patch.performanceMonitor,{mode:2,corner:2});assert.equal(patch.route,undefined);
   await p.getByRole('button',{name:'确认应用',exact:true}).click();
   await p.waitForFunction(()=>window.qa.audit().applied===2);
-  await nav.getByRole('button',{name:'游戏',exact:true}).click();
+  await nav.getByRole('tab',{name:'游戏',exact:true}).click();
   assert.equal(await scheme.getAttribute('data-value'),'sm86');
-  assert.equal(await p.getByRole('combobox',{name:'补帧算法',exact:true}).getAttribute('data-value'),'XeSS');
+  await expect(p.getByRole('combobox',{name:'补帧算法',exact:true})).toHaveText('XeSS');
   await preview();
   await p.getByRole('button',{name:'确认应用',exact:true}).click();
   const mfg=p.getByRole('region',{name:'多帧生成配置',exact:true});
@@ -301,7 +308,7 @@ const path=require('node:path'),assert=require('node:assert/strict'),fs=require(
   await expect(mfg.locator('.pending-setting')).toHaveText(['已保存 XeSS → 待应用 DLSS','已保存 4× → 待应用 3×']);
   await mfg.getByRole('button',{name:'恢复倍率上限的已保存值'}).click();
   await expect(mfg.locator('.pending-setting')).toHaveText('已保存 XeSS → 待应用 DLSS');
-  await expect(mfg.getByRole('combobox',{name:'倍率上限'})).toHaveAttribute('data-value','4');
+  await expect(mfg.getByRole('combobox',{name:'倍率上限'})).toHaveText('4×');
   await choose('倍率上限','3×');
   const superResolution=runtimes.getByRole('checkbox',{name:'DLSS 超分辨率',exact:true});
   await superResolution.uncheck();
@@ -317,12 +324,17 @@ const path=require('node:path'),assert=require('node:assert/strict'),fs=require(
   const moreActions=p.locator('.apply-bar').getByRole('button',{name:'更多操作',exact:true});
   await moreActions.press('ArrowDown');
   if (await p.locator('.apply-bar').getAttribute('data-compact') === 'true') {
-    const presetsAction=p.locator('.action-menu-items').getByRole('button',{name:'配置预设',exact:true});
+    const presetsAction=p.getByRole('menuitem',{name:'配置预设',exact:true});
     await expect(presetsAction).toBeFocused();
     await presetsAction.press('ArrowDown');
   }
-  await expect(p.getByRole('button',{name:'重新应用当前配置',exact:true})).toBeFocused();
-  await expect(p.locator('.apply-bar .action-menu-items')).toHaveAttribute('data-side','above');
+  await expect(p.getByRole('menuitem',{name:'重新应用当前配置',exact:true})).toBeFocused();
+  const menu=p.getByRole('menu');
+  await expect(menu).toHaveAttribute('data-side','top');
+  await expect.poll(async()=>{
+    const [item,trigger]=await Promise.all([menu.getByRole('menuitem').last().boundingBox(),moreActions.boundingBox()]);
+    return !!(item && trigger && item.y+item.height/2<trigger.y);
+  },{message:'The bottom menu item stays above the footer trigger'}).toBe(true);
   await p.keyboard.press('Escape');
   await expect(moreActions).toBeFocused();
   await moreActions.press('ArrowDown');
@@ -353,11 +365,11 @@ const path=require('node:path'),assert=require('node:assert/strict'),fs=require(
   assert.equal(await versionLock(),null);
   await p.getByRole('tab',{name:'画质与补帧',exact:true}).click();
   await scheme.getByRole('radio',{name:/ANR FG B20/}).click();
-  assert.equal(await p.getByRole('combobox',{name:'倍率上限',exact:true}).getAttribute('data-value'),'6','Restore discards drafts for other backends too');
-  assert.equal(await p.getByRole('combobox',{name:'切镜保护',exact:true}).getAttribute('data-value'),'true');
+  await expect(p.getByRole('combobox',{name:'倍率上限',exact:true}), 'Restore discards drafts for other backends too').toHaveText('6×');
+  await expect(p.getByRole('combobox',{name:'切镜保护',exact:true})).toHaveText('开启');
   await p.evaluate(()=>window.qa.setGraphicsEvidence('D:\\QA\\Game',{steamMiles:true}));
   await p.locator('.apply-bar').getByRole('button',{name:'更多操作',exact:true}).click();
-  await p.getByRole('button',{name:'重新检测文件',exact:true}).click();
+  await p.getByRole('menuitem',{name:'重新检测文件',exact:true}).click();
   await scheme.getByRole('radio',{name:/Dlssg_for_sm86 · 迈尔斯/}).click();
   await choose('倍率上限','跟随驱动默认');
   await expect(mfg.locator('.pending-setting')).toHaveText('尚未配置 → 待应用 跟随驱动默认');
@@ -368,7 +380,7 @@ const path=require('node:path'),assert=require('node:assert/strict'),fs=require(
   await expect(mfg.locator('.pending-setting')).toHaveText('已保存 跟随驱动默认 → 待应用 2×');
   await p.evaluate(()=>window.qa.setGraphicsEvidence('D:\\QA\\Game',{hasNativeFg:false,antiCheatWarning:true}));
   await p.locator('.apply-bar').getByRole('button',{name:'更多操作',exact:true}).click();
-  await p.getByRole('button',{name:'重新检测文件',exact:true}).click();
+  await p.getByRole('menuitem',{name:'重新检测文件',exact:true}).click();
   await p.getByText('RTX Encore：Encore 不支持带反作弊保护的游戏。',{exact:true}).waitFor();
   assert.equal(await scheme.getByRole('radio',{name:/RTX Encore/}).count(),0);
   assert.deepEqual(errors,[]);

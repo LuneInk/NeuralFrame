@@ -1,6 +1,8 @@
-import { t, locale } from "../i18n";
+import { PathCopy } from "./CopyChip";
+import { NavHighlight } from "../components/NavHighlight";
+import { t, locale, tWithLiterals } from "../i18n";
 import sm86Modes from "../../../src/shared/sm86-modes.js";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, startTransition, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   Play,
@@ -10,43 +12,49 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   ChevronRight,
-  Copy,
+  Eye,
+  EyeOff,
   Star,
 } from "lucide-react";
 import { getBridge } from "../bridge";
 import { animateMotion } from "../motion";
-import { updateCoverTint } from "../coverTint";
+import { Backdrop, setGameBackdrop } from "../Backdrop";
 import { useWindowReturn } from "../useWindowReturn";
 import { windowHidden } from "../windowVisibility";
-import type { useJobLog } from "../useJobLog";
+import { useJobLog, type useJobLogStore } from "../useJobLog";
 import { SessionLog } from "./SessionLog";
-import { Artwork, Checkbox, Empty } from "../components";
-import { SlidingPill } from "../SlidingPill";
+import { Artwork, Empty } from "../components";
+import { Checkbox } from "../components/GlassFields";
+import { GlassButton, GlassNavTrack } from "../components/GlassControls";
+import { GlassLayer } from "@/components/liquid-glass/glass-layer";
 import { baseName } from "./pipelineFiles";
 import { DeploymentVerification } from "./DeploymentVerification";
 import { newestRuntime, runtimeProcess, type RuntimeSnapshot } from "./runtimeReadings";
 import "./RuntimeTelemetry.css";
 import { targetArchitecture } from "./TechnicalFacts";
 import { packageVersionLabel } from "./GameComponentVersions";
-import { GameComponents, GamePanelLoading, clearCachedGameLibrary, type ComponentActionState } from "./GameComponents";
+import type { ComponentActionState } from "./GameComponents";
+import { clearCachedGameLibrary } from "./gameLibraryCache";
+import { GamePanelLoading } from "./GamePanelLoading";
 import { GameBrowser, type GameLibraryActions } from "./GameBrowser";
 import type { GameMenuHandler } from "../GameCard";
 import { GameSetup, resolveSetup, type SetupSelection } from "./GameSetup";
 import { anrNeuralReason, componentRoutes, sceneFeedGpuPlan, standaloneTargetIssue, supportsMfg, type ComponentRoute } from "../../../src/shared/install-routes.js";
 import type { GraphicsRouteSettings } from "../types";
+import pluginConfig from "../../../src/shared/mfg-plugin-settings.js";
 import { ActionMenu, GraphicsActions } from "./GraphicsActions";
-import { DiagnosticsPanel } from "./GameReports";
 import { diagnosticSummary, graphicsBlockers } from "../diagnostics";
 import { GraphicsBlockerNotice, useGraphicsPreflight } from "./GraphicsPreflight";
 import { VERIFICATION_FRESH_MS } from "./verificationTrace";
 import { useVerificationClock, watchExpiry } from "./useVerificationClock";
-import { GraphicsPanels } from "./GraphicsPanels";
 import { GameComponentScope } from "./ComponentLink";
 import { EncorePanel, encoreSettingsIssue } from "./EncorePanel";
 import { selected as encoreRuntimeFiles } from "../../../src/shared/encore-runtimes.js";
 import { EngineVersion, selectableEngines, selectedEngine, useEngineLibrary } from "./EngineVersion";
+import { MFG_BILINGUAL_HOST_PACKS, pluginSupplementPlan, supportsPluginSupplement } from "../../../src/shared/game-version-policy.js";
+import reno from "../../../src/shared/renodx-mfg.js";
+import { renoPackages } from "./renoSettings";
 import { FrameRouteSection, UNAVAILABLE_COMPONENT_CHOICE, buildAlternativeRouteView } from "./RouteGraphicsControls";
-import { DiagnosticsExportModal } from "./DiagnosticsExportModal";
 import {
   type AppliedSetup,
   type ApplyScope,
@@ -83,27 +91,13 @@ import {
   undoRouteGraphicsPatch,
   validateClassicApplyConfig,
 } from "./gameDrafts";
-import { StandaloneTuning } from "./StandaloneTuning";
 import { PendingFieldFeedback } from "./PendingFieldFeedback";
 import { computeStandaloneNeuralProfile } from "./standaloneProfile";
-import {PresetManager} from "./PresetManager";
 import "./GameGraphics.css";
-import { RuntimePanel } from "./RuntimePanel";
 import { invalidateGameInspection, useGameDetails, useGameStatus, useInspectionRevision } from "./useGameInspection";
 import { useRestoreStatus } from "./useRestoreStatus";
-import {
-  displayGameName,
-  errorText,
-  formatRuntimeStack,
-  launcherLabel,
-  frameRouteLabels,
-  gamePathKey,
-  gameRouteLabels,
-  resolveDraftResourceTier,
-  resourcePresets,
-  sameExecutable,
-  usesFramePanel,
-} from "../domain";
+import { displayGameName, errorText, launcherLabel, frameRouteLabels, gamePathKey, gameRouteLabels, sameExecutable } from "../gameIdentity";
+import { formatRuntimeStack, recommendedNeuralModelId, resolveDraftResourceTier, resourcePresets, usesFramePanel } from "../domain";
 import type {
   Details,
   Draft,
@@ -115,12 +109,20 @@ import type {
   Runtime,
   Status,
 } from "../types";
+const GameComponents = lazy(() => import("./GameComponents").then(m => ({ default: m.GameComponents })));
+const DiagnosticsPanel = lazy(() => import("./GameReports").then(m => ({ default: m.DiagnosticsPanel })));
+const RuntimePanel = lazy(() => import("./RuntimePanel").then(m => ({ default: m.RuntimePanel })));
+const GraphicsPanels = lazy(() => import("./GraphicsPanels").then(m => ({ default: m.GraphicsPanels })));
+const PresetManager = lazy(() => import("./PresetManager").then(m => ({ default: m.PresetManager })));
+const DiagnosticsExportModal = lazy(() => import("./DiagnosticsExportModal").then(m => ({ default: m.DiagnosticsExportModal })));
+const StandaloneTuning = lazy(() => import("./StandaloneTuning").then(m => ({ default: m.StandaloneTuning })));
+
 export type Run = (
   operation: (token?: string) => Promise<Result>,
 ) => Promise<boolean>;
 export type DeploymentOperation = Parameters<Run>[0];
 type Props = {
-  gameLog: ReturnType<typeof useJobLog>;
+  gameLog: ReturnType<typeof useJobLogStore>;
   browserRevision: number;
   onBrowseEngines: () => void;
   games: Game[];
@@ -136,6 +138,7 @@ type Props = {
   message: MessageFn;
   ask?: (title: string, body: string, confirm?: string) => Promise<boolean>;
   onToggleFavorite?: (dir: string) => void;
+  onUnhide?: (game: Game) => void;
   active?: boolean;
   refreshToken?: number;
   libraryActions?: GameLibraryActions;
@@ -144,8 +147,16 @@ const routeHotkeys: Record<string, [string, string]> = {
   native:["Home","ReShade"], feeder:["Home","ReShade"], renodx:["Home","ReShade"],
   optiscaler:["Insert","OptiScaler"], optifg:["Insert","OptiScaler"], "xemfg-optiscaler":["Insert","OptiScaler"],
   anr:["Insert","OptiScaler"], "anr-addon":["Insert","OptiScaler"], encore:["Insert","Encore"],
+  "mfg-renodx-standalone":["Ctrl + Home","RenoDX MFG Unlock"],
   xemfg:["Backspace","XeMFG"], "mfg-scene-feed":["Backspace","MFG Unlocker"], "wuwa-proxy":["Backspace","独立面板"],
 };
+// Reuse layout only across a plain return to this page. A hidden page
+// receives no element-size updates when the viewport or text scale changes.
+function detailViewport() {
+  const root = document.documentElement;
+  return [window.innerWidth, window.innerHeight, root.lang, root.style.getPropertyValue("--user-font-size")].join("|");
+}
+
 export function Games(props: Props) {
   // Keep unapplied route/component choices when an editor or tab unmounts.
   // Component values are only user overrides; "" explicitly means paired default.
@@ -220,10 +231,10 @@ export function Games(props: Props) {
     return () => { fade.finish(); clear(); };
   }, [selected?.dir]);
   const updateTint = useCallback((image: HTMLImageElement | null) => {
-    const section = surface.current;
+    const section = surface.current ?? image?.closest<HTMLElement>(".game-detail");
     if (!section || image && !section.contains(image)) return;
     lastCover.current = image?.currentSrc || image?.src;
-    updateCoverTint(section, image);
+    setGameBackdrop(section, image);
   }, []);
   const dirtyDirs = useMemo(() => {
     const dirty = new Set<string>();
@@ -236,10 +247,11 @@ export function Games(props: Props) {
   return (
     <div className="games-workspace">
       <GameBrowser key={props.browserRevision} games={props.games} selected={props.selected} onSelect={props.onSelect} grouped={props.grouped}
-        openMenu={props.openMenu} dirtyDirs={dirtyDirs} active={props.active} refreshToken={props.refreshToken}
+        openMenu={props.openMenu} onUnhide={props.onUnhide} dirtyDirs={dirtyDirs} active={props.active} refreshToken={props.refreshToken}
         libraryActions={props.libraryActions} />
       {selected ? (
         <section className="game-detail" ref={surface}>
+          <Backdrop cover />
           <GameEditor key={selected.dir} {...props} game={selected} updateTint={updateTint}
             editorDraft={editorDrafts[selected.dir] || emptyEditorDraft}
             lastApply={lastApply?.dir === selected.dir ? lastApply : null} onApplied={setLastApply}
@@ -283,6 +295,7 @@ function GameEditor({
   busy: operationBusy,
   message,
   onToggleFavorite,
+  onUnhide,
   active = true,
   refreshToken = 0,
 }: Props & {
@@ -302,18 +315,22 @@ function GameEditor({
   onEdit: (patch: Partial<EditorDraft>) => void;
 }) {
   const setupSelection = editorDraft.setup;
-  const favoriteButton = useRef<HTMLButtonElement>(null);
-  const wasFavorite = useRef(game.favorite);
+  const favoriteStar = useRef<SVGSVGElement>(null);
+  const previousFavorite = useRef({ dir: game.dir, saved: !!game.favorite });
   useLayoutEffect(() => {
-    const star = favoriteButton.current?.querySelector("svg");
-    if (star && wasFavorite.current !== game.favorite) {
-      animateMotion(star, game.favorite ? [
-        { transform: "scale(.8) rotate(-12deg)" }, { transform: "scale(1.18) rotate(5deg)", offset: .55 },
-        { transform: "none" },
-      ] : [{ transform: "scale(.86)" }, { transform: "none" }], { duration: game.favorite ? 245 : 145 });
-    }
-    wasFavorite.current = game.favorite;
-  }, [game.favorite]);
+    const star = favoriteStar.current;
+    const previous = previousFavorite.current;
+    const saved = !!game.favorite;
+    previousFavorite.current = { dir: game.dir, saved };
+    if (!active || !star || previous.dir !== game.dir || previous.saved === saved) return;
+    const pulse = animateMotion(star, saved ? [
+      { transform: "scale(.8) rotate(-12deg)" },
+      { transform: "scale(1.18) rotate(5deg)", offset: .48 },
+      { transform: "scale(.97) rotate(-1deg)", offset: .77 },
+      { transform: "none" },
+    ] : [{ transform: "scale(.86)" }, { transform: "none" }], { duration: saved ? 255 : 140 });
+    return () => pulse?.finish();
+  }, [active, game.dir, game.favorite]);
   const [showAntiCheatNote, setShowAntiCheatNote] = useState(false),
     [presetOpen, setPresetOpen] = useState(false),
     [diagnosticsOpen, setDiagnosticsOpen] = useState(false),
@@ -329,16 +346,20 @@ function GameEditor({
     let alive = true;
     void getBridge().librarySelection?.(game.dir).then(res => {
       if (!alive) return;
-      setSavedSelection(res.ok && res.selected ? res.selected : null);
-      setVersionProfile(res.ok ? {dir:game.dir,policies:res.policies} : undefined);
+      startTransition(() => {
+        setSavedSelection(res.ok && res.selected ? res.selected : null);
+        setVersionProfile(res.ok ? {dir:game.dir,policies:res.policies} : undefined);
+      });
     }).catch(() => { if (alive) { setSavedSelection(null); setVersionProfile(undefined); } });
     return () => { alive = false; };
   }, [game.dir, active, tab, revision, refreshToken]);
   // Window return reads lists/telemetry only. Re-inspecting a game's files is
   // explicit, so focus changes never replace the configuration being edited.
-  const { rows: logRows, lines: activity, clear: clearActivity } = gameLog;
+  const { rows: logRows, lines: activity, clear: clearActivity } = useJobLog(gameLog, game.dir);
   const panelId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const tabStrip = useRef<HTMLDivElement>(null);
+  const lastRevealedTab = useRef<{ strip: HTMLDivElement; tab: typeof tab; viewport: string }>(null);
   const receiveRuntime = useCallback((reading: Runtime) => {
     setRuntime(current => newestRuntime(current, reading));
   }, []);
@@ -352,6 +373,55 @@ function GameEditor({
   const verifiedInventory = inventorySnapshot?.revision === revision && inventorySnapshot.refreshToken === refreshToken
     ? inventorySnapshot.value : null;
   const [verificationTarget, setVerificationTarget] = useState<"files" | "modules" | "output" | "blocker" | null>(null);
+  useLayoutEffect(() => {
+    const strip = tabStrip.current;
+    if (!strip || !active) return;
+    // Keep the lens unclipped at normal widths. In a narrow pane, reveal
+    // the selected tab without stealing focus from a diagnostic shortcut.
+    let resizeFallback: number | undefined;
+    const reveal = () => {
+      if (resizeFallback !== undefined) {
+        clearTimeout(resizeFallback);
+        resizeFallback = undefined;
+      }
+      const width = strip.clientWidth;
+      if (!width) return;
+      lastRevealedTab.current = { strip, tab, viewport: detailViewport() };
+      const selected = strip.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      // The glass canvases extend beyond the host even when every button fits.
+      const last = strip.querySelector<HTMLElement>('[role="tab"]:last-of-type');
+      const overflow = !!last && last.offsetLeft + last.offsetWidth > width;
+      strip.style.overflow = overflow ? "auto hidden" : "";
+      if (!overflow || !selected) return;
+      const box = strip.getBoundingClientRect();
+      const target = selected.getBoundingClientRect();
+      const left = box.left + strip.clientLeft;
+      const right = left + width;
+      if (target.left < left) strip.scrollLeft += target.left - left - 4;
+      else if (target.right > right) strip.scrollLeft += target.right - right + 4;
+    };
+    // A new observation reports the visible width before paint. Reopening
+    // this same tab can wait for that layout instead of forcing another one
+    // during the React commit. A changed selection still scrolls immediately.
+    const previous = lastRevealedTab.current;
+    if (previous?.strip !== strip || previous.tab !== tab || previous.viewport !== detailViewport()) reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(strip);
+    // Expanding and restoring within a frame can reset scrollLeft while
+    // leaving the observed width unchanged. A normal resize notification
+    // cancels the fallback before it runs. Manual scrolling stays untouched.
+    const onWindowResize = () => {
+      if (strip.style.overflowX === "auto" && resizeFallback === undefined) {
+        resizeFallback = window.setTimeout(reveal, 0);
+      }
+    };
+    window.addEventListener("resize", onWindowResize);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", onWindowResize);
+      clearTimeout(resizeFallback);
+    };
+  }, [active, tab, verificationTarget]);
   useEffect(() => {
     const panel = panelRef.current;
     if (!panel || !verificationTarget) return;
@@ -414,14 +484,19 @@ function GameEditor({
   const originalDiagnostics = status?.diagnostics;
   const preflightId = originalDiagnostics?.preflightId;
   const checksActive = active && tab === "checks";
-  const readEnvironment = checksActive && !retained;
-  const [envRefresh, setEnvRefresh] = useState(0);
+  const [refreshingEnvironment, setRefreshingEnvironment] = useState(false);
+  const diagnosticRequest = useRef(0);
+  useLayoutEffect(() => {
+    setRefreshingEnvironment(false);
+    return () => { diagnosticRequest.current++; };
+  }, [game.dir, checksActive]);
+  const readEnvironment = checksActive && !refreshingEnvironment && !retained;
   const preflightSupported = typeof getBridge().gamePreflight === "function";
   const envRequest = useMemo(
     () => (readEnvironment && preflightId && preflightSupported
-      ? { dir: game.dir, id: preflightId, revision, refreshToken, envRefresh }
+      ? { dir: game.dir, id: preflightId, revision, refreshToken }
       : null),
-    [readEnvironment, preflightId, preflightSupported, game.dir, revision, refreshToken, envRefresh],
+    [readEnvironment, preflightId, preflightSupported, game.dir, revision, refreshToken],
   );
   const [envResult, setEnvResult] = useState<{
     request: NonNullable<typeof envRequest>;
@@ -455,7 +530,7 @@ function GameEditor({
   const currentEnv = envRequest && envResult?.request === envRequest ? envResult : null;
   // A manual refresh first reloads details and status, then starts preflight.
   // Keep blockers on the retained layout, but never carry over a passing badge.
-  const refreshingChecks = checksActive && Boolean(retained);
+  const refreshingChecks = checksActive && (refreshingEnvironment || Boolean(retained));
   const retainedEnv = refreshingChecks && envResult?.request.dir === game.dir &&
     envResult.request.id === preflightId ? envResult : null;
   const environmentStatus = currentEnv?.status ?? (refreshingChecks || envRequest ? "pending" : "idle");
@@ -464,7 +539,7 @@ function GameEditor({
     ? { ...originalDiagnostics, checks: displayEnv.checks }
     : originalDiagnostics, [originalDiagnostics, displayEnv]);
   const report = useMemo(() => diagnostics && diagnosticSummary(diagnostics), [diagnostics]);
-  const busy = operationBusy || undoing || !!retained;
+  const busy = operationBusy || undoing || !!retained || refreshingEnvironment;
   const gpu = status?.hardware?.gpu;
   const noNvidia = gpu?.nvidiaPresent === false;
   const statusError = statusRead?.error || (status && !status.ok && !status.cancelled && (status.message || t("未识别到可配置的游戏程序，请核对游戏目录。")));
@@ -472,7 +547,9 @@ function GameEditor({
   const loadingPanel = (tab === "graphics" || tab === "checks") && !status && !cancelledRead;
   const selectedSetup = details ? resolveSetup(details,setupSelection,status?.hardware) : null;
   const setSetupSelection = (setup: SetupSelection | null) => onEdit({setup});
-  const installedHotkey = selectedSetup?.exe && selectedSetup.installed ? routeHotkeys[selectedSetup.installed] : undefined;
+  const installedHotkey = selectedSetup?.exe && selectedSetup.installed
+    ? routeHotkeys[selectedSetup.installed === "mfg-scene-feed" && status?.graphicsRoute?.useOptiScaler
+      ? "xemfg-optiscaler" : selectedSetup.installed] : undefined;
   const hostStack = selectedSetup?.route === 'optiscaler';
   const selectedProtected = selectedSetup?.protectedGame ?? status?.launcherProtected;
   const route = selectedProtected ? "wuwa-proxy" : selectedSetup?.route;
@@ -484,7 +561,7 @@ function GameEditor({
   const runtimeSummary = useRuntimeSummary(runtime, active, runtimeTarget);
   const pendingExeLabel = runtimeSummary.running && runtime?.process?.exe && selectedExePath &&
     !sameExecutable(runtime.process.exe,selectedExePath,game.dir)
-    ? t("运行 {0} · 待应用 {1}", executableLabels(runtime.process.exe,selectedExePath,game.dir))
+    ? tWithLiterals("运行 {0} · 待应用 {1}", executableLabels(runtime.process.exe,selectedExePath,game.dir))
     : undefined;
   const snapshotKey = JSON.stringify([gamePathKey(game.dir), gamePathKey(runtimeTarget, game.dir)]);
   const modelScope = draftScopeKey(selectedExeKey, route);
@@ -494,7 +571,7 @@ function GameEditor({
   const pendingModel = editorDraft.components["dlss-nr"];
   const modelChanged = pendingModel !== undefined && (savedSelection === null || pendingModel !== (savedModel || ""));
   const catalog = useEngineLibrary(active && tab === 'graphics' && (presetOpen || !!status?.launcherProtected || encoreSelected ||
-    ['sm86','sm86-delta','xemfg','xemfg-optiscaler','mfg-scene-feed'].includes(selectedSetup?.route || '') || !!savedModel || !!pendingModel),refreshToken + revision);
+    ['sm86','sm86-delta','xemfg','xemfg-optiscaler','mfg-scene-feed',reno.route].includes(selectedSetup?.route || '') || !!savedModel || !!pendingModel),refreshToken + revision);
   const engineLibrary = useMemo(() => ({...catalog, data:catalog.data && versionProfile?.dir === game.dir
     ? {...catalog.data,profile:{selected:savedSelection || {},policies:versionProfile.policies}} : catalog.data}),
     [catalog.data,catalog.error,versionProfile,game.dir,savedSelection]);
@@ -577,7 +654,11 @@ function GameEditor({
   }
   const currentGraphics = status?.graphicsRoute?.route === graphicsRoute && sameExecutable(status?.graphicsRoute?.exePath,selectedSetup?.exe?.path) ? status?.graphicsRoute : undefined;
   const defaultSm86 = graphicsRoute?.startsWith("sm86") ? sm86Modes.defaultBuild(graphicsRoute) : undefined;
-  const graphicsValues = {...currentGraphics,...graphicsDraft};
+  const renoRoute = frameRoute === reno.route;
+  const graphicsValues = {...(renoRoute && !currentGraphics && selectedSetup?.exe?.renoDefaults), ...currentGraphics, ...graphicsDraft};
+  if (renoRoute) graphicsValues.neuralModelId ??= pinnedModel?.id || recommendedNeuralModelId(status?.neural, gpu?.architecture?.sm);
+  if (frameRoute === "mfg-scene-feed" && !currentGraphics && selectedSetup?.exe?.sceneFeedHost)
+    graphicsValues.useOptiScaler = true;
   if (defaultSm86) graphicsValues.buildId ??= currentGraphics && graphicsRoute ? graphicsRoute : defaultSm86;
   const intelOptions = [["",t("跟随推荐组合")],...(engineLibrary.data?.packages || [])
     .filter(p=>p.component==="xemfg-intel" && p.present && p.compatibility.gameSelectable).map(p=>[p.id,packageVersionLabel(p)])];
@@ -596,27 +677,53 @@ function GameEditor({
     .sort((a,b)=>Number(b.id===defaultSm86)-Number(a.id===defaultSm86));
   const missingBuild = graphicsRoute?.startsWith("sm86") && graphicsDraft?.buildId &&
     !sm86Builds.some(p=>p.id===graphicsDraft.buildId);
-  const sceneFeedPlan = frameRoute === "mfg-scene-feed" ? sceneFeedGpuPlan(gpu) : null;
+  const vulkan = selectedSetup?.target?.api === "vulkan";
+  const nativeVulkanDlss = vulkan && !!selectedSetup?.exe?.hasNativeDlss;
+  const hostedScene = frameRoute === "mfg-scene-feed" && !!graphicsValues.useOptiScaler;
+  const sceneFeedPlan = frameRoute === "mfg-scene-feed" ? sceneFeedGpuPlan(gpu, {vulkan, hosted:hostedScene}) : null;
   const sceneFeedVendor = sceneFeedPlan?.vendor ?? null;
-  const showSceneFeedIntel = frameRoute === "mfg-scene-feed" && sceneFeedVendor === "xemfg";
-  const requireSceneFeedStreamline = frameRoute === "mfg-scene-feed" && sceneFeedVendor === "nvidia";
+  const pluginVersion = (hostedScene || frameRoute === "xemfg-optiscaler")
+    ? selectedEngine(engineLibrary.data, "mfg-universal", graphicsDraft?.mfgPackageId,
+        currentGraphics?.providerVersion ? {version:currentGraphics.providerVersion} : undefined)?.version
+    : undefined;
+  const pluginOptions = pluginVersion ? {
+    managed: !selectedSetup?.exe?.xeMfgOptiHost || !!graphicsValues.upgradeHost,
+    bilingual: Object.hasOwn(MFG_BILINGUAL_HOST_PACKS, pluginVersion) && !(vulkan && pluginVersion === "1.8.0"),
+    unsupportedVersion: !supportsPluginSupplement(pluginVersion,selectedSetup?.target?.api),
+    supplement: pluginSupplementPlan(pluginVersion,selectedSetup?.target,
+      sceneFeedGpuPlan(gpu,{vulkan,hosted:true}).vendor === "nvidia"),
+  } : undefined;
+  const showSceneFeedIntel = frameRoute === "mfg-scene-feed" && !hostedScene && sceneFeedVendor === "xemfg";
+  const requireSceneFeedStreamline = frameRoute === "mfg-scene-feed" && sceneFeedVendor === "nvidia" && !nativeVulkanDlss;
+  const sceneConstraints = {sceneFeed:true, vulkan, pairedHost:hostedScene};
   const selectedSceneFeedPkg = frameRoute === "mfg-scene-feed"
     ? (graphicsDraft?.mfgPackageId !== undefined ? graphicsDraft.mfgPackageId : currentGraphics?.mfgPackageId)
     : undefined;
   const missingIntel = (frameRoute==="xemfg" || showSceneFeedIntel) && graphicsDraft?.intelPackageId && !intelOptions.some(([id])=>id===graphicsDraft.intelPackageId);
   const missingProvider = (frameRoute==="xemfg" || frameRoute==="xemfg-optiscaler") && graphicsDraft?.mfgPackageId &&
-    !selectableEngines(engineLibrary.data,"mfg-universal",true).some(p=>p.id===graphicsDraft.mfgPackageId);
+    !selectableEngines(engineLibrary.data,"mfg-universal",{xeMfg:true, vulkan, pairedHost:frameRoute === "xemfg-optiscaler"}).some(p=>p.id===graphicsDraft.mfgPackageId);
   const sceneFeedReadyPackages = frameRoute === "mfg-scene-feed"
-    ? selectableEngines(engineLibrary.data, "mfg-universal", false, true, requireSceneFeedStreamline)
+    ? selectableEngines(engineLibrary.data, "mfg-universal", {...sceneConstraints, requireStreamline:requireSceneFeedStreamline})
     : [];
   const hasIncompleteRtxSceneFeedPackage = requireSceneFeedStreamline && !sceneFeedReadyPackages.length &&
-    selectableEngines(engineLibrary.data, "mfg-universal", false, true, false).length > 0;
+    selectableEngines(engineLibrary.data, "mfg-universal", sceneConstraints).length > 0;
   const missingSceneFeedProvider = frameRoute==="mfg-scene-feed" && !sceneFeedPlan?.reason && (
     !selectedSceneFeedPkg ||
     !sceneFeedReadyPackages.some(p=>p.id===selectedSceneFeedPkg)
   );
   const unavailableChoice = UNAVAILABLE_COMPONENT_CHOICE;
-  const graphicsIssue = selectedSetup?.graphicsIssue || sceneFeedPlan?.reason || (missingSceneFeedProvider &&
+  const needsVulkanHostUpgrade = vulkan && (hostedScene || frameRoute === "xemfg-optiscaler") &&
+    selectedSetup?.exe?.xeMfgVulkanUpgrade && !graphicsValues.upgradeHost;
+  const missingReno = renoRoute && graphicsValues.renoPackageId && graphicsValues.renoPackageId !== reno.legacyPack &&
+    !renoPackages(engineLibrary.data).some(pkg => pkg.id === graphicsValues.renoPackageId);
+  const renoIssue = renoRoute && (
+    (graphicsValues.milesRuntimePair && !reno.canPair(selectedSetup?.target) &&
+      "无法核实 Steam 版迈尔斯的原生 DLSS-G 与 Streamline 配套文件。") ||
+    (selectedSetup?.target?.legacyStreamline && graphicsValues.addFrameGeneration && "已有 Streamline 1.x，无法添加帧生成。") ||
+    (graphicsValues.entry && graphicsValues.entry !== "auto" && !reno.entriesFor(selectedSetup?.target).includes(graphicsValues.entry)
+      && "RenoDX 入口与当前图形 API 不匹配。"));
+  const graphicsIssue = selectedSetup?.graphicsIssue || sceneFeedPlan?.reason || renoIssue ||
+    (needsVulkanHostUpgrade && "Vulkan 需要 1.8.1 配套宿主。请选择 1.8.1 引擎并勾选「同步更新已识别的 OptiScaler 宿主」。") || (missingSceneFeedProvider &&
     (!selectedSceneFeedPkg
       ? hasIncompleteRtxSceneFeedPackage
         ? "当前包缺少 RTXMFG-Streamline 配套文件。RTX 场景输入需要完整的 MFG Unlocker 官方发布包。"
@@ -624,7 +731,7 @@ function GameEditor({
           ? "请选择含 3 个 RTXMFG-Streamline 配套文件的已核验 MFG Unlocker 完整包。"
           : "请选择支持场景输入的已核验 MFG Unlocker 组件包。"
       : (engineLibrary.data ? unavailableChoice : engineLibrary.error || "读取游戏配置…"))) ||
-    ((missingBuild || missingIntel || missingProvider) &&
+    ((missingBuild || missingIntel || missingProvider || missingReno) &&
     (engineLibrary.data ? unavailableChoice : engineLibrary.error || "读取游戏配置…")) || undefined;
   if (missingIntel) intelOptions.push([graphicsDraft!.intelPackageId!,t(unavailableChoice)]);
   const anrNeuralIssue = graphicsRoute === 'anr' && status?.ok
@@ -632,6 +739,7 @@ function GameEditor({
   const fixedXeMfg = currentGraphics?.enabled === true && currentGraphics.dynamic === false;
   const nextGraphicsDrafts = (patch:GraphicsRouteSettings, replace = false) =>
     normalizeGraphicsDrafts({
+      existingBilingualHost:selectedSetup?.exe?.xeMfgBilingualHost,
       editorGraphics: editorDraft.graphics,
       graphicsKey,
       graphicsDraft,
@@ -681,11 +789,17 @@ function GameEditor({
   const savedEncore = editorDraft.encore?.[encoreKey];
   const encoreDraft = resolveEncoreDraft({ savedEncore, encoreBase, modelChoice, replacement, savedModel });
   const externalXe = selectedProtected && status?.mfg?.currentConfig?.settings?.xemfgStandalone === 1;
-  const selectedMode = graphicsRoute || externalXe || noNvidia ? "off" : encoreSelected ? encoreDraft.mfgMode
+  const renoFramesOff = renoRoute && graphicsValues.addFrameGeneration && graphicsValues.sceneFrameGeneration === false &&
+    graphicsValues.renoPackageId !== reno.legacyPack && reno.canAddDlss(selectedSetup?.target) &&
+    (!graphicsValues.renoPackageId || renoPackages(engineLibrary.data).some(p=>p.id===graphicsValues.renoPackageId && p.version===reno.latestVersion));
+  const selectedMode = renoRoute && !noNvidia
+    ? graphicsValues.renoEngine === "cuda" || renoFramesOff ? "off" : graphicsValues.dynamic ? "dynamic"
+      : graphicsValues.multiplier ? "x"+graphicsValues.multiplier : "follow"
+    : graphicsRoute || externalXe || noNvidia ? "off" : encoreSelected ? encoreDraft.mfgMode
     : !selectedProtected && (!supportsMfg(selectedSetup?.target) || selectedSetup?.target?.classicMfgIssue) ? "off"
     : !targetInspected ? drafts[game.dir]?.mfgMode || "off"
     : draft?.mfgMode || "off";
-  const dlssG = /^(x[2-6]|dynamic)$/.test(selectedMode);
+  const dlssG = /^(x[2-6]|dynamic)$/.test(selectedMode) || (renoRoute && selectedMode === "follow");
   const targetChecks = useGraphicsPreflight(
     active && !retained && (tab === "graphics" || tab === "checks") && !!status?.ok && !protectedSubtarget,
     details?.targetPreflightId, selectedSetup?.exe ? details?.exes?.indexOf(selectedSetup.exe) ?? -1 : -1,
@@ -784,7 +898,7 @@ function GameEditor({
     setDraft(game.dir, nextGameDraft);
   };
   const presetRoute = selectedProtected ? "wuwa-proxy" : selectedSetup?.route || "";
-  const hostManaged = graphicsRoute === "optifg" || graphicsRoute === "xemfg-optiscaler";
+  const hostManaged = hostedScene || graphicsRoute === "optifg" || graphicsRoute === "xemfg-optiscaler";
   const gameManagedXeMfg = graphicsRoute === "xemfg" && graphicsDraft?.multiplier == null && !!currentGraphics && !fixedXeMfg;
   const pendingPresetModel = pendingModel ? packageModel(pendingModel).model : undefined;
   const presetSettings = serializePresetSettings({
@@ -843,6 +957,23 @@ function GameEditor({
     onEdit(restored.editorPatch);
   };
   const refresh = () => invalidateGameInspection(game.dir);
+  const refreshDiagnostics = async () => {
+    if (busy || !checksActive) return;
+    const request = ++diagnosticRequest.current;
+    const bridge = getBridge();
+    // The new inspection revision is the single trigger for gamePreflight.
+    // Its display provider already queries the monitor for the current window.
+    try {
+      setRefreshingEnvironment(true);
+      await Promise.allSettled([
+        bridge.enhancedHardware?.(true, false),
+        bridge.getEnvironment?.({ forceRefresh: true }),
+      ]);
+      if (request === diagnosticRequest.current) refresh();
+    } finally {
+      if (request === diagnosticRequest.current) setRefreshingEnvironment(false);
+    }
+  };
   const runDeployment = async (operation: DeploymentOperation, exe?: string, appliedRoute?: string) => {
     let changesFiles = false;
     const ok = await run(async token => {
@@ -878,6 +1009,7 @@ function GameEditor({
     const exe = selectedSetup?.exe;
     if (!graphicsRoute || !exe || !status?.ok || graphicsIssue || (anrNeuralIssue && graphicsValues.neural)) return;
     const payload = buildGraphicsApplyPayload({
+      pluginOptions,
       graphicsRoute,
       graphicsDraft,
       currentGraphics,
@@ -1108,6 +1240,7 @@ function GameEditor({
   const footerActionsRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
   const [compactFooter, setCompactFooter] = useState(false);
+  const measuredFooter = useRef<{ footer: HTMLDivElement; viewport: string }>(null);
   const footerExe = selectedSetup?.exe?.rel || selectedExePath || "";
   const fileNameAt = Math.max(footerExe.lastIndexOf("/"), footerExe.lastIndexOf("\\")) + 1;
   useLayoutEffect(() => {
@@ -1117,24 +1250,31 @@ function GameEditor({
     // measure the visible page again, before its first frame is painted.
     const update = () => {
       const width = footer.clientWidth;
-      if (width) setCompactFooter(width <= 720);
+      if (width) {
+        measuredFooter.current = { footer, viewport: detailViewport() };
+        setCompactFooter(width <= 720);
+      }
     };
-    update();
+    const previous = measuredFooter.current;
+    if (previous?.footer !== footer || previous.viewport !== detailViewport()) update();
     const observer = new ResizeObserver(update);
     observer.observe(footer);
     return () => observer.disconnect();
   }, [active]);
-  const focusAfterFooterChange = (target: { current: HTMLButtonElement | null }) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => target.current?.focus({ preventScroll: true })));
+  const focusAfterFooterChange = (next: () => HTMLButtonElement | null | undefined) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      // Restore a removed action only if focus was lost. In the meantime the
+      // user may already have moved to a slider, a different tab or a dialog.
+      if (document.activeElement === document.body) next()?.focus({ preventScroll: true });
+    }));
   };
   // Undo can also switch the selected route and replace its entire action set.
-  const focusApplyBarAction = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+  const focusApplyBarAction = () => focusAfterFooterChange(() => {
     const actions = footerActionsRef.current;
-    const target = actions?.querySelector<HTMLButtonElement>("button.primary:enabled") ||
+    return actions?.querySelector<HTMLButtonElement>("button.primary:enabled") ||
       actions?.querySelector<HTMLButtonElement>("button:enabled:not([aria-haspopup])") ||
       actions?.querySelector<HTMLButtonElement>("button:enabled");
-    target?.focus({ preventScroll: true });
-  }));
+  });
   const [launchRevision, setLaunchRevision] = useState(0);
   const [launching, setLaunching] = useState(false);
   const lastAppliedAt = lastApply && selectedSetup?.ownsInstall && !setupPending &&
@@ -1195,17 +1335,25 @@ function GameEditor({
     setVerificationTarget(section);
   };
   const launchButton = (verifyAfterLaunch: boolean) => (
-    <button className="launch-button" data-secondary={previewIsPrimary || undefined}
+    <GlassButton
+      size="sm"
+      variant={previewIsPrimary ? "clear" : "tinted"}
+      className="launch-button"
+      data-secondary={previewIsPrimary || undefined}
       disabled={launchDisabled}
-      onClick={async () => { if (await launchSelectedGame() && verifyAfterLaunch) openVerification("output"); }}>
-      <Play size={14} className="launch-play-icon" fill="currentColor" strokeWidth={0} aria-hidden="true" />
+      icon={<Play size={14} className="launch-play-icon" fill="currentColor" strokeWidth={0} aria-hidden="true" />}
+      onClick={async () => { if (await launchSelectedGame() && verifyAfterLaunch) openVerification("output"); }}
+    >
       {t("启动游戏")}
-    </button>
+    </GlassButton>
   );
-  const presetButton = <button disabled={busy || !status?.ok || !presetRoute}
+  const presetButton = <GlassButton size="sm" disabled={busy || !status?.ok || !presetRoute}
+    title={!status?.ok ? t("读取游戏配置…") : !presetRoute ? t("先选择安装方式或路线") : undefined}
+    onClick={() => setPresetOpen(true)}>{t("配置预设")}</GlassButton>;
+  const presetMenuItem = <button disabled={busy || !status?.ok || !presetRoute}
     title={!status?.ok ? t("读取游戏配置…") : !presetRoute ? t("先选择安装方式或路线") : undefined}
     onClick={() => setPresetOpen(true)}>{t("配置预设")}</button>;
-  const menuPreset = compactFooter && !protectedSubtarget ? presetButton : null;
+  const menuPreset = compactFooter && !protectedSubtarget ? presetMenuItem : null;
   const [componentBar, setComponentBar] = useState<{ canPreview: boolean; revalidating?: boolean; blockedReason?: string; hasRollback: boolean; canRollback: boolean; overrides: number }>({
     canPreview: false,
     revalidating: false,
@@ -1247,7 +1395,8 @@ function GameEditor({
   }, [game.dir, status, details, pendingTarget, onDirtyChange]);
   const editorBody = (
     <div className="game-detail-body" data-refreshing={!!retained || undefined}>
-      <div className="game-overview">
+      <div className="game-overview" data-glass-host="">
+        <GlassLayer surface="frosted" swell={false} />
         <div className="game-detail-top">
           <div className="game-identity">
             <Artwork game={game} layout="banner" large onImageReady={updateTint} />
@@ -1258,40 +1407,26 @@ function GameEditor({
               </div>
               <p className="path">
                 <span title={game.dir}>{game.dir}</span>
-                <button
-                  className="icon-button"
-                  aria-label={t("复制游戏目录")}
-                  data-tooltip={t("复制路径")}
-                  onClick={() => {
-                    void getBridge()
-                      .copyText(game.dir)
-                      .then((done) =>
-                        message(done ? t("已复制路径") : t("复制失败"), done ? "ok" : "error"),
-                      )
-                      .catch((e) => message(errorText(e), "error"));
-                  }}
-                >
-                  <Copy size={13} />
-                </button>
+                <PathCopy value={game.dir} label="复制游戏目录" message={message}/>
               </p>
             </div>
           </div>
           <div className="game-actions">
             {onToggleFavorite && (
-              <button
-                type="button"
-                ref={favoriteButton}
-                className="icon-button favorite-button"
+              <GlassButton
+                size="sm"
+                className="icon-button favorite-button w-8! px-0!"
                 aria-pressed={Boolean(game.favorite)}
                 aria-label={t(game.favorite ? "取消收藏" : "收藏置顶")}
                 data-tooltip={t(game.favorite ? "取消收藏" : "收藏置顶")}
                 onClick={() => onToggleFavorite(game.dir)}
               >
-                <Star size={16} />
-              </button>
+                <Star ref={favoriteStar} size={16} fill={game.favorite ? "currentColor" : "none"} />
+              </GlassButton>
             )}
-            <button
-              className="icon-button"
+            <GlassButton
+              size="sm"
+              className="icon-button w-8! px-0!"
               aria-label={t("打开游戏目录")}
               data-tooltip={t("打开游戏目录")}
               onClick={() => {
@@ -1300,8 +1435,8 @@ function GameEditor({
                   .catch((e) => message(errorText(e), "error"));
               }}
             >
-              <FolderOpen />
-            </button>
+              <FolderOpen size={16} />
+            </GlassButton>
             {launchButton(false)}
           </div>
         </div>
@@ -1331,15 +1466,28 @@ function GameEditor({
             <i /><span>{pendingExeLabel || runtimeSummary.label}</span>
           </span>
         </div>
+        {game.hidden && (
+          <div className="game-hidden-banner" role="status">
+            <span>
+              <EyeOff size={15} aria-hidden="true" />
+              {t("此游戏已隐藏，不会出现在常规游戏列表与首页中。")}
+            </span>
+            {onUnhide && (
+              <GlassButton size="sm" icon={<Eye size={14} />} disabled={operationBusy} onClick={() => onUnhide(game)}>
+                {t("恢复显示")}
+              </GlassButton>
+            )}
+          </div>
+        )}
         {antiCheatWarning && <div className="game-anti-cheat-note" id={`${panelId}-anti-cheat`} hidden={!showAntiCheatNote}>
           <strong>{t("关于此游戏")}</strong>
           <p>{antiCheatNames.length > 0
-            ? t("检测到反作弊组件：{0}。", [antiCheatNames.join(locale() === "en-US" ? ", " : "、")])
+            ? tWithLiterals("检测到反作弊组件：{0}。", [antiCheatNames.join(locale() === "en-US" ? ", " : "、")])
             : t("此游戏有反作弊提示。")}{" "}{t("安装第三方 DLL 或叠加层前，请确认该游戏允许使用这些组件。")}</p>
         </div>}
       </div>
       <div className="tabs" role="tablist" aria-label={displayGameName(game,locale())} onKeyDown={(e) => {
-        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+        if (e.altKey || e.ctrlKey || e.metaKey || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
         const tabs = Array.from(e.currentTarget.querySelectorAll("button"));
         const from = tabs.indexOf(e.target as HTMLButtonElement);
         if (from < 0) return;
@@ -1349,8 +1497,8 @@ function GameEditor({
         tabs[next].focus();
         tabs[next].click();
       }}>
-        <div className="tabs-capsule" role="presentation">
-          <SlidingPill activeSelector='[role="tab"][aria-selected="true"]' activeKey={verificationTarget ?? tab} dragAxis="horizontal" revealInline />
+        <div ref={tabStrip} className="tabs-capsule relative isolate rounded-full" data-glass-host="" role="presentation">
+          <GlassNavTrack value={tab} />
           {[
             {
               id: "graphics",
@@ -1392,6 +1540,9 @@ function GameEditor({
               key={id}
               onClick={() => { setFocusFixedModel(false); setVerificationTarget(null); setTab(id); }}
             >
+              {tab === id && (
+                <NavHighlight />
+              )}
               <Icon size={14} aria-hidden="true" />
               <span>
                 <span className="tab-full">{label}</span>
@@ -1424,16 +1575,16 @@ function GameEditor({
                   ])}
                 </p>
               </div>
-              <button
-                type="button"
-                className="primary"
+              <GlassButton
+                size="sm"
+                variant="tinted"
                 disabled={busy}
                 onClick={() => {
                   void run((token) => getBridge().reshadeEarlyLoad(game.dir, token));
                 }}
               >
                 {t("提前加载插件")}
-              </button>
+              </GlassButton>
             </div>
           )}
           {details && (status || failedRead) && <div className="game-setup-panel" hidden={tab !== "graphics"}>
@@ -1447,23 +1598,23 @@ function GameEditor({
               }} message={message} onUpdated={refresh} />
           </div>}
           {tab === "graphics" && detailRead?.error && <p className="error" role="alert">
-            {t(detailRead.error)} <button onClick={refresh}>{t("重试")}</button>
+            {t(detailRead.error)} <GlassButton size="sm" onClick={refresh}>{t("重试")}</GlassButton>
           </p>}
           {error && (
             <div className="error" role="alert">
               {t(error)}
-              <button onClick={refresh}>{t("重试")}</button>
+              <GlassButton size="sm" onClick={refresh}>{t("重试")}</GlassButton>
             </div>
           )}
           {cancelledRead && (tab === "graphics" || tab === "checks") && !failedRead && (
             <div className="warning-banner" role="status">
               <span>{t("本次游戏配置读取已取消，未修改任何文件。")}</span>
-              <button type="button" onClick={refresh}>{t("重新读取")}</button>
+              <GlassButton size="sm" onClick={refresh}>{t("重新读取")}</GlassButton>
             </div>
           )}
           {loadingPanel && !error && <GamePanelLoading text={t("读取游戏配置…")} />}
           {recovery?.error && tab === "graphics" &&
-            <p className="error" role="alert">{t(recovery.error)} <button onClick={refresh}>{t("重试")}</button></p>}
+            <p className="error" role="alert">{t(recovery.error)} <GlassButton size="sm" onClick={refresh}>{t("重试")}</GlassButton></p>}
           {protectedSubtarget && tab === "graphics" && <p className="error" role="alert">{t("请从鸣潮游戏目录打开独立加载器配置。")}</p>}
           {tab === "graphics" && pendingSetupIssue && status?.ok && draft && (
             <div className="graphics-stage" role="status">
@@ -1484,6 +1635,8 @@ function GameEditor({
               )}
             </div>
           )}
+          {/* A quick return while the next tab loads must still restart the diagnostics probe. */}
+          <Suspense key={tab} fallback={<GamePanelLoading text={t("读取游戏配置…")} />}>
           {status?.ok && !protectedSubtarget && tab === "graphics" && route && draft && (
             <fieldset disabled={busy}>
               {encoreSelected ? <EncorePanel value={encoreDraft} baseline={encoreBase} status={encoreStatus || status} engine={encoreEngine} hasNativeDlss={selectedSetup?.exe?.hasNativeDlss} issue={encoreIssue}
@@ -1510,6 +1663,7 @@ function GameEditor({
                 }} onApply={()=>void executeEncore()}/> : <>
               {frameRoute ? <FrameRouteSection
                 frameRoute={frameRoute}
+                onRefresh={refresh}
                 currentGraphics={currentGraphics}
                 optiFgInputs={selectedSetup?.target?.optiFgInputs}
                 gameSwitch={Boolean(gameSwitch)}
@@ -1520,9 +1674,11 @@ function GameEditor({
                 onRetryEngineLibrary={engineLibrary.retry}
                 onBrowseEngines={onBrowseEngines}
                 intelOptions={intelOptions}
-                xeMfgHostCurrent={selectedSetup?.exe?.xeMfgHostCurrent}
+                exe={selectedSetup?.target ?? selectedSetup?.exe}
+                requireStreamline={requireSceneFeedStreamline}
                 showIntel={frameRoute === "xemfg" || showSceneFeedIntel}
                 sceneFeedVendor={sceneFeedVendor}
+                pluginOptions={pluginOptions}
                 graphicsIssue={graphicsIssue}
                 graphicsBlocked={graphicsBlocked}
                 graphicsBlockedReason={graphicsBlockedReason}
@@ -1633,7 +1789,10 @@ function GameEditor({
                   deployedRoute: mfgPolicyRoute,
                   xeMfg: mfgFilterRoute === "xemfg" || mfgFilterRoute === "xemfg-optiscaler",
                   sceneFeed: mfgFilterRoute === "mfg-scene-feed",
-                  requireStreamline: mfgFilterRoute === "mfg-scene-feed" && gpu?.nvidiaPresent !== false,
+                  requireStreamline: mfgFilterRoute === "mfg-scene-feed" && gpu?.nvidiaPresent !== false && !nativeVulkanDlss,
+                  vulkan,
+                  pairedHost: mfgFilterRoute === "xemfg-optiscaler" ||
+                    (mfgFilterRoute === "mfg-scene-feed" && (hostedScene || !!installedGraphics?.useOptiScaler)),
                 },
                 encore: {
                   current: policyTarget ? installedEncoreEngine : undefined,
@@ -1698,10 +1857,7 @@ function GameEditor({
               pendingMode={pendingMode}
               environmentStatus={environmentStatus}
               busy={busy}
-              onRefresh={() => {
-                setEnvRefresh(value => value + 1);
-                refresh();
-              }}
+              onRefresh={refreshDiagnostics}
               onOpenGraphics={() => setTab("graphics")}
               onOpenComponents={() => setTab("components")}
               onFixEarlyLoad={() => {
@@ -1738,6 +1894,7 @@ function GameEditor({
               message={message}
             />
           )}
+          </Suspense>
           {tab === "graphics" && <SessionLog rows={logRows} clear={clearActivity} />}
         </div>
       </div>
@@ -1780,7 +1937,7 @@ function GameEditor({
           {tab === "graphics" && protectedSubtarget ? (
             <>
               <span className="apply-blocked">{t("当前程序与已部署目标不一致，请重新检测或恢复。")}</span>
-              <button className="primary" disabled={busy} onClick={refresh}>{t("重新检测文件")}</button>
+              <GlassButton variant="tinted" size="sm" disabled={busy} onClick={refresh}>{t("重新检测文件")}</GlassButton>
               <ActionMenu>
                 <button className="danger" disabled={busy || !recovery?.canRestore} onClick={()=>void restore()}>{t("一键卸载并恢复")}</button>
               </ActionMenu>
@@ -1788,16 +1945,16 @@ function GameEditor({
           ) : tab === "graphics" && graphicsRoute ? (
             <>
               {hasUnappliedGraphics && (
-                <button disabled={busy} onClick={() => {
+                <GlassButton size="sm" disabled={busy} onClick={() => {
                   void undoRouteGraphics().finally(focusApplyBarAction);
-                }}>{t("撤销")}</button>
+                }}>{t("撤销")}</GlassButton>
               )}
               {previewRoute ? (
-                <button className="primary" title={graphicsBlockedReason} disabled={busy || graphicsBlocked}
-                  onClick={()=>void executeGraphics()}>{t("预览并应用")}</button>
+                <GlassButton variant="tinted" size="sm" title={graphicsBlockedReason} disabled={busy || graphicsBlocked}
+                  onClick={()=>void executeGraphics()}>{t("预览并应用")}</GlassButton>
               ) : (
-                <button className="primary" disabled={busy}
-                  title={!status?.ok ? t("读取游戏配置…") : undefined} onClick={refresh}>{t("重新检测文件")}</button>
+                <GlassButton variant="tinted" size="sm" disabled={busy}
+                  title={!status?.ok ? t("读取游戏配置…") : undefined} onClick={refresh}>{t("重新检测文件")}</GlassButton>
               )}
               <ActionMenu>
                 {menuPreset}
@@ -1809,16 +1966,16 @@ function GameEditor({
           ) : tab === "graphics" && encoreSelected ? (
             <>
               {hasUnappliedGraphics && (
-                <button disabled={busy} onClick={() => {
+                <GlassButton size="sm" disabled={busy} onClick={() => {
                   void undoEncore().finally(focusApplyBarAction);
-                }}>{t("撤销")}</button>
+                }}>{t("撤销")}</GlassButton>
               )}
               {previewRoute ? (
-                <button className="primary" title={encoreIssue ? t(encoreIssue) : undefined} disabled={busy || !status?.ok || !!encoreIssue}
-                  onClick={()=>void executeEncore()}>{t("预览并应用")}</button>
+                <GlassButton variant="tinted" size="sm" title={encoreIssue ? t(encoreIssue) : undefined} disabled={busy || !status?.ok || !!encoreIssue}
+                  onClick={()=>void executeEncore()}>{t("预览并应用")}</GlassButton>
               ) : (
-                <button className="primary" disabled={busy}
-                  title={!status?.ok ? t("读取游戏配置…") : undefined} onClick={refresh}>{t("重新检测文件")}</button>
+                <GlassButton variant="tinted" size="sm" disabled={busy}
+                  title={!status?.ok ? t("读取游戏配置…") : undefined} onClick={refresh}>{t("重新检测文件")}</GlassButton>
               )}
               <ActionMenu>
                 {menuPreset}
@@ -1840,13 +1997,13 @@ function GameEditor({
           ) : tab === "components" ? (
             <>
               {componentPendingCount > 0 && (
-                <button disabled={busy} onClick={() => { onEdit({ components: {} }); focusAfterFooterChange(footerFallbackRef); }}>{t("撤销草稿")}</button>
+                <GlassButton size="sm" disabled={busy} onClick={() => { onEdit({ components: {} }); focusAfterFooterChange(() => footerFallbackRef.current); }}>{t("撤销草稿")}</GlassButton>
               )}
-              <button className={componentPendingCount > 0 ? "primary" : undefined}
+              <GlassButton size="sm" variant={componentPendingCount > 0 ? "tinted" : "clear"}
                 data-revalidating={componentBar.revalidating || undefined}
                 disabled={busy || !componentBar.canPreview}
                 title={busy ? t("正在处理…") : !componentBar.canPreview ? (componentBar.blockedReason || (!componentPendingCount && !componentBar.overrides ? t("当前没有可预览的版本变更") : t("当前组件版本选择不可用，请检查标记项"))) : undefined}
-                onClick={() => componentActionsRef.current.preview?.()}>{t("预览版本变更")}</button>
+                onClick={() => componentActionsRef.current.preview?.()}>{t("预览版本变更")}</GlassButton>
               <ActionMenu triggerRef={node => { footerFallbackRef.current = node; }}>
                 {componentBar.hasRollback && (
                   <button disabled={busy || !componentBar.canRollback} onClick={() => componentActionsRef.current.rollback?.()}>{t("回滚上次组件更新")}</button>
@@ -1855,13 +2012,16 @@ function GameEditor({
               </ActionMenu>
             </>
           ) : (
-            <button ref={footerFallbackRef} disabled={busy} onClick={exportDiagnostics}>
+            <GlassButton size="sm" ref={footerFallbackRef} disabled={busy} onClick={exportDiagnostics}>
               {t("导出诊断报告")}
-            </button>
+            </GlassButton>
           )}
         </div>
       </div>
+      <Suspense fallback={null}>
       {presetOpen && <PresetManager dir={game.dir} gameName={game.name} route={presetRoute} current={presetSettings} gameManaged={hostManaged || gameManagedXeMfg}
+        pluginSource={currentGraphics && (hostedScene || graphicsRoute === "xemfg-optiscaler") &&
+          pluginConfig.supports(currentGraphics.providerVersion) ? {installed:currentGraphics,draft:graphicsDraft} : undefined}
         library={engineLibrary.data} catalogError={engineLibrary.error} retryCatalog={engineLibrary.retry}
         onUndoComponents={id=>{
           setPresetOpen(false);
@@ -1887,6 +2047,7 @@ function GameEditor({
           }}
         />
       )}
+      </Suspense>
     </>
   );
 }

@@ -187,7 +187,7 @@ async function install(options) {
       gameDir, manifest, exePath, old, controlName, otherName, migrating, created: record.created,
     });
     const targetModFolder = cfgPaths.usesModFolder(selected);
-    const uiPlan = cfgPaths.planUiMigration({ local, old, prevEngine, targetModFolder });
+    const uiPlan = cfgPaths.planUiMigration({ manifest, local, old, prevEngine, targetModFolder });
     const migratedFrom = new Set(Array.isArray(old?.migratedFrom) ? old.migratedFrom : []);
     migratedFrom.delete(controlName);
     if (migrating && otherExists) migratedFrom.add(otherName);

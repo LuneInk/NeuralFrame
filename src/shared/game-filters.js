@@ -88,6 +88,12 @@
       !!matchedExecutable(game, needle);
   }
   function matches(game, filters = {}, newDlss = null) {
+    const visibility = filters.hidden || 'active';
+    if (visibility === 'only') {
+      if (!game.hidden) return false;
+    } else if (visibility !== 'all' && game.hidden) {
+      return false;
+    }
     const query = normalized(filters.query);
     if (query && !matchesQuery(game, query)) return false;
     if (filters.favorite === 'only' && !game.favorite) return false;

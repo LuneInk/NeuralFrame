@@ -93,7 +93,7 @@ async function withSynthetic180(t, root, options = {}) {
   const origByVersion = engines.byVersion;
 
   const syntheticMeta = {
-    version: '1.8.0',
+    version: options.version || '1.8.0',
     size: dllBytes.length,
     sha256: sha(dllBytes),
     verified: true,
@@ -109,6 +109,7 @@ async function withSynthetic180(t, root, options = {}) {
       xeMfgStreamline: true,
       modFolder: true,
       sceneFeed: true,
+      sceneFeedVulkan: options.version === '1.8.1',
       sceneFeedStreamline: true,
       xemfgOffFrame: true,
       blockHudless: true,
@@ -140,7 +141,7 @@ async function withSynthetic180(t, root, options = {}) {
     return origDescribe.call(engines, component, pkg, ...rest);
   };
   engines.byVersion = (component, version, expectedSha, ...rest) => {
-    if (component === 'mfg-universal' && version === '1.8.0' && expectedSha === syntheticMeta.sha256) {
+    if (component === 'mfg-universal' && version === syntheticMeta.version && expectedSha === syntheticMeta.sha256) {
       return { ...syntheticMeta };
     }
     return origByVersion.call(engines, component, version, expectedSha, ...rest);
@@ -161,7 +162,7 @@ async function withSynthetic180(t, root, options = {}) {
       'RTXMFG-Streamline/Streamline-3rd-party-licenses.md': lic2Path,
     }),
   };
-  const pkg = await lib.importPackage({ component: 'mfg-universal', version: '1.8.0', files: pkgFiles });
+  const pkg = await lib.importPackage({ component: 'mfg-universal', version: syntheticMeta.version, files: pkgFiles });
   return { userDataDir, payloadDir, lib, pkg, syntheticMeta, streamlineSpecs, intelSpecs };
 }
 
@@ -181,8 +182,19 @@ test('sceneFeedReason gates platforms/APIs strictly and never makes mfg-scene-fe
   assert.equal(routes.preferredAvailableRoute(['xemfg', 'mfg-scene-feed'], ''), 'xemfg');
   assert.equal(routes.preferredAvailableRoute(['anr', 'mfg-scene-feed'], ''), 'anr');
 
+  const vk = { ...dx12Ok, api: 'vulkan', apiLabel: 'Vulkan' };
+  assert.equal(routes.sceneFeedReason(vk), null);
+  assert.equal(routes.sceneFeedReason({...vk,hasNativeDlss:true}), null);
+  assert.ok(routes.componentRoutesFor(vk).includes('mfg-scene-feed'));
+  assert.ok(routes.sceneFeedReason({...vk,hasNativeDlssFg:true}));
+  assert.ok(routes.sceneFeedReason({...vk,hasGameStreamlineFg:true}));
+  assert.ok(routes.sceneFeedReason({...vk,hasNativeDlss:undefined}));
+  const existing = {...vk,hasOptiScalerConfig:true,sceneFeedHost:true,xeMfgOptiHost:'dx12'};
+  assert.match(routes.sceneFeedReason(existing),/加载入口/);
+  assert.equal(routes.sceneFeedReason({...existing,xeMfgVulkanUpgrade:true}),null);
+  assert.equal(routes.sceneFeedReason({...existing,xeMfgOptiHost:'dx12-vulkan'}),null);
+
   // Strict rejections
-  assert.ok(routes.sceneFeedReason({ ...dx12Ok, api: 'vulkan', apiLabel: 'Vulkan' }));
   assert.ok(routes.sceneFeedReason({ ...dx11Ok, api: 'd3d9', apiLabel: 'DirectX 9' }));
   assert.ok(routes.sceneFeedReason({ ...dx11Ok, apiLabel: 'DirectX 10' }));
   assert.ok(routes.sceneFeedReason({ ...dx11Ok, bitness: 32 }));
@@ -203,7 +215,10 @@ test('runtime-payload requiredPacks, sceneFeedGpuPlan, and preset-contract agree
   const arc = { gpuName: 'Intel Arc B580', nvidiaPresent: false };
   assert.equal(routes.sceneFeedGpuPlan({ name: rtx.gpuName, nvidiaPresent: rtx.nvidiaPresent }).vendor, 'nvidia');
   assert.equal(routes.sceneFeedGpuPlan({ name: amd.gpuName, nvidiaPresent: amd.nvidiaPresent }).vendor, 'xemfg');
-  assert.equal(routes.sceneFeedGpuPlan({ name: arc.gpuName, nvidiaPresent: arc.nvidiaPresent }).vendor, 'xemfg');
+  const intelGpu = { name: arc.gpuName, nvidiaPresent: arc.nvidiaPresent };
+  assert.equal(routes.sceneFeedGpuPlan(intelGpu).vendor, 'xemfg');
+  assert.match(routes.sceneFeedGpuPlan(intelGpu, {vulkan:true}).reason, /OptiScaler 插件模式/);
+  assert.equal(routes.sceneFeedGpuPlan(intelGpu, {vulkan:true,hosted:true}).reason, null);
 
   // Unknown, contradictory, or unsupported GPUs are consistently rejected
   for (const bad of [
@@ -256,9 +271,73 @@ test('runtime-payload requiredPacks, sceneFeedGpuPlan, and preset-contract agree
   assert.equal(parsed.route, 'mfg-scene-feed');
   assert.equal(parsed.settings.graphics.mfgPackageId, 'b'.repeat(64));
   assert.equal(parsed.settings.graphics.multiplier, 4);
+  const plugin = {...preset,settings:{graphics:{mfgPackageId:'b'.repeat(64),useOptiScaler:true}}};
+  assert.equal(presets.parsePreset(presets.encodePreset(plugin)).settings.graphics.useOptiScaler,true);
+  for (const mixed of [{multiplier:3},{intelPackageId:'c'.repeat(64)},{useOptiScaler:'true'}]) {
+    assert.throws(()=>presets.createPreset({...plugin,settings:{graphics:{...plugin.settings.graphics,...mixed}}}));
+  }
   assert.throws(() => presets.createPreset({
     name: 'Bad', gameName: 'G', route: 'mfg-scene-feed', settings: { graphics: { multiplier: 7 } },
   }));
+});
+
+test('Vulkan uses the verified 1.8.1 loader, detects an explicitly disabled bridge and never bypasses a foreign proxy',async t=>{
+  const root = temp(t);
+  const env = await withSynthetic180(t,root,{version:'1.8.1'});
+  const gameDir = path.join(root,'VK');
+  const exePath = writePe(path.join(gameDir,'game.exe'),{text:'vulkan-1.dll\0vkCreateInstance\0'});
+  const opts = {gameDir,exePath,payloadDir:env.payloadDir,userDataDir:env.userDataDir,
+    nvidiaPresent:true,gpuName:'NVIDIA GeForce RTX 4070',route:'mfg-scene-feed',bitness:64,
+    api:'vulkan',apiLabel:'Vulkan',target:{hasNativeDlss:false,hasNativeDlssFg:false,hasGameStreamlineFg:false},
+    graphics:{mfgPackageId:env.pkg.id}};
+  const proxy = path.join(gameDir,'winmm.dll');
+  const menu = path.join(gameDir,'RTX40MFG-UI.ini');
+  const original = '[SceneFeed]\r\nBridgeVulkan=0\r\nOptiDlssMode=Quality\r\n';
+  fs.writeFileSync(menu,original);
+  fs.writeFileSync(proxy,'other');
+  await assert.rejects(backends.install(opts),/winmm\.dll/);
+  assert.equal(fs.readFileSync(proxy,'utf8'),'other');
+  fs.unlinkSync(proxy);
+  await backends.install(opts);
+  assert.equal(digest(proxy),env.syntheticMeta.sha256);
+  assert.equal(fs.existsSync(path.join(gameDir,'version.dll')),false);
+  const state = sceneFeed.inspect(gameDir,backends.readManifest(gameDir),env.userDataDir);
+  assert.equal(state.filesPresent,true);
+  assert.equal(state.enabled,false);
+  assert.match(state.error,/BridgeVulkan=0/);
+  assert.equal(fs.readFileSync(path.join(gameDir,'MFG-Unlocker','RTX40MFG-UI.ini'),'utf8'),original);
+  await backends.restore(gameDir);
+  assert.equal(fs.readFileSync(menu,'utf8'),original);
+  assert.equal(fs.existsSync(proxy),false);
+});
+
+test('host selection uses reviewed binaries and only requires private Streamline for DLSSG presentation',async t=>{
+  const env = await withSynthetic180(t,temp(t),{version:'1.8.1'});
+  const route = 'mfg-scene-feed';
+  const target = {api:'vulkan',hasOptiScalerConfig:false};
+  const graphics = {mfgPackageId:env.pkg.id,useOptiScaler:true};
+  const config = {userDataDir:env.userDataDir,graphics,gpuName:'AMD Radeon RX 7800 XT',nvidiaPresent:false};
+  const required = (changes,extra={})=>runtimePayload.requiredPacks({route,config:{...config,...extra},target:{...target,...changes}});
+  const paired = require('../src/core/mfg-host');
+  const base = ['mfg-license','xemfg-opti-host-181','mfg-opti-runtime'];
+  assert.deepEqual(required({}),[...base,'sl-modern','fg-modern']);
+  assert.deepEqual(required({api:'dxgi'}),base);
+  assert.deepEqual(required({api:'dxgi',hasOptiScalerConfig:true,xeMfgOptiHost:'dx12'}),['mfg-license']);
+  assert.deepEqual(required({api:'dxgi',hasOptiScalerConfig:true},{managedHost:{original:null}}),base);
+  const plan = overrides=>Object.fromEntries(paired.frameFields({
+    api:'dxgi',version:'1.8.1',vendor:'nvidia',sceneFeed:true,...overrides,
+  }).map(([,key,value])=>[key,value]));
+  assert.deepEqual(plan({provider:'AUTO'}),{LoadAsiPlugins:'true',FGInput:'Plugin',CustomFGInput:'MFGUnlocker',
+    FGOutput:'DLSSG',FGNvngxReplacement:'None'});
+  assert.equal(plan({version:'1.8.0',provider:'auto'}).FGNvngxReplacement,undefined);
+  assert.equal(plan({provider:'MFGUnlocker'}).FGNvngxReplacement,undefined);
+  assert.equal(plan({provider:'FFX'}).FGNvngxReplacement,undefined);
+  assert.equal(plan({api:'vulkan',output:'XeFG'}).FGNvngxReplacement,'MFGUnlocker');
+  assert.equal(plan({vendor:'xemfg'}).FGOutput,'XeFG');
+  assert.equal(plan({vendor:'xemfg',api:'vulkan'}).FGNvngxReplacement,'MFGUnlocker');
+  assert.equal(plan({vendor:'xemfg',api:'vulkan',sceneFeed:false,version:'1.7.2'}).FGOutput,'XeFG');
+  assert.equal(paired.forEngine('1.8.2'),undefined);
+  assert.ok(paired.runtime.files.every(f=>!/\.(?:exe|cmd|bat|ps1|asi)$|OptiScaler\.dll$/i.test(f.path)));
 });
 
 test('mfg-scene-feed backend installs RTX Streamline path on DX11/DX12, supports preview/drift/reapply/restore, and preserves player files', async t => {
@@ -502,8 +581,10 @@ test('mfg-scene-feed enforces real scan veto (32-bit/Vulkan stale config), previ
   // 1b. Stale 64-bit DX12 config (and forced apiOverride='d3d12') when real EXE is Vulkan -> vetoed with zero writes
   const dirVk = path.join(root, 'StaleVk');
   const exeVk = writePe(path.join(dirVk, 'game.exe'), { text: 'vulkan-1.dll\0vkCreateInstance\0' });
-  await assert.rejects(backends.install(makeOpts(dirVk, exeVk)), /DirectX 11 或 DirectX 12/);
-  await assert.rejects(backends.install(makeOpts(dirVk, exeVk, { apiOverride: 'd3d12' })), /DirectX 11 或 DirectX 12/);
+  await assert.rejects(backends.install(makeOpts(dirVk, exeVk)), /渲染 API/);
+  await assert.rejects(backends.install(makeOpts(dirVk, exeVk, {api:'vulkan',apiLabel:'Vulkan'})), /1\.8\.1/);
+  assert.equal(fs.existsSync(path.join(dirVk, 'winmm.dll')),false);
+  await assert.rejects(backends.install(makeOpts(dirVk, exeVk, { apiOverride: 'd3d12' })), /渲染 API/);
   assert.equal(fs.existsSync(path.join(dirVk, 'version.dll')), false);
 
   // 1c. Preview -> apply when EXE is replaced between preview and commit (both Vulkan swap & different DX12 EXE)

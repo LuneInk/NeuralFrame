@@ -457,3 +457,14 @@ test('describeRouteSharedRuntimes explicitly scopes every classic and optional r
   assert.equal(describeRouteSharedRuntimes('optiscaler', false)?.runtimes.join(','), 'nvngx_dlssg.dll');
   assert.equal(describeRouteSharedRuntimes('feeder', false)?.runtimes.join(','), 'nvngx_dlss.dll,Feeder,nvngx_dlssg.dll');
 });
+
+test('RenoDX scene-only mode does not present a pending multiplier as active', () => {
+  const exe=baseExe({hasNativeDlss:false,hasNativeDlssFg:false});
+  const route='mfg-renodx-standalone';
+  const summary=graphics=>buildSetupSummary({exe,target:exe,activeRoute:route,installed:route,
+    details:baseDetails({installedRoute:route}),status:baseStatus({graphicsRoute:{
+      route,exePath:exe.path,filesPresent:true,enabled:true,multiplier:4,addFrameGeneration:true}}),
+    inspectedTarget:true,setupPending:false,summaryContext:{graphics}});
+  assert.equal(summary({sceneFrameGeneration:false}).items[2].value,'中间帧已关闭');
+  assert.match(summary({sceneFrameGeneration:false,renoPackageId:'mfg-renodx-standalone-200'}).items[2].value,/4×/);
+});

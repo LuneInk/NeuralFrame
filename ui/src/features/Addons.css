@@ -1,3 +1,4 @@
+@layer legacy {
 .addon-replace-preview {
   display: inline-flex;
   align-items: center;
@@ -20,4 +21,5 @@
 
 :root[data-safe-graphics="true"] .addon-replace-preview {
   background: var(--surface);
+}
 }

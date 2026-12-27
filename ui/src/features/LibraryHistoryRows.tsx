@@ -3,7 +3,7 @@ import { ChevronDown } from "lucide-react";
 import { t } from "../i18n";
 import type { LibraryVersion } from "./libraryCatalog";
 
-// The pinned or first matching version is already rendered by the group header.
+// The group header already renders the first matching release.
 const batchSize = 12;
 
 export function LibraryHistoryRows({ versions, initialRows = batchSize, renderRow, reveal, exiting }: {

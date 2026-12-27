@@ -4,7 +4,7 @@ const {launchFixture, openGamePresets} = require('../test/fixtures/launch-electr
 const {MODEL_DATABASE} = require('../src/core/neural-models');
 
 const button = (page, name) => page.getByRole('button', {name, exact:true});
-const navigate = (page, name) => button(page.getByRole('navigation'), name).click();
+const navigate = (page, name) => page.getByRole('navigation').getByRole('tab', {name, exact:true}).click();
 const lastRequest = page => page.evaluate(() => window.qa.audit().requests.at(-1));
 
 async function partialApply(page) {
@@ -70,7 +70,7 @@ async function undoOneExecutable(page) {
   await routes.locator('[data-route="native"]').click();
   await select(/^Alt\\/);
   await undo.click();
-  await expect(target).toHaveAttribute('data-value', 'D:\\QA\\New\\game.exe');
+  await expect(target).toHaveText(/^game\.exe /);
   await expect(routes).toHaveAttribute('data-value', 'native');
 }
 
@@ -88,10 +88,14 @@ async function lateModelPin(page) {
   }, MODEL_DATABASE);
   await navigate(page, '游戏');
   const model = page.getByRole('combobox', {name:'神经渲染模型', exact:true});
-  await expect(model).toHaveAttribute('data-value', MODEL_DATABASE[0].id);
-  await model.press('Home');
+  await expect(model).toContainText(MODEL_DATABASE[0].id);
   await model.press('Enter');
-  await expect(model).toHaveAttribute('data-value', '310.9.16');
+  const latest = page.getByRole('option',{name:/310\.9\.16\.0.*RankFTW/});
+  await expect(latest).toBeEnabled();
+  await page.keyboard.press('Home');
+  await expect(latest).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(model).toContainText('310.9.16');
   await page.evaluate(() => window.qa.finishGameRead('selection'));
   await expect(page.locator('.component-sync-note')).toContainText('确认后将清除旧组件指定');
   await openGamePresets(page);
@@ -104,15 +108,15 @@ async function lateModelPin(page) {
   assert.equal(saved.components['dlss-nr'], undefined);
   await button(dialog, '关闭').last().click();
   await button(page.locator('.apply-bar'), '撤销').click();
-  await expect(model).toHaveAttribute('data-value', MODEL_DATABASE[0].id);
+  await expect(model).toContainText(MODEL_DATABASE[0].id);
   await openGamePresets(page);
   await button(dialog.locator('.preset-row').filter({hasText:'延迟读取模型'}), '应用').click();
   const review = page.getByRole('dialog', {name:'载入草稿前核对', exact:true});
   await expect(review).toContainText('old-pin');
   await expect(review).toContainText('恢复默认选择');
-  await expect(page.locator('[aria-label="神经渲染模型"][role="combobox"]')).toHaveAttribute('data-value', MODEL_DATABASE[0].id);
+  await expect(model).toContainText(MODEL_DATABASE[0].id);
   await button(review, '载入草稿').click();
-  await expect(model).toHaveAttribute('data-value', '310.9.16');
+  await expect(model).toContainText('310.9.16');
 }
 
 async function encoreHiddenScale(page) {
@@ -125,7 +129,7 @@ async function encoreHiddenScale(page) {
   const scale = page.getByRole('spinbutton', {name:'NR 分辨率比例（33–100%）'});
   const baseline = Number(await scale.inputValue());
   await scale.fill('');
-  await expect(page.getByRole('alert')).toContainText('NR 分辨率比例必须是');
+  await expect(page.locator('.error[role="alert"]')).toContainText('NR 分辨率比例必须是');
   await page.getByRole('combobox', {name:'NR 工作分辨率'}).click();
   await page.getByRole('option', {name:'跟随渲染分辨率'}).click();
   await expect(scale).toHaveCount(0);

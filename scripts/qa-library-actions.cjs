@@ -7,7 +7,7 @@ const { expect } = require('@playwright/test');
 const { launchFixture } = require('../test/fixtures/launch-electron.cjs');
 
 const button = (scope, name) => scope.getByRole('button', {name, exact:true});
-const navigate = (page, name) => button(page.getByRole('navigation'), name).click();
+const navigate = (page, name) => page.getByRole('navigation').getByRole('tab', {name, exact:true}).click();
 const settle = page => page.evaluate(() => new Promise(resolve =>
   requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
@@ -111,30 +111,27 @@ async function addons(page) {
   assert.equal(await page.evaluate(() => window.qa.audit().addonToggles.length), 1);
 }
 
-async function hardware(page) {
+async function backgroundOverlaysAndRecheck(page) {
   await navigate(page, '设置');
   const settings = page.locator('.settings-page');
-  await settings.getByRole('tab', {name:'硬件信息'}).click();
-  const panel = settings.locator('.hardware-settings'), time = panel.locator('.hardware-checked-at');
-  await expect(panel).toContainText('60 Hz');
-  const initial = await time.innerText();
-  await page.evaluate(() => window.qa.holdGameRead('hardware'));
-  await button(panel, '强制刷新').click();
-  await expect(panel).toContainText('当前显示上次读数');
-  await expect(panel).toContainText('60 Hz');
-  await page.evaluate(() => window.qa.finishGameRead('hardware'));
-  await expect(panel).toContainText('165 Hz');
-  await expect(time).not.toHaveText(initial);
-  const current = await time.innerText();
-  await page.evaluate(() => window.qa.setHardwareFailure(true));
-  await button(panel, '强制刷新').click();
-  await expect(panel).toContainText('已保留上次成功检测读数');
-  await expect(panel).toContainText('165 Hz');
-  await expect(time).toHaveText(current);
-  await page.evaluate(() => window.qa.setHardwareFailure(false));
-  await button(panel, '重试').click();
-  await expect(panel.getByRole('alert')).toHaveCount(0);
-  assert.equal(await page.evaluate(() => window.qa.audit().forcedHardware), 3);
+  await expect(settings.getByRole('tab', {name:'硬件信息'})).toHaveCount(0);
+  await navigate(page, '叠加层');
+  const overlayCheck = page.getByRole('region', {name:'后台第三方叠加层检查', exact:true});
+  await expect(overlayCheck).toBeVisible();
+  await page.evaluate(() => window.qa.setBackgroundOverlays({status:'ok', loaded:[], background:['RTSS', 'Discord']}));
+  await button(overlayCheck, '手动检查后台程序').click();
+  await expect(overlayCheck).toContainText('检测到 2 个后台叠加层相关程序');
+  await expect(overlayCheck).toContainText('RTSS');
+  await expect(overlayCheck).toContainText('Discord');
+  await page.evaluate(() => window.qa.setBackgroundOverlays({status:'ok', loaded:[], background:[]}));
+  await button(overlayCheck, '手动检查后台程序').click();
+  await expect(overlayCheck).toContainText('未检测到常见第三方叠加层后台程序');
+  assert.equal(await page.evaluate(() => window.qa.audit().backgroundOverlayChecks), 2);
+  await navigate(page, '游戏');
+  await page.getByRole('tab', {name:'兼容与显存', exact:true}).click();
+  await page.locator('.checks-panel .section-toolbar').getByRole('button', {name:'重新检查', exact:true}).click();
+  await expect.poll(() => page.evaluate(() => window.qa.audit().forcedHardware || 0)).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => page.evaluate(() => window.qa.audit().forcedEnvironment || 0)).toBeGreaterThanOrEqual(1);
 }
 
 async function main() {
@@ -159,7 +156,7 @@ async function main() {
       const {webContents} = BrowserWindow.getAllWindows()[0];
       webContents.send('window-visibility', true);
     });
-    for (const check of [gameList, history, addons, hardware]) {
+    for (const check of [gameList, history, addons, backgroundOverlaysAndRecheck]) {
       await check(page);
       assert.deepEqual(errors, []);
       console.log('PASS:', check.name);

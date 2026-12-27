@@ -22,16 +22,21 @@ export function updateCoverTint(surface: HTMLElement, image: HTMLImageElement | 
   }
 }
 
+let sampler: CanvasRenderingContext2D | undefined;
 function coverTint(image: HTMLImageElement): string | undefined {
   try {
     const source = image.currentSrc || image.src;
     const key = source && source.length < 2048 ? source : undefined;
     const cached = key && tints.get(key);
     if (cached) return cached;
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 12;
-    const context = canvas.getContext("2d");
+    if (!sampler) {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 12;
+      sampler = canvas.getContext("2d", { willReadFrequently: true }) ?? undefined;
+    }
+    const context = sampler;
     if (!context) return;
+    context.clearRect(0, 0, 12, 12);
     context.drawImage(image, 0, 0, 12, 12);
     const { data } = context.getImageData(0, 0, 12, 12);
     const bins = new Map<number, { weight: number; r: number; g: number; b: number }>();
@@ -59,6 +64,7 @@ function coverTint(image: HTMLImageElement): string | undefined {
     }
     return color;
   } catch {
+    sampler = undefined;
     return undefined;
   }
 }

@@ -6,7 +6,7 @@ const path = require('path');
 const DEFAULT_LABELS = {
   details: 'View game details', open: 'Open game folder', copy: 'Copy folder path',
   scan: 'Rescan this game', poster: 'Change cover', restore: 'Restore originals',
-  hide: 'Hide from library (keep files)', cancel: 'Cancel',
+  hide: 'Hide from library (keep files)', unhide: 'Show in library', cancel: 'Cancel',
   confirmRestore: 'Restore the original files for this game?',
   restoreHint: 'Close the game first. Files installed by Swapper will be removed and backed-up originals restored.'
 };
@@ -52,7 +52,7 @@ function labelsFor(input = {}) {
   ]));
 }
 
-function template({ name, labels, busy, restorable }, select) {
+function template({ name, labels, busy, restorable, hidden = false }, select) {
   // Electron treats & as a Windows mnemonic; game titles should remain literal.
   const literal = text => String(text).replace(/&/g, '&&');
   const item = (action, enabled = !busy) => ({
@@ -65,16 +65,16 @@ function template({ name, labels, busy, restorable }, select) {
     item('details'), item('open', true), item('copy', true),
     { type: 'separator' },
     item('scan'), item('poster'), item('restore', !busy && restorable),
-    { type: 'separator' }, item('hide')
+    { type: 'separator' }, item(hidden ? 'unhide' : 'hide')
   ];
 }
 
 // Native menus provide edge positioning, outside-click/Escape dismissal and
 // keyboard navigation without drawing a second, inaccessible overlay.
-async function show({ Menu, dialog, window, dir, name, labels: input, busy = false, position }) {
+async function show({ Menu, dialog, window, dir, name, labels: input, busy = false, hidden = false, position }) {
   const labels = labelsFor(input);
   const action = await new Promise(resolve => {
-    const menu = Menu.buildFromTemplate(template({ name, labels, busy, restorable: hasBackup(dir) }, resolve));
+    const menu = Menu.buildFromTemplate(template({ name, labels, busy, restorable: hasBackup(dir), hidden }, resolve));
     // Allow command dispatch to finish before treating menu closure as Cancel.
     const options = { window, sourceType: position?.keyboard ? 'keyboard' : 'mouse', callback: () => setImmediate(() => resolve(null)) };
     if (Number.isFinite(position?.x) && Number.isFinite(position?.y)) {

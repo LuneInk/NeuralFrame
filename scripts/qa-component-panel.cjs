@@ -1,4 +1,4 @@
-const { launchFixture } = require('../test/fixtures/launch-electron.cjs');
+const { launchFixture, horizontalOverflow } = require('../test/fixtures/launch-electron.cjs');
 const { expect } = require('@playwright/test');
 const path = require("node:path"),
   fs = require("node:fs"),
@@ -95,7 +95,7 @@ const snapshot = {
     );
     await p
       .getByRole("navigation")
-      .getByRole("button", { name: "组件", exact: true })
+      .getByRole("tab", { name: "组件", exact: true })
       .click();
     const catalog = p.locator(".component-catalog"),
       page = p.locator(".library-page"),
@@ -109,7 +109,7 @@ const snapshot = {
     await expect(all).toBeChecked();
     const stripWidth = await categories.evaluate(el => el.clientWidth);
     const start = await all.boundingBox(), finish = await frameGen.boundingBox();
-    const thumb = categories.locator(".segment-thumb");
+    const thumb = categories.locator('[role="radio"][aria-checked="true"] [data-glass-highlight]');
     await p.mouse.move(finish.x + finish.width / 2, finish.y + finish.height / 2);
     await p.mouse.down();
     await expect(all).toBeChecked();
@@ -128,7 +128,7 @@ const snapshot = {
     await expect(frameGen).toBeChecked();
     assert.equal(await categories.evaluate(el => el.clientWidth), stripWidth, "Counts leave the slider track stable");
     await p.setViewportSize({width:740, height:640});
-    await expect(compactCategories).toHaveAttribute("data-value", "fg");
+    await expect(compactCategories).toContainText("帧生成");
     await compactCategories.click();
     await p.getByRole("option", {name:/运行库与加载/}).click();
     await expect(catalog.locator('[data-component="reshade"]').first()).toBeVisible();
@@ -173,24 +173,27 @@ const snapshot = {
     await p.getByRole("option", {name:"mavismmg/MFGAdaUnlock-RenoDx", exact:true}).click();
     await expect(labels).toHaveText(sorted.slice(0,2));
     await source.click();
-    await p.locator('.select-popup [role="option"][data-value="all"]').click();
+    await p.getByRole('option',{name:'全部来源',exact:true}).click();
     await filters.click();
     await expect(labels).toHaveText(["1.12.0"]);
     const aligned = await catalog
       .locator(".component-history-toggle")
       .evaluateAll((items) =>
         items.map((el) => ({
-          x: el.getBoundingClientRect().x,
-          w: el.getBoundingClientRect().width,
+          right: el.getBoundingClientRect().right,
+          arrow: el.querySelector("svg").getBoundingClientRect().right,
+          count: el.querySelector(".component-history-count").getBoundingClientRect().right,
+          textFits: el.querySelector(".component-history-count").scrollWidth <= el.querySelector(".component-history-count").clientWidth + 1,
         })),
       );
     assert.ok(aligned.length > 2);
     assert.ok(
       aligned.every(
         (r) =>
-          Math.abs(r.x - aligned[0].x) < 2 && Math.abs(r.w - aligned[0].w) < 2,
+          r.textFits && Math.abs(r.right - aligned[0].right) < 2 &&
+          Math.abs(r.arrow - aligned[0].arrow) < 2 && Math.abs(r.count - aligned[0].count) < 2,
       ),
-      "History controls share an aligned column",
+      "History counts and arrows stay right aligned, including three-digit counts",
     );
     const reshade = catalog.locator('[data-component="reshade"]');
     const history = reshade.locator("[data-version-id]");
@@ -208,12 +211,23 @@ const snapshot = {
     await search.scrollIntoViewIfNeeded();
     const field = catalog.locator(".library-search");
     const box = await field.boundingBox();
-    for (const [x, caret] of [[box.x + 4, 0], [box.x + box.width - 3, 5]]) {
-      await search.evaluate(el => { el.setSelectionRange(2, 2); el.blur(); });
-      await p.mouse.click(x, box.y + box.height / 2);
+    // The leading glass/icon focuses the input. The trailing droplet is a
+    // separate clear button, so test caret placement inside the text field.
+    await search.evaluate(el => { el.setSelectionRange(2, 2); el.blur(); });
+    await p.mouse.click(box.x + 4, box.y + box.height / 2);
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("abcde");
+    // Chromium can mark a text input :focus-visible even on pointer focus.
+    // The glass group owns the ring, the input must not draw a second one.
+    await expect(search).toHaveCSS("outline-style", "none");
+    if (await search.evaluate(el => el.matches(":focus-visible"))) {
+      await expect(field).toHaveCSS("outline-style", "solid");
+    }
+    for (const caret of [0, 5]) {
+      const input = await search.boundingBox();
+      await p.mouse.click(input.x + (caret ? input.width - 2 : 2), input.y + input.height / 2);
       await expect(search).toBeFocused();
-      assert.equal(await search.evaluate(el => el.selectionStart), caret, "Clicking the glass edge places the caret");
-      await expect(field).toHaveCSS("outline-style", "none");
+      assert.deepEqual(await search.evaluate(el => [el.selectionStart, el.selectionEnd]), [caret, caret]);
     }
     await field.getByRole("button", {name:"清除搜索"}).click();
     await expect(search).toBeFocused();
@@ -221,8 +235,11 @@ const snapshot = {
     await search.press("Tab");
     await p.keyboard.press("Shift+Tab");
     await expect(search).toBeFocused();
+    assert.ok(await search.evaluate(el => el.matches(":focus-visible")), "Keyboard focus returns to the input");
     await expect(field).toHaveCSS("outline-style", "solid");
-    await expect(field).toHaveCSS("outline-offset", "-3px");
+    await search.press("End");
+    await search.pressSequentially("QA");
+    await expect(search).toHaveValue("QA");
     await search.fill("QA-history");
     const firstHistory = reshade.locator("tr[data-history]").first();
     await expect(firstHistory).toBeVisible();
@@ -245,7 +262,7 @@ const snapshot = {
     }
     await expect(history).toHaveCount(117);
     await expect(reshade.locator(".component-version-label strong")).toHaveText([
-      "QA 1", ...Array.from({length:115}, (_,i) => "QA-history-1.0." + (114 - i)), "QA previous",
+      ...Array.from({length:115}, (_,i) => "QA-history-1.0." + (114 - i)), "QA 1", "QA previous",
     ]);
     await p.emulateMedia({reducedMotion:"no-preference"});
     const closing = await reshade.evaluate(async group => {
@@ -346,7 +363,7 @@ const snapshot = {
       await entry.ready;
       entry.currentTime = Number(entry.effect.getTiming().duration) / 4;
       const before = offset();
-      el.querySelector(".component-drawer-close").click();
+      el.querySelector('button[aria-label="关闭详情"]').click();
       await Promise.resolve();
       const exit = transition();
       if (!exit || exit === entry) throw Error("Closing did not reverse the drawer transition");
@@ -408,11 +425,7 @@ const snapshot = {
       });
     await p.setViewportSize({ width: 960, height: 800 });
     await p.evaluate(() => (document.documentElement.dataset.theme = "light"));
-    const fit = await drawer.evaluate((el) => ({
-      w: el.clientWidth,
-      scroll: el.scrollWidth,
-    }));
-    assert.ok(fit.scroll <= fit.w + 1, JSON.stringify(fit));
+    assert.deepEqual(await drawer.evaluate(horizontalOverflow), [], "Chinese controls fit the compact drawer");
     await expect(
       drawer.getByRole("button", { name: "关闭详情" }),
     ).toBeInViewport();
@@ -437,7 +450,7 @@ const snapshot = {
     assert.ok(!(await p.locator(".sidebar").evaluate(el => el.inert)), "Closing restores background navigation");
     await p
       .getByRole("navigation")
-      .getByRole("button", { name: "设置", exact: true })
+      .getByRole("tab", { name: "设置", exact: true })
       .click();
     await p.keyboard.press("Escape");
     await expect(drawer).toHaveCount(0);
@@ -446,7 +459,7 @@ const snapshot = {
     await p.waitForFunction(() => window.qa.audit().language === "en");
     await p
       .getByRole("navigation")
-      .getByRole("button", { name: "Components", exact: true })
+      .getByRole("tab", { name: "Components", exact: true })
       .click();
     await release.locator(".component-status").click();
     await expect(
@@ -455,8 +468,7 @@ const snapshot = {
         exact: true,
       }),
     ).toBeVisible();
-    const englishFit = await drawer.evaluate((el) => ({width:el.clientWidth,content:el.scrollWidth}));
-    assert.ok(englishFit.content <= englishFit.width + 1, "English text fits the compact drawer");
+    assert.deepEqual(await drawer.evaluate(horizontalOverflow), [], "English controls fit the compact drawer");
     await expect(drawer.locator("footer").getByRole("button", {name:"Download to library",exact:true})).toBeInViewport();
     if (output) await p.screenshot({path:path.join(output,"component-panel-english.png"),animations:"disabled"});
     await drawer.getByRole("button", { name: "Close details", exact: true }).click();

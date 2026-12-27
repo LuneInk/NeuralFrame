@@ -100,6 +100,9 @@ const catalogModels = () => [
   {id:'stock', name:'Stock', sha256:null, architectures:['120'], availableOnDisk:false}
 ];
 const jobListeners=new Set();
+const powerListeners=new Set();
+const motionEnvironment=process.env.NEURALFRAME_QA_MOTION==='1'
+  ? {memoryGB:32,logicalCores:16,onBattery:false} : undefined;
 let externalRevision=0;
 let uiLanguage=process.env.NEURALFRAME_QA_LANGUAGE || 'zh';
 let recentRows=[],historyRows=[],libraryGamesOverride=null;
@@ -213,6 +216,10 @@ const softwareRelease = updateFixture
     canInstall:true, staged:false, assetName:linuxUpdate?'NeuralFrame-0.1.4.AppImage':'NeuralFrame-0.1.4-Setup-x64.exe', size:4194304}
   : {current:runningVersion, latest:null, newer:false};
 contextBridge.exposeInMainWorld('qa',{
+ setMotionBattery:onBattery=>{
+   if(motionEnvironment) motionEnvironment.onBattery=onBattery;
+   for(const notify of powerListeners) notify(onBattery);
+ },
  setDiagnosticBudget:value=>{diagnosticBudget=value;},
  setClipboardUnavailable:value=>{audit.clipboardUnavailable=value;},
  setDiagnosticConflicts:value=>{diagnosticConflicts=value;},
@@ -257,6 +264,7 @@ contextBridge.exposeInMainWorld('qa',{
  readOverlayPreferences:()=>overlayPrefs,
  damageOverlayPreferences:()=>{overlayPrefsDamaged=true;},
  setOverlayBridge:patch=>Object.assign(overlayBridgeState,patch),
+ setBackgroundOverlays:value=>{backgroundOverlayFixture=value;},
  setHardwareFailure:fail=>{hardwareFailure=fail;},
  setGroupGamesByStore:value=>{groupGamesByStore=!!value;},
  setHistoryFailure:value=>{historyFailure=!!value;},
@@ -296,6 +304,7 @@ contextBridge.exposeInMainWorld('qa',{
  holdThemeSave:value=>holdFixtureCall('theme:'+value),finishThemeSave:(value,error)=>finishFixtureCall('theme:'+value,error),
  bumpExternalFiles:()=>++externalRevision,
  setProxyState: state=>{proxyState=state},audit:()=>JSON.parse(JSON.stringify(audit)),releaseOverlayList:()=>releaseOverlayList(),emitJob:event=>{for(const fn of jobListeners)fn(event)},reset:()=>{downloaded=false;audit.prepared=0;audit.applied=0;audit.previewed=0;audit.requests=[]}});
+let backgroundOverlayFixture={status:'ok',checkedAt:Date.now(),loaded:[],background:[]};
 contextBridge.exposeInMainWorld('lab',{
  setSafeGraphics:async on=>{safeGraphicsPreference=on;return {ok:true,on,effective:softwareRenderer || on};},
  setCloseToTray:async on=>{
@@ -308,6 +317,7 @@ contextBridge.exposeInMainWorld('lab',{
    rememberWindow=!!on;
    return rememberWindow;
  },
+ onMotionPower:fn=>{powerListeners.add(fn);return()=>powerListeners.delete(fn);},
  onWindowVisibility:fn=>{const listener=(_event,visible)=>fn(visible);ipcRenderer.on('window-visibility',listener);return()=>ipcRenderer.removeListener('window-visibility',listener);},
  previewManagedUpdates:async()=>{
    await waitForFixtureCall('managed');
@@ -335,8 +345,9 @@ contextBridge.exposeInMainWorld('lab',{
  history:async()=>{audit.historyReads=(audit.historyReads||0)+1;if(historyFailure)throw Error('History unavailable');return{rows:historyRows,warning:false}},
  settings:async()=>({folders:[],stateFile:'D:\\QA\\library.json',posterDir:'D:\\QA\\covers',closeToTray,rememberWindow,autoScanDrives:false,safeGraphics:safeGraphicsPreference,groupGamesByStore}),
  setGroupGamesByStore:async on=>{groupGamesByStore=!!on;(audit.groupingWrites||=[]).push(groupGamesByStore);return groupGamesByStore;},
- gameMenu:async(dir,options)=>{(audit.gameMenus||=[]).push({dir,position:options?.position||null,busy:!!options?.busy,labels:options?.labels||null});const choice=nextGameMenuChoice;nextGameMenuChoice=null;return choice;},
+ gameMenu:async(dir,options)=>{(audit.gameMenus||=[]).push({dir,position:options?.position||null,busy:!!options?.busy,hidden:!!options?.hidden,labels:options?.labels||null});const choice=nextGameMenuChoice;nextGameMenuChoice=null;return choice;},
  hide:async dir=>{(audit.hiddenDirs||=[]).push(dir);return true;},
+ unhide:async dir=>{(audit.unhiddenDirs||=[]).push(dir);return true;},
  setPoster:async dir=>{(audit.posterDirs||=[]).push(dir);return artFixture(60,90,'#3a86ff');},
  previewResetDeployments:async()=>({ok:true,token:'reviewed-games',games:[{dir:'D:\\QA\\Game',name:'Fixture game',files:2}]}),
  reset:async()=>{audit.settingsResets=(audit.settingsResets||0)+1;return true;},
@@ -570,7 +581,7 @@ contextBridge.exposeInMainWorld('lab',{
  checkUpdate:async()=>({...softwareRelease}),
  scanCards:async dirs=>{audit.scans=(audit.scans||0)+dirs.length;await discoveryGate;await scanCardsGate;return dirs.map(dir=>scanResults.get(dir) || {ok:true,api:'DirectX 12'});},
  recents:async()=>{audit.recentsReads=(audit.recentsReads||0)+1;return recentRows},onJob:fn=>{jobListeners.add(fn);return()=>jobListeners.delete(fn)},scan:async dir=>{audit.scans=(audit.scans||0)+1;(audit.scannedDirs||=[]).push(dir);await discoveryGate;return scanResults.get(dir) || {ok:true,api:'DirectX 12'}},
- boot:async()=>({version:runningVersion,theme:'dark',lang:uiLanguage,safeGraphics:softwareRenderer || safeGraphicsPreference,groupGamesByStore}),library:async()=>{audit.gameLists=(audit.gameLists||0)+1;if(libraryGate){await libraryGate;}if(libraryGamesOverride)return libraryGamesOverride;return[{key:'qa',name:'Workflow test',dir:'D:\\QA\\Game',launcher:'Test fixture',favorite:favoriteDirs.has('D:\\QA\\Game'),
+ boot:async()=>({version:runningVersion,motionEnvironment,theme:'dark',lang:uiLanguage,safeGraphics:softwareRenderer || safeGraphicsPreference,groupGamesByStore}),library:async()=>{audit.gameLists=(audit.gameLists||0)+1;if(libraryGate){await libraryGate;}if(libraryGamesOverride)return libraryGamesOverride;return[{key:'qa',name:'Workflow test',dir:'D:\\QA\\Game',launcher:'Test fixture',favorite:favoriteDirs.has('D:\\QA\\Game'),
    ...(upstreamFixture && {name:'Silver Palace',searchAliases:['白银之城','Silver Palace'],launcher:'Standalone'}),
    poster:{url:artFixture(60,90),tall:true},tile:artFixture(160,90)},
    {key:'qa-wuwa',name:'Wuthering Waves',dir:wuwaDir,launcher:'Test fixture',favorite:favoriteDirs.has(wuwaDir),poster:{url:artFixture(60,90),tall:true},tile:artFixture(160,90)},
@@ -609,6 +620,7 @@ contextBridge.exposeInMainWorld('lab',{
      files:[{name:'nvngx_dlss.dll',rel:'Engine\\Plugins\\DLSS\\Binaries\\ThirdParty\\Win64\\nvngx_dlss.dll',version:dir===wuwaDir?'310.5.0.0':'3.1.30.0'},
        {name:'nvngx_dlssg.dll',rel:'Engine\\Plugins\\StreamlineCore\\Binaries\\ThirdParty\\Win64\\nvngx_dlssg.dll',version:'310.6.0.0'}],
      currentDlss:{rel:'Engine\\Plugins\\DLSS\\Binaries\\ThirdParty\\Win64\\nvngx_dlss.dll',version:dir===wuwaDir?'310.5.0.0':'3.1.30.0'},
+     ...(graphicsEvidence[dir]?.noNativeFiles && {files:[],currentDlss:null,addon:null}),
      newDlss:bundledDlssVersion,recommendedRoute:'native',installedRoute:graphicsConfigs[dir]?.route || (encoreConfigs[dir]?'encore':audit.installedRoute),
      optiscaler:installedOptiBuilds.has(dir) ? {installed:true,version:installedOptiBuilds.get(dir),...(upstreamFixture && {
        settings:{Passes:'1',Intensity:'0.75',...(process.env.NEURALFRAME_QA_MISSING_SR && {AmpereMfgSrMode:'M-INT8'})},
@@ -645,6 +657,15 @@ contextBridge.exposeInMainWorld('lab',{
    if(force) hardwareCheckedAt=Date.now();
    return {ok:true,hardwareProfile:'rtx40_laptop',hardwareProfileSource:'detected',hardwareProfiles:profiles,
      hardware:{checkedAt:hardwareCheckedAt,gpu:graphicsCatalog?.gpu || {name:'RTX 4070 Laptop GPU',architecture:{sm:'89'}},display:{resolution:'2560x1600',refreshRateHz:audit.forcedHardware?165:60}}};
+ },
+ getEnvironment:async options=>{
+   if(options?.forceRefresh) audit.forcedEnvironment=(audit.forcedEnvironment||0)+1;
+   return {checkedAt:Date.now(),build:26300,ubr:10253,wddm:'3.2',hags:{preference:'unknown',effective:'enabled',source:'d3dkmt:WDDM2_7_CAPS'},adapters:[],adapterStatus:'ok',hybridGraphics:false,vcRuntime:{x64:'available',x86:'available'}};
+ },
+ checkBackgroundOverlays:async()=>{
+   audit.backgroundOverlayChecks=(audit.backgroundOverlayChecks||0)+1;
+   if(backgroundOverlayFixture?.throw) throw Error(backgroundOverlayFixture.throw);
+   return {...backgroundOverlayFixture, checkedAt:Date.now()};
  },
  gamePreflight:async(id,selection)=>{
    (audit.preflights??=[]).push({id,selection});
@@ -738,6 +759,13 @@ contextBridge.exposeInMainWorld('lab',{
    if(patch.replaceComponentModel && patch.expectedComponentModel === componentSelections[_dir]?.['dlss-nr']) delete componentSelections[_dir]['dlss-nr'];
    if(patch.performanceMonitor!==undefined)monitorModes.set(patch.exePath,typeof patch.performanceMonitor==='number'
      ? {mode:patch.performanceMonitor,corner:1} : {mode:1,corner:1,...monitorModes.get(patch.exePath),...patch.performanceMonitor});
+   if(patch.route==='mfg-renodx-standalone') {
+      const id=patch.graphics?.renoPackageId;
+      const providerVersion=id ? (id==='mfg-renodx-standalone-200' ? '2.0.0' :
+        componentStatusFixture?.packages?.find(p=>p.id===id)?.version) : '2.1.1';
+      graphicsConfigs[_dir]={route:patch.route,exePath:patch.exePath,filesPresent:true,enabled:true,providerVersion,
+        input:graphicsEvidence[_dir]?.hasNativeDlssFg ? 'native' : 'scene',...patch.graphics,neuralModelId:patch.neuralModelId};
+    }
    if(patch.route==='xemfg') {
      const previous=graphicsConfigs[_dir]?.route==='xemfg' ? graphicsConfigs[_dir] : {};
      graphicsConfigs[_dir]={route:'xemfg',exePath:patch.exePath,filesPresent:true,providerVersion:'1.7.2',...previous,

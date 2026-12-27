@@ -532,7 +532,7 @@ test('putting an unrelated DLL at a paired adapter path cannot grant deployment 
   assert.deepEqual(library.profile(f.game).selected,{});
 });
 
-test('seeding reconciles a previously imported MFG package by content and preserves that trust across restarts', async t => {
+test('payload: seeding reconciles a previously imported MFG package by content and preserves that trust across restarts', async t => {
   const f = fixture(t);
   const component = 'mfg-renodx', name = 'renodx-mfgunlock.addon64';
   const manual = { component, version: 'manual', files: { [name]: pairedRenoDxMfg } };
@@ -561,7 +561,7 @@ test('seeding reconciles a previously imported MFG package by content and preser
   await fresh.select(f.game, { [component]: record.id });
 });
 
-test('preparing a paired cache again repairs missing, truncated and same-size damaged library files', async t => {
+test('payload: preparing a paired cache again repairs missing, truncated and same-size damaged library files', async t => {
   const f = fixture(t), component = 'mfg-renodx', name = 'renodx-mfgunlock.addon64';
   const payloadDir = path.join(f.root, 'payload');
   const source = path.join(payloadDir, 'enhanced', 'mfg', name);
@@ -621,7 +621,7 @@ test('normal installer tracked writes retain selected version and leave unrelate
   await deploy.managed(f.library,f.game,selection,()=>journal.transaction(f.game,async()=>{const m=apply.beginManifest(f.game,f.exe,'dxgi');await apply.copyTracked(m,f.game,f.a,path.join(f.game,'nvngx_dlss.dll'));await apply.copyTracked(m,f.game,f.a,path.join(f.game,'other.dll'));}));
   assert.equal(await digest(path.join(f.game,'nvngx_dlss.dll')),p.files[0].sha256);assert.equal(await digest(path.join(f.game,'other.dll')),await digest(f.a));assert.equal(deploy.resolveSource(f.game,f.a,path.join(f.game,'nvngx_dlss.dll')),f.a);
 });
-test('missing feature does not silently install a disabled plugin',async t=>{const f=fixture(t),p=await f.library.importPackage({component:'mfg-renodx',files:{'renodx-mfgunlock.addon64':pairedRenoDxMfg},trustedAdapter:true});await assert.rejects(f.library.apply(f.game,{'mfg-renodx':p.id},{strict:true}),/先通过安装路线/);});
+test('payload: missing feature does not silently install a disabled plugin',async t=>{const f=fixture(t),p=await f.library.importPackage({component:'mfg-renodx',files:{'renodx-mfgunlock.addon64':pairedRenoDxMfg},trustedAdapter:true});await assert.rejects(f.library.apply(f.game,{'mfg-renodx':p.id},{strict:true}),/先通过安装路线/);});
 test('saved selection is applied even when normal installer skips an equal or newer runtime',async t=>{const f=fixture(t),p=await f.add(f.a);fs.copyFileSync(f.b,path.join(f.game,'nvngx_dlss.dll'));const result=await deploy.managed(f.library,f.game,{'dlss-sr':p.id},async()=>({ok:true,skipped:true}));assert.equal(result.componentUpdate.changed,1);assert.equal(await digest(path.join(f.game,'nvngx_dlss.dll')),p.files[0].sha256);});
 test('release parsing requires fixed upstream HTTPS URL, stable version and SHA-256',()=>{const release={id:1,tag_name:'1.8.2',assets:[{id:2,name:'renodx-mfgunlock.addon64',digest:'sha256:'+'a'.repeat(64),size:100,url:'x',browser_download_url:'https://github.com/mavismmg/MFGAdaUnlock-RenoDx/releases/download/1.8.2/renodx-mfgunlock.addon64'}]};
   assert.equal(candidates([release],'mfg')[0].downloadable,true);assert.equal(candidates([{...release,tag_name:'1.9.0-beta.1'}],'mfg').length,0);assert.equal(candidates([{...release,assets:[{...release.assets[0],digest:null}]}],'mfg')[0].downloadable,false);assert.equal(allowedAsset('https://evil.test/a','a/b'),false);
@@ -782,6 +782,14 @@ test('a manual check during an API cooldown reads the public stable release and 
   assert.equal(result.publishedCheck.checked,1);
   assert.equal(result.candidates.length,2);
   assert.equal(result.candidates[0].url,file);
+  assert.equal(result.candidates[0].latestFromPage,true);
+  assert.equal(result.candidates[0].publishedAt,undefined);
+  assert.equal(result.candidates[1].latestFromPage,undefined);
+  const {groupLibrary,latestSourceAdditions}=await import('../ui/src/features/libraryCatalog.ts');
+  const [latest]=updater.status([]).candidates;
+  const releases=[{...history,repo:latest.repo,stale:false,publishedAt:'2026-09-27T01:02:03Z'},latest];
+  assert.equal(groupLibrary({runtimePacks:[],packages:[]},releases)[0].versions[0].releases[0],latest);
+  assert.equal(latestSourceAdditions(releases)[0].tag,'2.1');
   assert.equal(result.candidates[0].sha256,sha);
   assert.equal(result.candidates[0].downloadable,true);
   assert.equal(result.candidates[1].id,history.id);

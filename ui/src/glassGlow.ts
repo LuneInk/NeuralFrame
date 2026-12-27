@@ -2,14 +2,26 @@ import { motionFrames } from "./motionFrames.ts";
 import { onWindowVisibility, windowHidden } from "./windowVisibility";
 import { fullMotion, motionEnabled } from "./motion";
 
-const CARD_SELECTOR = ".card-face, .module-card, .addon-entry, .game-overview, .home-continue, .graphics-module";
+const CARD_SELECTOR = [
+  ".card-face",
+  ".addon-entry",
+  ".game-overview",
+  ".game-setup",
+  ".graphics-module",
+  ".route-card",
+  ".pipeline-row",
+  ".vram-bar",
+  ".diag-table",
+  ".check-card",
+  ".home-continue",
+  ".home-panel",
+  ".overlay-workbench",
+  ".overlay-management",
+].join(", ");
 
 export function installGlassSpecular() {
   if (typeof window === "undefined" || !window.matchMedia("(hover: hover)").matches) return;
-  const glass = window.matchMedia("(prefers-reduced-transparency: no-preference) and (forced-colors: none)");
-  let lastButton: HTMLButtonElement | null = null;
   let pendingCard: HTMLElement | null = null;
-  let pendingButton: HTMLElement | null = null;
   let pendingX = 0;
   let pendingY = 0;
   let raf = 0;
@@ -26,11 +38,9 @@ export function installGlassSpecular() {
   const flush = () => {
     raf = 0;
     if (!motionEnabled()) return;
-    // Read both bounds before either write, including for a button inside a glass card.
-    const tilt = pendingCard?.classList.contains("card-face") && glass.matches;
+    const tilt = pendingCard?.classList.contains("card-face");
     const frame = tilt ? pendingCard?.parentElement : pendingCard;
     const cardBounds = frame?.isConnected ? frame.getBoundingClientRect() : undefined;
-    const buttonBounds = pendingButton?.isConnected ? pendingButton.getBoundingClientRect() : undefined;
     update(pendingCard, cardBounds);
     if (tilt && pendingCard && cardBounds?.width && cardBounds.height) {
       const range = fullMotion() ? 1 : .58;
@@ -38,7 +48,6 @@ export function installGlassSpecular() {
       write(pendingCard, "--tilt-x", normalized((pendingX - cardBounds.left) / cardBounds.width));
       write(pendingCard, "--tilt-y", normalized((pendingY - cardBounds.top) / cardBounds.height));
     }
-    update(pendingButton, buttonBounds);
   };
 
   window.addEventListener(
@@ -47,15 +56,8 @@ export function installGlassSpecular() {
       if (event.pointerType === "touch") return;
       if (!motionEnabled()) return;
       if (!(event.target instanceof Element)) return;
-      pendingCard = event.target.closest<HTMLElement>(glass.matches ? CARD_SELECTOR : ".card-face");
-      const button = event.target.closest<HTMLButtonElement>("button:enabled");
-      if (button !== lastButton) {
-        lastButton = button;
-        // The command-button CSS owns the exclusions. Read its opt-in only on entry.
-        pendingButton = button && getComputedStyle(button).getPropertyValue("--pointer-glow-button").trim() === "1"
-          ? button : null;
-      }
-      if ((!pendingCard && !pendingButton) || pendingCard?.closest("[data-scrolling]") || pendingButton?.closest("[data-scrolling]")) return;
+      pendingCard = event.target.closest<HTMLElement>(CARD_SELECTOR);
+      if (!pendingCard || pendingCard.closest("[data-scrolling]")) return;
       pendingX = event.clientX;
       pendingY = event.clientY;
       if (!raf) raf = motionFrames.input(flush);
@@ -65,7 +67,7 @@ export function installGlassSpecular() {
   const clear = () => {
     motionFrames.cancel(raf);
     raf = 0;
-    lastButton = pendingButton = pendingCard = null;
+    pendingCard = null;
   };
   window.addEventListener("blur", clear);
   document.documentElement.addEventListener("pointerleave", clear);

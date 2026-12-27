@@ -40,12 +40,16 @@ module.exports = async function startOverlayBridge({ BrowserWindow, userData, le
     try { fs.renameSync(temp, file); } finally { fs.rmSync(temp, {force:true}); }
   }
   let runtimeStatus = null, session = 0, commandTime = 0, commandCount = 0;
-  const win = new BrowserWindow({ show: false, width: protocol.WIDTH, height: 900, transparent: true, frame: false,
-    webPreferences: { preload: path.join(__dirname, '../overlay-preload.js'), offscreen: true, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false } });
+  let win = null, releaseTimer;
+  const { fromWindow } = require('./desktop-ipc');
+  const panelFile = path.join(__dirname, devUI ? '../dist/dev-ui' : 'ui-dist', 'overlay-panel.html');
+  const panelUrl = require('node:url').pathToFileURL(panelFile).href;
   const safeGraphicsEnabled = typeof safeGraphics === 'function' ? safeGraphics : () => Boolean(safeGraphics);
   const preferenceChanged = (dir, value) => {
-    if (dir === userData && !closed && !win.isDestroyed()) {
-      win.webContents.send('lab-overlay-preferences', { ...value, language: language(), safeGraphics: safeGraphicsEnabled() });
+    if (dir === userData && !closed) {
+      if (win && !win.isDestroyed()) {
+        win.webContents.send('lab-overlay-preferences', { ...value, language: language(), safeGraphics: safeGraphicsEnabled() });
+      }
       if (legacyServer?.listening && fs.existsSync(legacyEndpoint)) {
         try {
           if (readEndpoint(legacyEndpoint) === token) {
@@ -63,7 +67,7 @@ module.exports = async function startOverlayBridge({ BrowserWindow, userData, le
     preferenceChanged(userData, value);
   };
   const control = (event, command) => {
-    if (closed || !client || !runtimeStatus || command?.session !== session || event.sender !== win.webContents) return;
+    if (closed || !client || !runtimeStatus || command?.session !== session || !fromWindow(event, win, panelUrl)) return;
     if (Date.now() - commandTime > 1000) { commandTime = Date.now(); commandCount = 0; }
     if (++commandCount > 240) return;
     try { client.write(protocol.command(runtimeStatus, command)); } catch(error) { console.warn('Lab overlay command rejected:',error.message); }
@@ -71,20 +75,13 @@ module.exports = async function startOverlayBridge({ BrowserWindow, userData, le
   ipcMain.on('lab-overlay-control', control);
   const resize = (event, height) => {
     // The compact panel can collapse to its 52px title bar plus two borders.
-    if (closed || event.sender !== win.webContents || !Number.isInteger(height) || height < 54 || height > protocol.MAX_HEIGHT) return;
+    if (closed || !fromWindow(event, win, panelUrl) || !Number.isInteger(height) || height < 54 || height > protocol.MAX_HEIGHT) return;
     panelHeight = height;
     win.setContentSize(protocol.WIDTH, height);
     win.webContents.enableDeviceEmulation({ screenPosition: 'desktop', screenSize: { width: protocol.WIDTH, height }, deviceScaleFactor: 1, viewSize: { width: protocol.WIDTH, height }, viewPosition: { x: 0, y: 0 }, scale: 1 });
     win.webContents.invalidate();
   };
   ipcMain.on('lab-overlay-resize', resize);
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  const panelFile = path.join(__dirname, devUI ? '../dist/dev-ui' : 'ui-dist', 'overlay-panel.html');
-  const panelUrl = require('node:url').pathToFileURL(panelFile).href;
-  win.webContents.on('will-navigate', (event, url) => {
-    if (!devUI || url !== panelUrl) event.preventDefault();
-  });
-  win.webContents.setFrameRate(30);
   function sendLatest() {
     if (!client || client.destroyed || client.inFlight || !latest) return;
     client.inFlight = true;
@@ -96,34 +93,14 @@ module.exports = async function startOverlayBridge({ BrowserWindow, userData, le
     runtimeStatus = null;
     latest = null;
     commandCount = 0;
-    if (!closed && !win.isDestroyed()) {
+    if (!closed && win && !win.isDestroyed()) {
       win.webContents.sendInputEvent({ type: 'mouseUp', x: -1, y: -1, button: 'left', clickCount: 1 });
       win.webContents.send('lab-overlay-status', null);
+      clearTimeout(releaseTimer);
+      releaseTimer = setTimeout(() => { if (!client) releasePanel(); }, 15_000);
+      releaseTimer.unref();
     }
   }
-  // The panel is a fixed 534-pixel surface on the other side of the pipe, but
-  // an offscreen window paints at the display's scale factor: measured here,
-  // a 534x320 panel comes back as 804x480 on a 150% display. Every one of
-  // those frames used to be dropped by the size check, so nothing ever
-  // reached the game and the add-on waited for a design that never arrived -
-  // on any scaled display, which is most of them.
-  win.webContents.on('paint', (_event, _dirty, image) => {
-    if (!ready || closed) return;
-    const painted = image.getSize();
-    if (!painted.width || !painted.height) return;
-    // Resized to the panel's own height rather than by aspect ratio, so a
-    // rounded scale cannot drift a row per frame.
-    const frame = painted.width === protocol.WIDTH ? image
-      : image.resize({ width: protocol.WIDTH, height: panelHeight, quality: 'good' });
-    const { width, height } = frame.getSize();
-    if (width !== protocol.WIDTH || height < 1 || height > protocol.MAX_HEIGHT) return;
-    const bitmap = frame.toBitmap();
-    // A bitmap that is not exactly the size it claims would be refused by the
-    // add-on and drop the connection; skip the frame instead.
-    if (bitmap.length !== width * height * 4) return;
-    latest = protocol.frame(bitmap, width, height, ++sequence);
-    sendLatest();
-  });
   function close() {
     if (closed) return; closed = true;
     preferences.events.removeListener('change',preferenceChanged);
@@ -132,103 +109,167 @@ module.exports = async function startOverlayBridge({ BrowserWindow, userData, le
     for (const socket of authenticating) socket.destroy();
     ipcMain.removeListener('lab-overlay-control', control);
     ipcMain.removeListener('lab-overlay-resize', resize);
-    if (!win.isDestroyed()) win.destroy();
+    releasePanel();
     for (const file of [endpoint, legacyEndpoint].filter(Boolean)) {
       try { if (readEndpoint(file) === endpointValue) fs.unlinkSync(file); } catch {}
     }
   }
-  win.webContents.on('render-process-gone', (_event, details) => { console.error('Lab overlay renderer stopped:', details.reason); close(); });
-  win.on('closed', close);
+  function releasePanel() {
+    clearTimeout(releaseTimer);
+    const old = win;
+    win = null;
+    ready = false;
+    latest = null;
+    panelHeight = 900;
+    if (old && !old.isDestroyed()) old.destroy();
+  }
+
+  // Keep only the listener while idle. Negotiation and status parsing do not
+  // wait on Chromium. Replay the most recent status once the panel can paint.
+  async function startPanel(panel) {
+    panel.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    panel.webContents.on('will-navigate', (event, url) => {
+      if (!devUI || url !== panelUrl) event.preventDefault();
+    });
+    panel.webContents.setFrameRate(30);
+    // The panel is a fixed 534-pixel surface on the other side of the pipe, but
+    // an offscreen window paints at the display's scale factor: measured here,
+    // a 534x320 panel comes back as 804x480 on a 150% display. Every one of
+    // those frames used to be dropped by the size check, so nothing ever
+    // reached the game and the add-on waited for a design that never arrived -
+    // on any scaled display, which is most of them.
+    panel.webContents.on('paint', (_event, _dirty, image) => {
+      if (!ready || closed || !client || panel !== win) return;
+      const painted = image.getSize();
+      if (!painted.width || !painted.height) return;
+      // Resized to the panel's own height rather than by aspect ratio, so a
+      // rounded scale cannot drift a row per frame.
+      const frame = painted.width === protocol.WIDTH ? image
+        : image.resize({ width: protocol.WIDTH, height: panelHeight, quality: 'good' });
+      const { width, height } = frame.getSize();
+      if (width !== protocol.WIDTH || height < 1 || height > protocol.MAX_HEIGHT) return;
+      const bitmap = frame.toBitmap();
+      // A bitmap that is not exactly the size it claims would be refused by the
+      // add-on and drop the connection; skip the frame instead.
+      if (bitmap.length !== width * height * 4) return;
+      latest = protocol.frame(bitmap, width, height, ++sequence);
+      sendLatest();
+    });
+    if (devUI) panel.webContents.on('did-finish-load', () => {
+      if (win === panel && ready) {
+        refreshPreferences();
+        panel.webContents.send('lab-overlay-status', runtimeStatus && {...runtimeStatus,session});
+      }
+    });
+    await panel.loadFile(panelFile);
+    if (win !== panel || closed || panel.isDestroyed()) return;
+    refreshPreferences();
+    const height = Math.ceil(await panel.webContents.executeJavaScript(`document.querySelector('#panel').getBoundingClientRect().height`));
+    if (win !== panel || closed || panel.isDestroyed()) return;
+    if (!Number.isInteger(height) || height < 1 || height > protocol.MAX_HEIGHT) throw Error('Overlay panel height exceeds its bounded surface');
+    panelHeight = height;
+    panel.setContentSize(protocol.WIDTH, height);
+    // Fixed CSS pixels regardless of desktop DPI. No scaling/reflow in the native UI.
+    panel.webContents.enableDeviceEmulation({ screenPosition: 'desktop', screenSize: { width: protocol.WIDTH, height }, deviceScaleFactor: 1, viewSize: { width: protocol.WIDTH, height }, viewPosition: { x: 0, y: 0 }, scale: 1 });
+    ready = true;
+    if (runtimeStatus) panel.webContents.send('lab-overlay-status', { ...runtimeStatus, session });
+    panel.webContents.invalidate();
+  }
+  function ensurePanel() {
+    clearTimeout(releaseTimer);
+    if (win && !win.isDestroyed()) {
+      if (ready) win.webContents.invalidate();
+      return;
+    }
+    const panel = win = new BrowserWindow({ show: false, width: protocol.WIDTH, height: 900, transparent: true, frame: false,
+      webPreferences: { preload: path.join(__dirname, '../overlay-preload.js'), offscreen: true, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false } });
+    const failed = error => {
+      if (closed || win !== panel) return;
+      console.error('Overlay panel unavailable:', error.message);
+      client?.destroy();
+      releasePanel();
+    };
+    panel.webContents.on('render-process-gone', (_event, details) => failed(Error(details.reason)));
+    panel.on('closed', () => failed(Error('window closed')));
+    startPanel(panel).catch(failed);
+  }
   function assertOpen() {
-    if (closed || win.isDestroyed()) throw Error('Overlay window closed during startup');
+    if (closed) throw Error('Overlay bridge closed during startup');
   }
   try {
-  if (devUI) win.webContents.on('did-finish-load', () => {
-    if (ready) {
-      refreshPreferences();
-      win.webContents.send('lab-overlay-status', runtimeStatus && {...runtimeStatus,session});
-    }
-  });
-  await win.loadFile(panelFile);
-  assertOpen();
-  refreshPreferences();
-  preferences.events.on('change',preferenceChanged);
-  const height = Math.ceil(await win.webContents.executeJavaScript(`document.querySelector('#panel').getBoundingClientRect().height`));
-  assertOpen();
-  if (!Number.isInteger(height) || height < 1 || height > protocol.MAX_HEIGHT) throw Error('Overlay panel height exceeds its bounded surface');
-  panelHeight = height;
-  win.setContentSize(protocol.WIDTH, height);
-  // Fixed CSS pixels regardless of desktop DPI. No scaling/reflow in the native UI.
-  win.webContents.enableDeviceEmulation({ screenPosition: 'desktop', screenSize: { width: protocol.WIDTH, height }, deviceScaleFactor: 1, viewSize: { width: protocol.WIDTH, height }, viewPosition: { x: 0, y: 0 }, scale: 1 });
-  ready = true;
-  win.webContents.invalidate();
-  const acceptClient = socket => {
-    // One test game at a time: a second process must not alter its controls.
-    // But a game that crashed or was killed can leave its end of the pipe open
-    // with nobody behind it, and every game after that was refused and left
-    // waiting for a panel that would never arrive. A live add-on acknowledges
-    // every frame, so silence this long means the other end is gone.
-    if (client) {
-      if (Date.now() - (client.lastSeen || 0) < IDLE_TAKEOVER_MS) { socket.destroy(); return; }
-      const abandoned = client;
-      disconnectClient();
-      abandoned.destroy();
-    }
-    client = socket;
-    session++;
-    socket.lastSeen = Date.now();
-    let pending = Buffer.alloc(0), lastInput = Date.now(), count = 0, mouseDown = false;
-    socket.on('error', () => {});
-    socket.on('close', () => {
-      if (client !== socket) return;
-      disconnectClient();
-    });
-    socket.on('data', data => {
-      if (client !== socket) return;
+    preferences.events.on('change',preferenceChanged);
+    const acceptClient = socket => {
+      // One test game at a time: a second process must not alter its controls.
+      // But a game that crashed or was killed can leave its end of the pipe open
+      // with nobody behind it, and every game after that was refused and left
+      // waiting for a panel that would never arrive. A live add-on acknowledges
+      // every frame, so silence this long means the other end is gone.
+      if (client) {
+        if (Date.now() - (client.lastSeen || 0) < IDLE_TAKEOVER_MS) { socket.destroy(); return; }
+        const abandoned = client;
+        disconnectClient();
+        abandoned.destroy();
+      }
+      client = socket;
+      session++;
       socket.lastSeen = Date.now();
-      try {
-        if (pending.length + data.length > 128000) throw Error('Input limit');
-        pending = Buffer.concat([pending, data]);
-        while (pending.length >= 8) {
-          if (pending.readUInt32LE(0) === 0x31534c44) {
-            const length = pending.readUInt32LE(4);
-            if (length > 60000) throw Error('Status limit');
-            if (pending.length < 8 + length) break;
-            runtimeStatus = protocol.status(JSON.parse(pending.toString('utf8', 8, 8 + length)));
-            pending = pending.subarray(8 + length);
-            win.webContents.send('lab-overlay-status', { ...runtimeStatus, session });
-            continue;
-          }
-          if (pending.length < 20) break;
-          if (Date.now() - lastInput > 1000) { lastInput = Date.now(); count = 0; }
-          if (++count > 500) throw Error('Input rate limit');
-          const e = protocol.input(pending.subarray(0, 20)); pending = pending.subarray(20);
-          if (e.action === 0) {
-            if ([protocol.HELLO_VALUE, protocol.PREVIOUS_HELLO_VALUE, protocol.OLD_HELLO_VALUE, protocol.LEGACY_HELLO_VALUE].includes(e.value) && e.x === 0 && e.y === 0) {
-              if (!socket.negotiated) { socket.negotiated = true; socket.write(protocol.helloReply(e.value)); }
+      let pending = Buffer.alloc(0), lastInput = Date.now(), count = 0, mouseDown = false;
+      socket.on('error', () => {});
+      socket.on('close', () => {
+        if (client !== socket) return;
+        disconnectClient();
+      });
+      socket.on('data', data => {
+        if (client !== socket) return;
+        socket.lastSeen = Date.now();
+        try {
+          if (pending.length + data.length > 128000) throw Error('Input limit');
+          pending = Buffer.concat([pending, data]);
+          while (pending.length >= 8) {
+            if (pending.readUInt32LE(0) === 0x31534c44) {
+              const length = pending.readUInt32LE(4);
+              if (length > 60000) throw Error('Status limit');
+              if (pending.length < 8 + length) break;
+              runtimeStatus = protocol.status(JSON.parse(pending.toString('utf8', 8, 8 + length)));
+              pending = pending.subarray(8 + length);
+              if (ready) win.webContents.send('lab-overlay-status', { ...runtimeStatus, session });
               continue;
             }
-            if ((e.value >>> 0) === socket.sequence) { socket.inFlight = false; if (latest.readUInt32LE(8) !== socket.sequence) sendLatest(); }
-            continue;
+            if (pending.length < 20) break;
+            if (Date.now() - lastInput > 1000) { lastInput = Date.now(); count = 0; }
+            if (++count > 500) throw Error('Input rate limit');
+            const e = protocol.input(pending.subarray(0, 20)); pending = pending.subarray(20);
+            if (e.action === 0) {
+              if ([protocol.HELLO_VALUE, protocol.PREVIOUS_HELLO_VALUE, protocol.OLD_HELLO_VALUE, protocol.LEGACY_HELLO_VALUE].includes(e.value) && e.x === 0 && e.y === 0) {
+                if (!socket.negotiated) { socket.negotiated = true; socket.write(protocol.helloReply(e.value)); }
+                continue;
+              }
+              if ((e.value >>> 0) === socket.sequence) { socket.inFlight = false; if (latest && latest.readUInt32LE(8) !== socket.sequence) sendLatest(); }
+              continue;
+            }
+            if (!ready || !win) continue;
+            if (e.action === 2) mouseDown = true;
+            if (e.action === 3 || e.action === 6) mouseDown = false;
+            if (e.action === 6) { win.webContents.sendInputEvent({ type: 'mouseUp', x: -1, y: -1, button: 'left', clickCount: 1 }); continue; }
+            if (e.action <= 3) win.webContents.sendInputEvent({ type: ['', 'mouseMove', 'mouseDown', 'mouseUp'][e.action], x: e.x, y: e.y, button: 'left', modifiers: mouseDown ? ['leftButtonDown'] : [], clickCount: e.action === 1 ? 0 : 1 });
+            if (e.action === 4) win.webContents.sendInputEvent({ type: 'mouseWheel', x: e.x, y: e.y, deltaY: e.value, deltaX: 0 });
+            if (e.action === 5) {
+              const keyCode = ['Tab', 'Left', 'Right', 'Up', 'Down', 'Space', 'Return', 'Tab', 'Backspace', 'Delete', 'A', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '-'][e.value];
+              const modifiers = e.value === 7 ? ['shift'] : e.value === 10 ? ['control'] : [];
+              win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+              if (e.value >= 11) win.webContents.sendInputEvent({ type: 'char', keyCode });
+              win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
+            }
           }
-          if (e.action === 2) mouseDown = true;
-          if (e.action === 3 || e.action === 6) mouseDown = false;
-          if (e.action === 6) { win.webContents.sendInputEvent({ type: 'mouseUp', x: -1, y: -1, button: 'left', clickCount: 1 }); continue; }
-          if (e.action <= 3) win.webContents.sendInputEvent({ type: ['', 'mouseMove', 'mouseDown', 'mouseUp'][e.action], x: e.x, y: e.y, button: 'left', modifiers: mouseDown ? ['leftButtonDown'] : [], clickCount: e.action === 1 ? 0 : 1 });
-          if (e.action === 4) win.webContents.sendInputEvent({ type: 'mouseWheel', x: e.x, y: e.y, deltaY: e.value, deltaX: 0 });
-          if (e.action === 5) {
-            const keyCode = ['Tab', 'Left', 'Right', 'Up', 'Down', 'Space', 'Return', 'Tab', 'Backspace', 'Delete', 'A', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '-'][e.value];
-            const modifiers = e.value === 7 ? ['shift'] : e.value === 10 ? ['control'] : [];
-            win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
-            if (e.value >= 11) win.webContents.sendInputEvent({ type: 'char', keyCode });
-            win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
-          }
-        }
-      } catch (error) { console.error('Lab overlay connection rejected:', error.message); socket.destroy(); }
-    });
-    sendLatest();
-    win.webContents.invalidate();
-  };
+        } catch (error) { console.error('Lab overlay connection rejected:', error.message); socket.destroy(); }
+      });
+      try { ensurePanel(); }
+      catch (error) {
+        console.error('Overlay renderer startup:', error.message);
+        socket.destroy();
+        releasePanel();
+      }
+    };
     function authenticate(socket) {
       if (authenticating.size >= 16) return socket.destroy();
       authenticating.add(socket);
@@ -293,5 +334,5 @@ module.exports = async function startOverlayBridge({ BrowserWindow, userData, le
     endpoint,
     pipeName:tcp ? null : pipeName
   });
-  return { window: win, endpoint, pipeName:tcp ? null : pipeName, state, getFrame: () => latest, getStatus:()=>runtimeStatus, refreshPreferences, close };
+  return { get window() { return win; }, endpoint, pipeName:tcp ? null : pipeName, state, getFrame: () => latest, getStatus:()=>runtimeStatus, refreshPreferences, close };
 };

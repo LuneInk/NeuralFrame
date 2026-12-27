@@ -100,6 +100,8 @@ function installedPackageReferences(manifest) {
     refs.push({component:'mfg-universal',id:loader.packageId || manifest.mfg?.packageId || manifest.mfgPackageId,sha:loader.sha256 || manifest.mfg?.sha256});
   }
   if (manifest.neuralRendering?.sha256) refs.push({component:'dlss-nr',sha:manifest.neuralRendering.sha256});
+  if (manifest.route === 'mfg-renodx-standalone') refs.push({component:manifest.route,
+    id:manifest.graphicsRoute?.renoPackageId,sha:manifest.graphicsRoute?.providerSha256});
   if (manifest.graphicsRoute?.mfgPackageId) refs.push({component:'mfg-universal',id:manifest.graphicsRoute.mfgPackageId});
   if (manifest.graphicsRoute?.intelPackageId) refs.push({component:'xemfg-intel',id:manifest.graphicsRoute.intelPackageId});
   return refs;
@@ -240,6 +242,15 @@ class ComponentLibrary {
     }
     if (entries.length===1 && /\.zip$/i.test(entries[0].rel) && spec.archiveSha256 && entries[0].sha256!==spec.archiveSha256)
       throw fail('组件压缩包校验失败');
+    // The standalone PE identifies its embedded ReShade host. Show the
+    // release of the verified MFG Unlock asset even on a manual import.
+    let renoBuild;
+    if (spec.component === 'mfg-renodx-standalone' || spec.component === 'mfg-renodx') {
+      const releases = require('./renodx-mfg-release');
+      const identity = {component:spec.component, files:entries};
+      renoBuild = releases.matches(identity,releases.addon) ? releases.addon : releases.forPackage(identity);
+      if (renoBuild) spec = {...spec, version:renoBuild.version};
+    }
     const describeEngine=['encore','mfg-universal'].includes(spec.component) ? files=>require('./engine-packages').describe(spec.component,{files},this.userData) : null;
     const assessed=describeEngine?.(entries);
     if (assessed?.noticeMismatch || assessed?.streamlineMismatch) throw Object.assign(fail(assessed.reason),{noticeMismatch:true});
@@ -252,6 +263,7 @@ class ComponentLibrary {
       ? { ...existing, trustedAdapter: true, version: String(spec.version || existing.version).slice(0,100), source: String(spec.source || '已适配组件缓存').slice(0,200) }
       : null;
     if(existing){
+      if (renoBuild && existing.version !== renoBuild.version) updated={...(updated || existing),version:renoBuild.version};
       if (entries[0]?.architectures && !existing.files[0].architectures)
         updated={...(updated || existing),files:entries};
       if (spec.archiveSha256 && spec.archiveSha256 !== existing.archiveSha256 &&
@@ -492,7 +504,7 @@ class ComponentLibrary {
         return {referenced,uncertain:known};
       }
     }
-    const engineFile = {encore:'rtx-encore.dll','mfg-universal':'mfgunlocker.dll','dlss-nr':'nvngx_dlssnr.dll'};
+    const engineFile = {encore:'rtx-encore.dll','mfg-universal':'mfgunlocker.dll','mfg-renodx-standalone':'mfgunlock-standalone.dll','dlss-nr':'nvngx_dlssnr.dll'};
     if (!packages.length) return {referenced,uncertain};
     const byIdentity=new Map(),byDigest=new Map();
     for (const p of packages) {
@@ -619,7 +631,8 @@ class ComponentLibrary {
     const present=catalogPresence(root);
     const packages=this.catalog().packages.map(p=>{
       const base=validMember(p.id) && path.join(root,p.id);
-      return {...p,compatibility:this.compatibility(p,checks),
+      const renoBuild=p.component==='mfg-renodx-standalone' && require('./renodx-mfg-release').forPackage(p);
+      return {...p,...(renoBuild && {version:renoBuild.version}),compatibility:this.compatibility(p,checks),
         engine:['encore','mfg-universal'].includes(p.component)
           ? require('./engine-packages').describe(p.component,p,this.userData,checks) : undefined,
         modelRequirements:modelRequirements(p),

@@ -6,7 +6,7 @@ export type PresetBuild = {
   kind:"package"|"runtime";component:string;packageId:string;version?:string;
   archiveSha256?:string;files?:{name:string;sha256:string}[];
 };
-export function normalizePresetModel(input:Record<string,unknown>,pinned?:boolean):Record<string,unknown>;
+export { normalizePresetModel } from '../shared/preset-model';
 export function createPreset(input:{name:string;gameName:string;route:string;createdAt?:string;settings:Record<string,unknown>;builds?:PresetBuild[]}):{
   schema:'neuralframe-game-preset';version:1;name:string;gameName:string;route:string;createdAt:string;settings:Record<string,unknown>;builds?:PresetBuild[];
 };

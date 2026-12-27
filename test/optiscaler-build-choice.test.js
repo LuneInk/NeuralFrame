@@ -91,7 +91,7 @@ function scratch(t) {
   t.after(() => fs.rmSync(dir,{recursive:true,force:true}));
   return dir;
 }
-test('installed status matches the real build, forwarder, INI, and selected NR model', async t => {
+test('payload: installed status matches the real build, forwarder, INI, and selected NR model', async t => {
   for (const version of ['0.2.0-patch1','0.8.92-presr']) {
     const game = scratch(t), local = name => path.join(game,name), dir = payload(version);
     const release = opti.releaseFor(version);
@@ -128,7 +128,7 @@ test('installed status matches the real build, forwarder, INI, and selected NR m
   }
 });
 
-test('an invalid existing NR model or source is rejected before creating a receipt or replacing player files', async t => {
+test('payload: an invalid existing NR model or source is rejected before creating a receipt or replacing player files', async t => {
   const root = scratch(t), gameDir = path.join(root,'game'), model = path.join(gameDir,'nvngx_dlssnr.dll');
   const exePath = writePe(path.join(gameDir,'Game.exe'),{text:'D3D12CreateDevice'});
   const pathToModel = writeNr(path.join(root,'source/nvngx_dlssnr.dll'));

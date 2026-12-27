@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, Clock3, FolderOpen, Plus, RefreshCw, Star } from "lucide-react";
+import { ArrowRight, Clock3, FolderOpen, Plus, Star } from "lucide-react";
+import { RefreshIcon } from "../components/RefreshIcon";
 import { Artwork, Loading } from "../components";
-import { GlassButton } from "../liquid-glass/controls";
-import { LibrarySearch } from "../GlassControls";
+import { GlassButton } from "../components/GlassControls";
+import { GlassLayer } from "@/components/liquid-glass/glass-layer";
+import { LibrarySearch } from "../TextFields";
 import { SlidingSegments } from "../SlidingSegments";
+import { ButtonCount, CountLabel, MotionCount } from "../components/MotionCount";
 import { useListMotion } from "../useListMotion";
 import { updateCoverTint } from "../coverTint";
 import { getBridge } from "../bridge";
 import { useWindowReturn } from "../useWindowReturn";
-import { displayGameName, errorText, gamePathKey, gameRouteLabels, launcherLabel } from "../domain";
+import { displayGameName, errorText, gamePathKey, gameRouteLabels, launcherLabel } from "../gameIdentity";
 import { dateTime, locale, t } from "../i18n";
 import type { Game, MessageFn, RecentGame } from "../types";
 import * as filters from "../../../src/shared/game-filters.js";
@@ -22,9 +25,10 @@ const panels = ["recent", "favorites"] as const;
 const compactQuery = "(max-width: 1050px)";
 
 export function HomeDashboard({
-  games, active, refreshToken, loading, scanning = false, onScan, disabled, browse, drop, select, viewAll, message, renderFavorite,
+  games, active, refreshToken, loading, scanning = false, scanCompletedAt = 0, onScan, disabled, browse, drop, select, viewAll, message, renderFavorite,
 }: {
   games: Game[]; active: boolean; refreshToken: number; loading: boolean; scanning?: boolean; onScan?: () => void; disabled: boolean;
+  scanCompletedAt?: number;
   browse: () => void; drop: (dir: string) => Promise<void>; select: (dir: string) => void;
   viewAll: () => void; message: MessageFn; renderFavorite: (game: Game, title: string) => ReactNode;
 }) {
@@ -108,11 +112,11 @@ export function HomeDashboard({
     <span className="home-drop-copy"><strong>{t("将游戏文件夹拖到这里")}</strong><small>{t("选择已安装游戏的目录，只读取并添加。")}</small></span>
     <div className="inline-actions">
       {onScan && (
-        <GlassButton loading={loading || scanning} disabled={disabled} icon={<RefreshCw/>} onClick={onScan}>
+        <GlassButton loading={loading || scanning} disabled={disabled} icon={<RefreshIcon completedAt={active ? scanCompletedAt : 0}/>} onClick={onScan}>
           {t(loading || scanning ? "正在扫描游戏库…" : "扫描游戏库")}
         </GlassButton>
       )}
-      <button className="primary" disabled={disabled} onClick={browse}>{t("添加游戏")}</button>
+      <GlassButton variant="tinted" disabled={disabled} onClick={browse}>{t("添加游戏")}</GlassButton>
     </div>
   </div>;
   if(!games.length)return <div className="home-intake home-intake-empty"><section className="home-empty">
@@ -121,6 +125,7 @@ export function HomeDashboard({
 
   const labels = { recent: t("最近配置"), favorites: t("收藏") };
   const counts = { recent: others.length, favorites: favorites.length };
+  const [beforeCount, afterCount] = t("查看全部游戏（{0}）").split("{0}");
   const scheme = latest?.route ? t(gameRouteLabels[latest.route] || latest.route)
     : latest?.managed === undefined ? "" : t(latest.managed ? "已部署" : "尚未部署");
   const scan = latest?.game.cached;
@@ -140,12 +145,16 @@ export function HomeDashboard({
           }
         }}/>
       {onScan && (
-        <GlassButton loading={loading || scanning} disabled={disabled} icon={<RefreshCw/>} onClick={onScan}>
+        <GlassButton size="md" loading={loading || scanning} disabled={disabled} icon={<RefreshIcon completedAt={active ? scanCompletedAt : 0}/>} onClick={onScan}>
           {t(loading || scanning ? "正在扫描游戏库…" : "扫描游戏库")}
         </GlassButton>
       )}
-      <GlassButton onClick={browse} disabled={disabled} data-tooltip={t("选择或直接将游戏文件夹拖入窗口")} icon={<Plus/>}>{t("添加游戏")}</GlassButton>
-      <GlassButton onClick={() => { setQuery(""); viewAll(); }}>{t("查看全部游戏（{0}）", [games.length])}</GlassButton>
+      <GlassButton size="md" onClick={browse} disabled={disabled} data-tooltip={t("选择或直接将游戏文件夹拖入窗口")} icon={<Plus/>}>{t("添加游戏")}</GlassButton>
+      <ButtonCount value={games.length}>
+        <GlassButton size="md" aria-label={t("查看全部游戏（{0}）", [games.length])} onClick={() => { setQuery(""); viewAll(); }}>
+          <span>{beforeCount}<CountLabel/>{afterCount}</span>
+        </GlassButton>
+      </ButtonCount>
     </div>
     {searching && <section className="home-panel home-results" aria-label={t("搜索结果")}>
       <h2>{t("搜索结果")} <small>{results.length}</small></h2>
@@ -170,22 +179,23 @@ export function HomeDashboard({
         {!results.length && (
           <div className="home-results-empty">
             <p role="status">{t("没有匹配的游戏")}</p>
-            <button type="button" onClick={() => { setQuery(""); input.current?.focus(); }}>
+            <GlassButton size="sm" onClick={() => { setQuery(""); input.current?.focus(); }}>
               {t("清除搜索")}
-            </button>
+            </GlassButton>
           </div>
         )}
       </div>
     </section>}
     <div className="home-dashboard" hidden={searching}>
-      {latest ? <section ref={hero} className="home-continue" aria-label={t("继续配置")}>
+      {latest ? <section ref={hero} className="home-continue" data-glass-host="" aria-label={t("继续配置")}>
+        <GlassLayer surface="frosted" swell={false} />
         <Artwork game={latest.game} layout="cover" onImageReady={onHeroReady}/>
         <div className="home-continue-copy">
           <small className="home-continue-eyebrow">{t("上次配置")}</small>
-          <h2>{gameTitle(latest.game)}</h2>
+            <h2 title={latestAliasSubtitle || gameTitle(latest.game)}>{gameTitle(latest.game)}</h2>
           <div className="home-continue-meta">
-            {latestAliasSubtitle && <span>{latestAliasSubtitle}</span>}
-            {scheme && <span className="home-route-pill" data-managed={latest.managed === false ? "false" : "true"}>{scheme}</span>}
+              {latestAliasSubtitle && <span className="home-alias" title={latestAliasSubtitle}>{latestAliasSubtitle}</span>}
+              {scheme && <span className="home-route-pill" title={scheme} data-managed={latest.managed === false ? "false" : "true"}>{scheme}</span>}
             <time>{dateTime(latest.at)}</time>
           </div>
         </div>
@@ -193,19 +203,20 @@ export function HomeDashboard({
           <small>{t("上次扫描")}</small>
           <span title={lastScan}>{lastScan}</span>
         </div>}
-        <GlassButton variant="tinted" onClick={() => choose(latest.game)}>{t("继续配置")}</GlassButton>
-      </section> : <section className="home-continue">
+        <GlassButton variant="tinted" size="md" onClick={() => choose(latest.game)}>{t("继续配置")}</GlassButton>
+      </section> : <section className="home-continue" data-glass-host="">
+        <GlassLayer surface="frosted" swell={false} />
         <div className="home-continue-copy"><h2>{t("选择游戏开始配置")}</h2>
           <span>{t("应用配置后，可以在这里继续。")}</span></div>
-        <GlassButton variant="tinted" onClick={viewAll}>{t("选择游戏")}</GlassButton>
+        <GlassButton variant="tinted" size="md" onClick={viewAll}>{t("选择游戏")}</GlassButton>
       </section>}
       {compact && <SlidingSegments className="home-segments" label={t("首页")} value={panel}
-        items={panels.map(id => ({value:id, label:labels[id] + " " + counts[id]}))}
+        items={panels.map(id => ({value:id, label:<>{labels[id]} <MotionCount value={counts[id]}/></>}))}
         onChange={setPanel}/>}
       <div className="home-panels" data-no-favorites={!counts.favorites || undefined}>
         {panels.map(id => <section key={id} className="home-panel" id={"home-" + id}
           hidden={compact && panel !== id} role="region" aria-label={labels[id]}>
-          {!compact && <h2>{id === "recent" ? <Clock3 size={17} aria-hidden="true"/> : <Star size={17} aria-hidden="true"/>} {labels[id]} <small>{counts[id]}</small></h2>}
+          {!compact && <h2>{id === "recent" ? <Clock3 size={17} aria-hidden="true"/> : <Star size={17} aria-hidden="true"/>} {labels[id]} <small><MotionCount value={counts[id]}/></small></h2>}
           <div ref={id === "recent" ? recentList : favoriteList} className={"home-panel-scroll home-" + id} tabIndex={0} aria-label={labels[id]}>
             {id === "recent" ? recentRows : favoriteCards}
             {!counts[id] && <p>{id === "recent" ? t("配置过的其他游戏会显示在这里。") : t("在游戏页点击星标，即可在这里快速打开。")}</p>}

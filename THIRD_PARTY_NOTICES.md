@@ -240,22 +240,36 @@ YaHei fallbacks. No font binaries are redistributed by this supplement.
 
 ## MFGAdaUnlock-RenoDx (Enhanced MFG Add-on)
 
-The managed component pack contains `renodx-mfgunlock.addon64` (1.5.5).
+The recommended ReShade pack contains `renodx-mfgunlock.addon64` (1.5.5).
+The component library also supports the 2.0.0 ReShade add-on and the separate
+`mfgunlock-standalone.dll` from the [2.0.0 release](https://github.com/mavismmg/MFGAdaUnlock-RenoDx/releases/tag/2.0.0).
+New installations use the [2.1.1 x64 standalone release](https://github.com/mavismmg/MFGAdaUnlock-RenoDx/releases/tag/2.1.1) by default.
+NeuralFrame downloads the selected DLL on demand and places the matching
+`assets/licenses/MFGUnlock-2.1.1-NOTICES.txt` or `assets/licenses/MFGUnlock-NOTICES.txt`
+beside it as `MFGUnlock-NOTICES.txt`. This includes the MIT
+notice for MFG Unlock and the BSD license for the embedded ReShade core.
+The 2.0.0 ReShade add-on uses `assets/licenses/MFGAdaUnlock-RenoDx-LICENSE.txt`.
 Upstream releases: https://github.com/mavismmg/MFGAdaUnlock-RenoDx/releases
 
-Licensed under the MIT License (Copyright (c) 2026 mavismmg). The full license
+Licensed under the MIT License (Copyright (c) 2026 ImDreamt). The full license
 text is included in the downloadable `mfg-renodx` pack at
 `enhanced/mfg/licenses/MFGAdaUnlock-RenoDx-LICENSE.txt`.
 
 ## MFG-Unlocker (RTXMFG Universal Unlocker)
 
-The independent loader recommends the original `MFGUnlocker.dll` 1.7.2, offers 1.7.3, [1.8.0](https://github.com/dashdogy/MFG-Unlocker/releases/tag/v1.8.0) and [1.8.1](https://github.com/dashdogy/MFG-Unlocker/releases/tag/v1.8.1) as verified options, and accepts the verified originals from 1.7.1 and 1.7.0. The classic DLSS-G OptiScaler ASI uses its 1.7.0 companion pack. The standalone and OptiScaler XeMFG routes use the original 1.7.2 DLL by default. You can also select verified 1.7.3, 1.8.0 and 1.8.1 engines. The optional paired OptiScaler host, LICENSE and SOURCE.txt come from the [original dashdogy distribution](https://github.com/dashdogy/OptiScaler/releases/tag/mfgunlocker-v1.7.2).
+The independent loader recommends the original `MFGUnlocker.dll` 1.7.2, offers 1.7.3, [1.8.0](https://github.com/dashdogy/MFG-Unlocker/releases/tag/v1.8.0) and [1.8.1](https://github.com/dashdogy/MFG-Unlocker/releases/tag/v1.8.1) as verified options, and accepts the verified originals from 1.7.1 and 1.7.0. The classic DLSS-G OptiScaler ASI uses its 1.7.0 companion pack. The standalone and OptiScaler XeMFG routes use the original 1.7.2 DLL by default. You can also select verified 1.7.3, 1.8.0 and 1.8.1 engines. The paired OptiScaler host for 1.7.2 and 1.7.3, LICENSE and SOURCE.txt come from the [original dashdogy distribution](https://github.com/dashdogy/OptiScaler/releases/tag/mfgunlocker-v1.7.2).
 
 The [1.8.0 OptiScaler host](https://github.com/dashdogy/OptiScaler/releases/tag/mfgunlocker-v1.8.0) is a separate dashdogy build. Its GPLv3 license and corresponding source reference are published as `LICENSE` and `SOURCE.txt` alongside the DLL. The [corresponding source](https://github.com/dashdogy/OptiScaler/tree/9267fa83af40f495892377677ed19f7dd9419c8e) is distinct from the ShyVortex NR builds. The [1.8.1 host](https://github.com/dashdogy/OptiScaler/releases/tag/mfgunlocker-v1.8.1) ships its own GPLv3 license and [corresponding source](https://github.com/dashdogy/OptiScaler/tree/50dc2b121cf48e13248448743b74c7e490fac43b).
 
+The optional bilingual OptiScaler hosts for MFG 1.7.3, 1.8.0 and 1.8.1 are downloaded directly from [RTX-FG-Manager payloads](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/payloads). Each archive includes the host DLL, GPL, MFG and font OFL notices. NeuralFrame pins each archive and each extracted file separately against the [4.3.64 packaging recipe](https://github.com/pandaligx/RTX-FG-Manager/blob/v4.3.64/tools/package_mfg_menu.py). The original hosts remain the default.
+
+The optional MFG 1.8.0 and 1.8.1 plugin frame generation supplement uses the Streamline and DLSS components listed below in a separate `OptiScaler/plugins/MFGUnlock-Streamline` directory. Its Streamline notice is `assets/licenses/Streamline-FG-NOTICES.txt`. When a local super resolution provider is needed the additional DLSS runtime and its NVIDIA license are installed with the supplement.
+
 The [1.8.0](https://github.com/dashdogy/MFG-Unlocker/blob/v1.8.0/NOTICE.md) and [1.8.1](https://github.com/dashdogy/MFG-Unlocker/blob/v1.8.1/NOTICE.md) release notices identify NVIDIA Streamline SDK 2.14.1 as the source of `sl.interposer.dll` in `Only for games without DLSS/RTXMFG-Streamline`. Keep `LICENSE-Streamline.txt` and `Streamline-3rd-party-licenses.md` with that DLL. NeuralFrame verifies all three files separately from the private Streamline runtime in ShyVortex packages.
 
-The standalone XeMFG route downloads Intel XeSS SDK 3.0.2 from Intel and installs `libxess_fg.dll`, `libxell.dll`, `LICENSE.txt` and `third-party-programs.txt` together under `RTXMFG-XeSS`. The OptiScaler XeMFG plugin uses the compatible Intel libraries already installed with the host. [Intel XeSS SDK 3.0.2](https://github.com/intel/xess/releases/tag/v3.0.2)
+The standalone XeMFG route downloads Intel XeSS SDK 3.0.2 from Intel and installs `libxess_fg.dll`, `libxell.dll`, `LICENSE.txt` and `third-party-programs.txt` together under `RTXMFG-XeSS`. [Intel XeSS SDK 3.0.2](https://github.com/intel/xess/releases/tag/v3.0.2)
+
+On a clean installation, the MFG plugin uses the matched dashdogy host and its `LICENSE` and `SOURCE.txt`. The default configuration, eleven runtime libraries and the DirectX, FidelityFX and XeSS license files come from [OptiScaler nightly 20261219](https://github.com/optiscaler/OptiScaler-nightly/releases/tag/nightly-20261219). Existing compatible host installations reuse their verified Intel libraries. DLSSG presentation uses private Streamline and NVIDIA libraries in `OptiScaler/streamline` with the notices from `sl-modern` and `fg-modern`. The runtime catalog pins source archives and file hashes.
 
 MFG Unlocker is licensed under the [MIT License](https://github.com/dashdogy/MFG-Unlocker/blob/v1.8.0/LICENSE) (Copyright (c) 2026 Michael Robles). The full license
 text is tracked at `assets/licenses/MFG-Unlocker-LICENSE.txt` and prepared as the bundled `mfg-license` component at `enhanced/mfg/licenses/MFG-Unlocker-LICENSE.txt`. This is separate from the original 1.7.2 archive, which contains only the DLL.
@@ -325,7 +339,13 @@ looks up titles offline.
 
 ## Liquid Glass UI
 
-NeuralFrame includes the WebGL2 renderer, DOM snapshot painter, and the switch's control shader, optics, spring motion and gestures from Liquid Glass UI. The desktop integration starts rendering on interaction and releases control views when idle or hidden. [Upstream source](https://github.com/bilalgursen/liquid-glass/tree/6dedc5d0e7f54b04740bf250d82dab23f9f0a72e)
+NeuralFrame includes the WebGL2 renderer, DOM snapshot painter, and the switch's control shader, optics, spring motion and gestures from Liquid Glass UI. [Renderer source](https://github.com/bilalgursen/liquid-glass/tree/6dedc5d0e7f54b04740bf250d82dab23f9f0a72e)
+
+The button motion, lens optics and card edges adapt [GlassLayer, GlassLens and GlassCard](https://github.com/bilalgursen/liquid-glass/tree/38ed8b9b2792e80cc6878230f395318a9c1d4d61/src/components/liquid-glass) with the liquid surface. NeuralFrame draws interactive buttons in small groups and limits press brightness under light labels.
+
+The renderer adapts [Liquid Glass UI's v4.0.5 rendering code](https://github.com/bilalgursen/liquid-glass/tree/2107a389cc0afecacc98e94c3ebb935123eea4d9/src/components/liquid-glass) for shader variants, lossless frost caching, page snapshot comparison and control redraws. The canvas sizing and resource cleanup also draw on [upstream PR #184](https://github.com/bilalgursen/liquid-glass/pull/184), with separate retention periods for hidden views and closed panels in NeuralFrame.
+
+Local changes to the renderer and its React controls include asynchronous program linking, motion-tier cursor lighting, deferred reflection sampling, frame-local DOM measurements, bounded scratch canvases, idle texture cleanup and selection timing. NeuralFrame retains the upstream license below.
 
 The upstream Liquid Glass UI renderer also incorporates MIT-licensed optics and motion references from [0kzh/glisse](https://github.com/0kzh/glisse), [Glass-HQ/liquid-glass](https://github.com/Glass-HQ/liquid-glass) (0.0.2), and [iyinchao/liquid-glass-studio](https://github.com/iyinchao/liquid-glass-studio).
 

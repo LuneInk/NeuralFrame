@@ -1,3 +1,4 @@
+@layer legacy {
 :is(.component-drawer, .game-component-info) .component-copy-chip {
   flex: none;
   width: 24px;
@@ -24,4 +25,5 @@
 }
 :is(.component-drawer, .game-component-info, .installed-files-table) button[data-copy-failed] {
   color: var(--danger-text);
+}
 }

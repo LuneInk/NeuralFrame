@@ -45,7 +45,7 @@ function resolveManagedSelection(lib, selected, request, dir) {
   const {replaceComponentModel, expectedComponentModel, ...cleanConfig} = config;
   const cleanRequest = replaceComponentModel === undefined && expectedComponentModel === undefined ? request : {...request, config:cleanConfig};
   const route = config.route || request.requestedRoute || request.route;
-  const anrNeural = route === 'anr' && config.graphics?.neural === true;
+  const routeNeural = ['anr','mfg-renodx-standalone'].includes(route) && config.graphics?.neural === true;
   if (request.kind === 'enhanced' && route !== 'encore' &&
       config.neuralMode === 'off' && (!config.mfgMode || config.mfgMode === 'off')) {
     // A saved preference must not reapply a pinned SR DLL over a subsequent game update.
@@ -55,7 +55,7 @@ function resolveManagedSelection(lib, selected, request, dir) {
   }
   if (config.performanceMonitor !== undefined || route === 'hud') return {selection:{}, request:cleanRequest};
   if (require('./optional-graphics').isRoute(route)) {
-    if (!anrNeural) return {selection:{}, request:cleanRequest};
+    if (!routeNeural) return {selection:{}, request:cleanRequest};
     selected = selected['dlss-nr'] ? {'dlss-nr':selected['dlss-nr']} : {};
   }
   if (route === 'encore' && Object.keys(selected).some(id => id !== 'dlss-nr'))
@@ -68,8 +68,8 @@ function resolveManagedSelection(lib, selected, request, dir) {
   // manifest identity. Never let the generic component pass overwrite it later.
   const { 'dlss-nr': packageId, ...selection } = selected;
   if (!packageId && expectedComponentModel === undefined) return {selection, request:cleanRequest};
-  const usesModel = route === 'encore' ? encoreUsesModel(dir, config, lib.userData) : anrNeural || (config.neuralMode && config.neuralMode !== 'off');
-  const rememberChoice = route !== 'encore' && !anrNeural && cleanConfig.neuralMode === 'off' &&
+  const usesModel = route === 'encore' ? encoreUsesModel(dir, config, lib.userData) : routeNeural || (config.neuralMode && config.neuralMode !== 'off');
+  const rememberChoice = route !== 'encore' && !routeNeural && cleanConfig.neuralMode === 'off' &&
     replaceComponentModel === true && typeof cleanConfig.neuralModelId === 'string' && !!cleanConfig.neuralModelId;
   if (!usesModel && !rememberChoice) {
     return { selection, request: cleanRequest };
@@ -126,6 +126,15 @@ function claimClassicMfgFiles(dir,mode) {
     throw fail('此 DLSS-G 版本仅适用于游戏原生帧生成，请先在组件与版本中清除该覆盖。');
   owner.remaining = {...owner.remaining};
   for (const component of ['dlss-fg','mfg-renodx','mfg-universal']) delete owner.remaining[component];
+}
+// The verified 64-bit add-on is usable even if the older default package
+// has never been cached. Restrict a selection to the active game's install.
+function selectedRenoAddon(dir) {
+  const owner = context.getStore();
+  if (!owner || !same(owner.dir, dir)) return null;
+  const release = require('./renodx-mfg-release');
+  const pkg = owner.packages.find(p => release.matches(p, release.addon));
+  return pkg ? safe(owner.lib.directory(pkg),pkg.files[0].rel) : null;
 }
 async function prepare(lib,selection){
   const packages=[];
@@ -405,4 +414,4 @@ async function rollback(lib,dir,snapshotId){
   try { await fs.promises.rmdir(journal.safePath(dir, folder)); } catch { /* An unused directory can remain. */ }
   return result;
 }
-module.exports={digest,prepare,resolveSource,resolveManagedSelection,claimGraphicsModel,claimClassicMfgFiles,managed,applySelection,rollback,candidateFiles,routeFileHashes,nativeRuntimeTargets,hasFeatureMismatch};
+module.exports={digest,prepare,resolveSource,resolveManagedSelection,claimGraphicsModel,claimClassicMfgFiles,selectedRenoAddon,managed,applySelection,rollback,candidateFiles,routeFileHashes,nativeRuntimeTargets,hasFeatureMismatch};

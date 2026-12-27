@@ -1,4 +1,4 @@
-const { launchFixture } = require('../test/fixtures/launch-electron.cjs');
+const { horizontalOverflow, launchFixture } = require('../test/fixtures/launch-electron.cjs');
 const { expect } = require('@playwright/test');
 const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
 const {componentCompatibility}=require('../src/core/component-compatibility');
@@ -21,6 +21,7 @@ const snapshot={root:'QA',warnings:[],definitions:DEFINITIONS,
     remote('check-failed','renodx-multipass',{compatibility:{kind:'pending',ready:false,assessment:'unsupported',patchCheck:true,verificationIssue:'failed',label:'验证未通过',reason:'配套运行库有变化'}}),
     remote('route-version','feeder'),
   ]} };
+const filters={verify:'文件身份待确认', selectable:'程序已支持 · 游戏页预览'};
 const cases=[
   ['release:verify','verify','未验证 · 下载后核验','下载并校验'],
   ['local:unverified','unsupported','未验证',null],
@@ -52,14 +53,14 @@ const expectedFacts={
   const errors=[];p.on('pageerror',error=>errors.push(error.message));
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].show());
   await p.evaluate(value=>window.qa.setComponentStatusFixture(value),snapshot);
-  await p.getByRole('navigation').getByRole('button',{name:'组件',exact:true}).click();
+  await p.getByRole('navigation').getByRole('tab',{name:'组件',exact:true}).click();
   const catalog=p.locator('.component-catalog');
   await catalog.getByRole('searchbox',{name:'搜索组件'}).fill('QA');
   await expect(catalog.locator('[data-version-id]')).toHaveCount(cases.length);
   await catalog.getByRole('button',{name:/^筛选/}).click();
   const filter=catalog.getByRole('combobox',{name:'应用条件筛选'});
   for(const [id,state,label,action] of cases){
-   await filter.click();await p.locator(`.select-popup [role="option"][data-value="${state}"]`).click();
+   await filter.click();await p.getByRole('option',{name:filters[state] || label,exact:true}).click();
    const row=catalog.locator('[data-version-id]');await expect(row).toHaveCount(1);
    await expect(row).toHaveAttribute('data-version-id',id);
    await expect(row.locator('.component-status')).toHaveText(label);
@@ -89,13 +90,12 @@ const expectedFacts={
    if(output&&state==='route-version')await p.screenshot({path:path.join(output,'component-status-drawer.png'),animations:'disabled'});
    await p.keyboard.press('Escape');await expect(drawer).toHaveCount(0);
   }
-  await filter.click();await p.locator('.select-popup [role="option"][data-value="all"]').click();
+  await filter.click();await p.getByRole('option',{name:'全部条件',exact:true}).click();
   await catalog.getByRole('button',{name:/^筛选/}).click();
   await expect(catalog.locator('[data-version-id]')).toHaveCount(cases.length);
   if(output)await p.screenshot({path:path.join(output,'component-status-dark.png')});
   await p.setViewportSize({width:960,height:800});
-  const overflow=await catalog.evaluate(el=>({width:el.clientWidth,content:el.scrollWidth}));
-  assert.ok(overflow.content<=overflow.width+1,JSON.stringify(overflow));
+  assert.deepEqual(await catalog.evaluate(horizontalOverflow),[], 'Compact catalog content fits within the panel');
   await p.evaluate(()=>document.documentElement.dataset.theme='light');
   if(output)await p.screenshot({path:path.join(output,'component-status-light-compact.png')});
   const gpu={name:'AMD Radeon RX 7800 XT',architecture:{sm:null},nvidiaPresent:false};
@@ -104,12 +104,12 @@ const expectedFacts={
     window.qa.setInventoryRows([{scope:'game',present:true,selectionTarget:true,bitness:64,name:'nvngx_dlssnr.dll',rel:'nvngx_dlssnr.dll'}]);
   },gpu);
   const nav=p.getByRole('navigation');
-  await nav.getByRole('button',{name:'游戏',exact:true}).click();
+  await nav.getByRole('tab',{name:'游戏',exact:true}).click();
   await p.getByRole('tab',{name:'组件与版本'}).click();
   const custom=p.locator('.game-version-overrides');
   await expect(p.locator('.installed-files-table')).toContainText('nvngx_dlssnr.dll');
   await expect(custom).toHaveCount(0);
-  await nav.getByRole('button',{name:'组件',exact:true}).click();
+  await nav.getByRole('tab',{name:'组件',exact:true}).click();
   await catalog.getByRole('searchbox',{name:'搜索组件'}).fill('unknown-sm');
   const model=catalog.locator('[data-version-id="local:unknown-sm"] .component-status');
   await expect(model).toHaveText('需要 NVIDIA 显卡');

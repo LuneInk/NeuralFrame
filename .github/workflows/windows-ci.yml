@@ -33,5 +33,12 @@ jobs:
       - name: Run Node regressions with repository fixtures
         run: npm run test:ci
 
-      - name: Build the React UI and run Electron regressions
-        run: npm run test:ui
+      - name: Build the React UI
+        run: npm run build:ui
+
+      - name: Verify release configuration, native source fingerprints and packaged entries
+        run: npm run verify:inputs '--' --repository
+
+      # The UI is already built. The default release build still verifies offline binaries.
+      - name: Run Electron regressions
+        run: node scripts/qa-desktop.cjs

@@ -16,7 +16,7 @@ const {isReporter, isSteamMiles} = require('./steam-identity');
 const SKIP_DIRS = new Set([
   '_dlss5_backup', 'reshade-shaders', 'host64', 'node_modules', '.git',
   // Private component folders can also ship helper EXEs and render libraries.
-  'dlssg_sm86', 'optiscaler', 'rtx-encore-runtimes', 'rtxmfg-xess', 'rtxmfg-streamline', 'mfg-unlocker',
+  'dlssg_sm86', 'optiscaler', 'rtx-encore-runtimes', 'rtxmfg-xess', 'rtxmfg-streamline', 'mfgunlock-streamline', 'mfg-unlocker',
   '.rtx-fg-nr', '.rtx-fg-runtimes', '.rtx-fg-v3', 'apex neural rendering fg',
   // Asset trees contain tens of thousands of files but never the runtime DLL
   // or executable we need. Skipping them lets packaged Unreal games be scanned
@@ -131,6 +131,8 @@ function inspectReShade(exeDir, candidates) {
     const file = path.join(exeDir, name);
     if (!fs.existsSync(file)) continue;
     if (pe.versionMentions(file, 'ReShade')) {
+      // The standalone MFG build embeds a ReShade host and shares its PE product name.
+      if (require('./renodx-mfg-release').isStandalone(file)) continue;
       return {
         installed: true,
         file: name,
@@ -692,6 +694,7 @@ async function scanGame(gameDir, preferredExe) {
   let upscalerFiles = [];
   const addonPaths = [];
   let xboxDeclared = [];
+  let unityEntry = null;
   const walkOptions = {
     includeContent: /(?:^|[\\/])xboxgames(?:[\\/]|$)/i.test(path.resolve(gameDir)),
     selectEntries(dir, entries, depth) {
@@ -699,6 +702,7 @@ async function scanGame(gameDir, preferredExe) {
       const summary = scanDirectory(entries,selected);
       if (!depth || summary.exe) directoryNames.set(dir,summary);
       if (!depth) {
+        if (summary.exe) unityEntry = require('./unity-client').embeddedUnity(gameDir, entries)?.exe;
         xboxDeclared = xboxExecutables(gameDir, (folder, name) => {
           if (folder === gameDir) return lookup(folder, name);
           if (!summary.content) return null;
@@ -965,7 +969,8 @@ async function scanGame(gameDir, preferredExe) {
     const rendererBranches = new Set(exeCandidates.map(branchOf));
     const buildNames = new Set(exeCandidates.map(exe => exe.name.toLowerCase()));
     const silentVariants = new Set();
-    const candidates = exeCandidates.length || features.length ? [...undetectedExes] : [];
+    const candidates = exeCandidates.length || features.length ? [...undetectedExes] :
+      undetectedExes.filter(exe => exe.path === unityEntry);
     for (const exe of candidates.sort((a, b) =>
       (playableRoleScore(b) - playableRoleScore(a)) || (besideFeature(b) - besideFeature(a)) || (a.depth - b.depth) || (b.size - a.size))) {
       const key = exe.name.toLowerCase() + '|' + exe.bitness;
@@ -1069,7 +1074,7 @@ async function scanGame(gameDir, preferredExe) {
   if (!fs.existsSync(activeManifest)) {
     try { recoverable = require('./apply').recoverableManifest(gameDir); } catch {}
   }
-  const chosen = retainTarget(preferredExe) || installedExe || exeCandidates[0] || null;
+  const chosen = retainTarget(preferredExe) || installedExe || retainTarget(unityEntry) || exeCandidates[0] || null;
   // A game's Engine/Plugins can be a sibling of its Binaries/Win64. Keep
   // that subtree with its own renderers, while allowing shared root plugins.
   const candidateDirs = new Set([...exeCandidates, ...hiddenCopies].map(exe => path.dirname(exe.path)));
@@ -1108,7 +1113,7 @@ async function scanGame(gameDir, preferredExe) {
   const localDlss = dlssFiles.filter(file => forChosen(file.path));
   const localUpscalers = upscalerFiles.filter(file => forChosen(file.path));
   const localStreamline = streamlineFiles.filter(file => forChosen(file.path));
-  const capabilities = new Map();
+  const capabilities = new Map(), nativeGroupsByDir = new Map();
   const routeCandidates = exeCandidates.map(exe => {
     const dir = path.dirname(exe.path);
     const key = exe.bitness + ':' + dir;
@@ -1131,6 +1136,7 @@ async function scanGame(gameDir, preferredExe) {
       const nativeFsrFg = installRoutes.nativeFgPresent(target, 'fsr');
       const nativeXessFg = installRoutes.nativeFgPresent(target, 'xess');
       const nativeGroups = require('./sm86-native').available(target);
+      nativeGroupsByDir.set(key,nativeGroups);
       capabilities.set(key, {
         sm86NativeKinds:Object.keys(nativeGroups).filter(kind=>nativeGroups[kind].length),
         hasNativeDlss: installRoutes.nativeDlssPresent(target),
@@ -1138,6 +1144,8 @@ async function scanGame(gameDir, preferredExe) {
         hasXeMfgDx12Upscaler: installRoutes.nativeXeMfgDx12UpscalerPresent(target),
         hasOptiFgDx12Upscaler: optiFgInputs.length > 0,
         optiFgInputs,
+        hasGameStreamline:gameNgx.some(file => file.bitness === 64 && /^sl\.(?:common|interposer|dlss)\.dll$/i.test(file.name)),
+        legacyStreamline:gameNgx.some(file => file.bitness === 64 && /^sl\.(?:common|interposer)\.dll$/i.test(file.name) && /^1\./.test(file.version)),
         hasGameStreamlineFg:gameNgx.some(file => file.name.toLowerCase() === 'sl.dlss_g.dll' && file.xeMfgNgxDx12 === 'fg'),
         classicFgInputs:[...new Set(gameUpscalers.map(file => file.classicFgInput).filter(Boolean))],
         classicVkUpscalerInputs:[...new Set(gameUpscalers.filter(file => file.xeMfgVkInput).map(file => /^libxess/i.test(file.name) ? 'xess' : 'ffx'))],
@@ -1159,8 +1167,13 @@ async function scanGame(gameDir, preferredExe) {
     const hostInfo = examineHost ? require('./xemfg-optiscaler').hostFile(exe.path) : null;
     const xeMfgOptiHost = hostInfo?.support || null;
     const optiFgHost = examineHost && !xeMfgOptiHost && require('./optifg').detectHost(exe.path);
-    return { ...exe, ...capabilities.get(key), steamMiles:process.platform==='win32' && isSteamMiles(exe.path),
-      hasOptiScalerConfig, xeMfgOptiHost, xeMfgHostCurrent:!!hostInfo?.paired, optiFgHost };
+    // Steam identity belongs to an executable, even when launchers share its folder.
+    const miles = exe.bitness === 64 && isSteamMiles(exe.path);
+    return { ...exe, ...capabilities.get(key), steamMiles:process.platform==='win32' && miles,
+      ...(miles && {milesPairAvailable:!!require('./sm86-native').milesPair(nativeGroupsByDir.get(key),exe.path)}),
+      hasOptiScalerConfig, xeMfgOptiHost, xeMfgHostCurrent:!!hostInfo?.paired, xeMfgHostVersion:hostInfo?.hostVersion,
+      ...(hostInfo?.bilingualHost && {xeMfgBilingualHost:true}),
+      sceneFeedHost:!!hostInfo?.pluginFgInput, xeMfgVulkanUpgrade:!!hostInfo?.vulkanLoader, optiFgHost };
   });
   const hookDir = chosen ? path.dirname(chosen.path) : gameDir;
   const indexed = directoryNames.get(hookDir);

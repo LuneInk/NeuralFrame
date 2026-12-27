@@ -36,6 +36,7 @@ function originalPath(gameDir, manifest, rel) {
 
 const relKey = (rel) => path.normalize(String(rel)).toLowerCase();
 const receiptKey = rel => process.platform === 'win32' ? relKey(rel) : path.normalize(rel);
+const managedEntry = require('./managed-entry');
 const nrConsumer = /^(?:renodx-dlss5?\.addon64|dlss5-feed\.addon(?:32|64))$/i;
 
 function checkNeuralConsumer(gameDir, manifest, rel, replacement, legacy = false) {
@@ -122,7 +123,9 @@ function captureReShadeAttempt(manifest, exeDir, known, hook, hookExisted) {
     const installed = journal.safePath(manifest.game.dir, rel);
     if (fs.statSync(installed).isFile()) {
       rememberAdded(manifest, rel);
-      setInstalledHash(manifest, rel, require('./runtime-components').digest(installed));
+      const hash = require('./runtime-components').digest(installed);
+      setInstalledHash(manifest, rel, hash);
+      managedEntry.record(manifest.game.dir, manifest, rel, hash);
     }
   }
 }
@@ -270,7 +273,10 @@ function rememberMissingParents(manifest, gameDir, target) {
 
 function setInstalledHash(manifest, rel, hash) {
   if (hash) (manifest.installedFileHashes ||= {})[receiptKey(rel)] = hash;
-  else delete manifest.installedFileHashes?.[receiptKey(rel)];
+  else {
+    delete manifest.installedFileHashes?.[receiptKey(rel)];
+    delete manifest.entryReceipts?.[receiptKey(rel)];
+  }
 }
 
 // An install may spend seconds copying other files after planning a migration.
@@ -372,6 +378,7 @@ async function copyTracked(manifest, gameDir, src, dest, meta = {}) {
     await assertFileState(gameDir, dest, meta.expectedBefore);
     await journal.guardedWrite(gameDir, dest, () => replaceFile.copyFile(src, dest, { writable: true, clearReadOnly: true }));
   } else await copyOver(src, dest);
+  managedEntry.record(gameDir, manifest, rel, installed);
   return rel;
 }
 
@@ -388,6 +395,7 @@ async function writeTracked(manifest, gameDir, dest, text, meta = {}) {
       ? fs.promises.writeFile(dest, text, { flag: 'wx' })
       : replaceFile.writeText(dest, text), exclusive);
   } else await replaceFile.writeText(dest, text);
+  managedEntry.record(gameDir, manifest, rel, installed);
   return rel;
 }
 
@@ -1471,6 +1479,10 @@ async function restoreFiles(gameDir, manifest, onLog, { archived = false, skipLe
   }
   for (const dir of manifest.addedDirs || []) journal.safePath(gameDir,dir);
   journal.safePath(gameDir, manifest.game.exe);
+  const movedEntries = archived ? [] : await managedEntry.plan(gameDir, manifest);
+  const standaloneCleanup = !archived && manifest.route === 'mfg-renodx-standalone'
+    ? require('./renodx-mfg-cleanup') : null;
+  const generatedFiles = standaloneCleanup?.plan(gameDir,manifest) || [];
   // Legacy ASI receipts use the active universal JSON to identify an owned INI
   // field. Read it before restoring any of the originals.
   require('./optiscaler-shared-config').recoverLegacyConfig(gameDir, manifest);
@@ -1619,7 +1631,7 @@ async function restoreFiles(gameDir, manifest, onLog, { archived = false, skipLe
     if (fs.existsSync(target)) {
       await journal.capture(gameDir, target, undefined, { deferWrite: true });
       await ensureUnchanged(rel);
-      await journal.guardedWrite(gameDir, target, () => fs.promises.unlink(target));
+      await journal.guardedUnlink(gameDir, target);
       log('deleted', { rel });
     }
   }
@@ -1641,10 +1653,21 @@ async function restoreFiles(gameDir, manifest, onLog, { archived = false, skipLe
       await ensureUnchanged(relFromGame);
       await journal.capture(gameDir, target, undefined, { deferWrite: true });
       await ensureUnchanged(relFromGame);
-      await journal.guardedWrite(gameDir, target, () => fs.promises.unlink(target));
+      await journal.guardedUnlink(gameDir, target);
       removed.push(relFromGame);
     }
     log('deleted', { rel: name });
+  }
+
+  for (const item of generatedFiles) {
+    await standaloneCleanup.remove(gameDir,manifest,item);
+    removed.push(item.rel);
+    log('deleted', {rel:item.rel});
+  }
+  for (const item of movedEntries) {
+    await managedEntry.remove(gameDir, manifest, item);
+    removed.push(item.rel);
+    log('deleted', { rel:item.rel });
   }
 
   // Final integrity verification while the transaction can still roll back:

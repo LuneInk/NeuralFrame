@@ -57,6 +57,18 @@ function componentCompatibility(p,root,snapshot) {
   if (p.trustedAdapter && ['sm86-native-sr','sm86-native-fg'].includes(p.id))
     return {kind:'route',ready:false,assessment:'route-version',label:'不可单独替换',
       reason:'此运行库是 sm86 原生模式的配套文件，请在游戏页选择相应路线。'};
+  if (p.component === 'mfg-renodx-standalone' || p.component === 'mfg-renodx') {
+    const releases = require('./renodx-mfg-release');
+    if (releases.matches(p, releases.addon)) return {...pluginMatch,
+      reason:'已核对 2.0.0 ReShade 插件指纹。需启用 ReShade 补帧路线并具备原生 DLSS-G 输入。'};
+    if (p.component === releases.standalone.component) {
+      const build = releases.forPackage(p);
+      if (!build) return {...unverified,gameSelectable:false,
+        reason:'此独立版文件与已适配的 RenoDX MFG Unlock 发行文件不匹配。'};
+      return {kind:'route', ready:false, assessment:'route', gameSelectable:true, label:'游戏页可选',
+        reason:'已核对独立版 '+build.version+' 指纹。请在游戏页选择 RenoDX MFG Unlock 独立版，勿与 ReShade 插件混用。'};
+    }
+  }
   const plugin=['renodx-nr','renodx-multipass'].includes(p.component);
   if (plugin || ['dlss-sr','dlss-fg','dlss-rr','xemfg-intel','feeder'].includes(p.component)) {
     const checks=require('./component-patches');

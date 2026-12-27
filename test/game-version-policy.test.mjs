@@ -149,7 +149,7 @@ test('engine picker requires the selected route capabilities and a verified comp
   const component='mfg-universal';
   const engine=(version,capabilities,extra={})=>({compatible:true,verified:true,version,capabilities,...extra});
   const library=view([pkg('1','1.7.2',{component,engine:engine('1.7.2',{xeMfgStreamline:true},{recommended:true})}),
-    pkg('2','1.8.1',{component,engine:engine('1.8.1',{sceneFeed:true})})],[
+    pkg('2','1.8.1',{component,engine:engine('1.8.1',{sceneFeed:true,sceneFeedVulkan:true})})],[
     candidate('3','1.8.0',{component,engine:engine('1.8.0',{sceneFeed:true,sceneFeedStreamline:true})}),
     candidate('4','1.9.0',{component,engine:engine('1.9.0',{sceneFeed:true,sceneFeedStreamline:true},{verified:false})})
   ]);
@@ -159,6 +159,10 @@ test('engine picker requires the selected route capabilities and a verified comp
   const rtx=pick({sceneFeed:true,requireStreamline:true});
   assert.equal(rtx.planned.version,'1.8.0');
   assert.equal(rtx.needsDownload.dependency,'library:'+id('3'));
+  assert.equal(pick({sceneFeed:true,vulkan:true}).planned.version,'1.8.1');
+  assert.equal(pick({sceneFeed:true,vulkan:true,requireStreamline:true}).unavailable,true);
+  assert.equal(pick({sceneFeed:true,vulkan:true,pairedHost:true}).planned.version,'1.8.1');
+  assert.equal(pick({sceneFeed:true,vulkan:true,policy:{mode:'pinned',packageId:id('3')}}).unavailable,true);
   assert.equal(pick({policy:recommended,sceneFeed:true}).unavailable,true);
   assert.equal(pick({policy:recommended}).planned.version,'1.7.2');
   assert.equal(pick().hasChange,false);

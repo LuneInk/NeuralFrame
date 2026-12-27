@@ -9,7 +9,7 @@
 | 开发任务 | 从这里开始 |
 | --- | --- |
 | 窗口、托盘、进程间通信 | [Electron 主进程](../main.js) · [桌面预加载脚本](../preload.js) · [窗口状态](../src/core/window-state.js) |
-| 桌面页面与交互 | [React 应用](../ui/src/App.tsx) · [游戏页](../ui/src/features/Games.tsx) · [游戏组件面板](../ui/src/features/GameComponents.tsx) · [运行诊断面板](../ui/src/features/RuntimePanel.tsx) · [组件页](../ui/src/features/LibraryComponents.tsx) · [液态玻璃](../ui/src/liquid-glass/) |
+| 桌面页面与交互 | [React 应用](../ui/src/App.tsx) · [游戏页](../ui/src/features/Games.tsx) · [游戏组件面板](../ui/src/features/GameComponents.tsx) · [运行诊断面板](../ui/src/features/RuntimePanel.tsx) · [组件页](../ui/src/features/LibraryComponents.tsx) · [液态玻璃](../ui/src/components/liquid-glass/) |
 | 组件说明、兼容性与版本 | [详情文案](../ui/src/features/componentSpecs.ts) · [组件定义](../src/core/component-definitions.js) · [兼容性判断](../src/core/component-compatibility.js) · [版本检索](../src/core/component-updates.js) |
 | 构建与回归 | [项目命令](../package.json) · [构建配置](../vite.config.mjs) · [桌面测试脚本](../scripts/) · [自动化测试与样本](../test/) |
 
@@ -17,11 +17,11 @@
 
 ## 运行桌面应用
 
+测试 `v0.2.1-beta.1` 时请下载[源码资源包](https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.1-beta.1/NeuralFrame-0.2.1-beta.1-Source.zip)，在解压后含 `package.json` 的目录运行以下命令。包中提供了匹配 `NeuralFrame-Preview` 的 F8 桥接，正式版桥接的连接目录与本版不同。若通过 Git 检出本分支，请先从同一测试版源码资源包中取得 `dist/runtime-bootstrap/` 和 `dist/overlay/`。
+
 开发时可用 `npm run refresh:game-names` 直接从 Wikidata 刷新离线名称表。生成器会排除冲突的商店标识，并在写入前检查数据覆盖范围。
 
 ~~~powershell
-git clone https://github.com/lxl2000927/NeuralFrame.git
-cd NeuralFrame
 npm ci
 node node_modules/electron/install.js
 npm start
@@ -29,7 +29,7 @@ npm start
 
 `npm ci` 安装锁定的依赖，下一条命令会检查并补齐 Electron 运行环境。首次安装需要访问 Electron 的下载源。
 
-桌面 UI 开发用 `npm run dev`。如果正在运行正式版，先从系统托盘退出。开发窗口沿用本机游戏库和设置；需要隔离时可设置 `NEURALFRAME_USER_DATA`。保存 CSS 或 React 组件后会自动刷新。修改 Electron 主进程后，可用 `npm run dev -- --restart-debug` 重启当前项目的开发窗口并继续热刷新。若有部署操作正在进行，请在操作完成后运行重启命令。从托盘退出开发窗口也会停止 Vite。
+桌面 UI 开发用 `npm run dev`。如果正在运行正式版，先从系统托盘退出。开发窗口沿用测试版游戏库和设置。需要进一步隔离时可设置 `NEURALFRAME_USER_DATA`。保存 CSS 或 React 组件后会自动刷新。修改 Electron 主进程后，可用 `npm run dev -- --restart-debug` 重启当前项目的开发窗口并继续热刷新。若有部署操作正在进行，请在操作完成后运行重启命令。从托盘退出开发窗口也会停止 Vite。
 
 在仓库根目录运行命令，以 [package.json](../package.json) 的脚本为准。`npm start` 先通过 `prestart` 准备许可、检查类型并构建 [React 主界面](../ui/src/)，再启动 Electron 加载 `src/ui-dist/index.html`。`npm run dev:ui` 只启动 Vite，不启动 Electron 或提供本机接口。[游戏列表](../ui/src/features/GameBrowser.tsx)和[首页](../ui/src/features/Home.tsx)共用 [game-filters.js](../src/shared/game-filters.js) 的搜索与筛选逻辑。F8 另行加载[游戏内面板](../ui/overlay-panel.html)，桌面预览与它共用 `ui/src/overlay/` 下的脚本和样式。
 
@@ -41,7 +41,7 @@ npm start
 
 准备 Windows x64 公测时，请先核对[预览版检查清单](preview-checklist.md)，包括源码、原生资源、独立配置、手动更新和恢复验证。
 
-配套源码包 `NeuralFrame-<版本>-Source.zip` 另带 `dist/runtime-bootstrap/` 和 `dist/overlay/`，用于中文适配、预加载器、F8 桥接及许可证。GitHub 自动生成的 Source code 归档只含仓库文件。使用 Git 克隆时，也可以从同版本程序的 `resources/payload/` 和 `resources/overlay/` 复制到上述两个目录。
+配套源码资源包含有 `dist/runtime-bootstrap/` 和 `dist/overlay/`，用于中文适配、预加载器、F8 桥接及许可证。GitHub 自动生成的 Source code 归档只含仓库文件。测试版的桥接必须与 `NeuralFrame-Preview` 对应，请勿使用正式版的资源。
 
 从源码重建 Home 单遍面板和 F7 监控时，先运行 `npm run overlay:prepare`。如果修改了补充词典 `overlay/zh-cn-extra.json`，在编译前运行 `node scripts/generate-zh-extra.js` 重新生成 `overlay/zh-cn-extra.hpp`。
 
@@ -108,12 +108,19 @@ npm run check:optiscaler '--' --zip ".\OptiScaler-NR-v0.10.17.zip" --baseline 0.
 | --- | --- |
 | 类型检查与界面构建 | `npm run check:ui`（仅类型检查） · `npm run build:ui`（类型检查并构建 `src/ui-dist/`） |
 | 发行输入与原生指纹校验 | `npm run verify:inputs`（依次校验发行输入清单、原生启动资源与 F8 插件配置目录） |
+| CI 仓库输入校验 | 构建 UI 后执行 `npm run verify:inputs '--' --repository`，检查依赖锁、打包规则、入口文件、启动资源清单和叠加层源码指纹。正式打包仍用不带参数的 `npm run verify:inputs` 校验离线资源和实际二进制。 |
+| 列出 Windows CI 测试 | `node scripts/test-ci.cjs --list` 只列出自动发现的文件。整个文件依赖离线资源时登记在 `test/fixtures/payload-suites.json`，混合文件仅给相应用例加 `payload: ` 前缀。 |
 | Windows CI 使用的核心回归 | `npm run test:ci`，含运行库缓存、状态、前置依赖、引擎指纹、发行兼容性、批量扫描、原生图形输入识别与显卡能力判断，不需要完整游戏载荷。 |
 | 可选的运行库集成回归 | 按下文设置 `NEURALFRAME_TEST_PAYLOAD_DIR` 后运行 `npm run test:runtime:integration`，包含 CI 中标记为 `payload:` 的真实文件用例和 IPC 部署恢复。另可设置 `NEURALFRAME_TEST_XESS_SDK` 指向 Intel XeSS SDK 3.0.2 原版 ZIP。 |
-| 界面、草稿、预览、确认与诊断 | `npm run test:ui`（通过 `pretest:workflow` 先构建 React 界面，再按序运行全部自动化 Electron 回归，包含游戏搜索与历史脱敏 `qa-library-actions.cjs`、右键/键盘菜单与大库及更新状态守卫 `qa-desktop-guards.cjs`、画质与运行诊断证据 `qa-graphics-evidence.cjs`、诊断分享预览与索引冷却 `qa-diagnostics-export.cjs`、大库封面 `qa-artwork.cjs`、场景输入显卡分支和手动选包 `qa-mfg-scene-feed.cjs` 等 21 组工作流）。 |
-| 字号滑块、玻璃渲染与空闲开销 | `npm run build:ui` 后运行 `node scripts/qa-liquid-glass.cjs`，覆盖正常渲染、兼容模式与 WebGL 不可用三种环境。 |
+| 界面、草稿、预览、确认与诊断 | `npm run test:ui`（通过 `pretest:workflow` 先构建 React 界面，再由 [qa-desktop.cjs](../scripts/qa-desktop.cjs) 顺序运行 27 组 Electron 回归，包含游戏搜索与历史脱敏 `qa-library-actions.cjs`、右键/键盘菜单与大库及更新状态守卫 `qa-desktop-guards.cjs`、画质与运行诊断证据 `qa-graphics-evidence.cjs`、诊断分享预览与索引冷却 `qa-diagnostics-export.cjs`、大库封面 `qa-artwork.cjs`、场景输入显卡分支、Vulkan、配套宿主和手动选包 `qa-mfg-scene-feed.cjs`、RenoDX 独立版与原生输入 `qa-renodx-mfg.cjs`、背景与自动选档 `qa-backdrop-glass.cjs`、三档交互 `qa-motion-tiers.cjs`、镜面渲染与回收 `qa-glass-renderer.cjs` 和界面反馈 `qa-ui-feedback.cjs` 等）。 |
+| 字号滑块、玻璃渲染与空闲开销 | `npm run build:ui` 后运行 `node scripts/qa-liquid-glass.cjs`，覆盖正常渲染、兼容模式与 WebGL 不可用三种环境，检查导航拖动、开关轻扫、鼠标点击后按空格以及空闲时的渲染开销。 |
+| 背景风格与性能分档 | `node --test test/performance-tier.test.mjs test/motion-timing.test.mjs test/motion-tiers.test.mjs` 检查分档、亮度范围、掉帧恢复和玻璃控件物理参数复位。构建界面后运行 `node scripts/qa-backdrop-glass.cjs`，在隔离的 Electron 窗口检查自动选档、切换供电、卡片边缘、滚动上传次数和深浅主题的极端封面。脚本通过 [qa-motion-budget.cjs](../scripts/qa-motion-budget.cjs) 模拟连续慢帧与恢复，验证自动降档及回升。完整档还会验证按钮悬停、拖动融合、松手复位、按住时的文字对比度，以及暗色卡片和选中项的边缘。设置 `NEURALFRAME_QA_OUT` 可保存截图与测量结果。 |
+| 首屏加载与选中行定位 | `node --test test/first-screen-entry.test.mjs test/game-browser-scroll.test.mjs` 检查首页静态依赖、语言切换和可见性判断。构建后运行 `node scripts/qa-artwork.cjs`，在 160 款游戏中用方向键、Home 和 End 定位，检查重进页面与手动滚动。 |
+| 镜面、光照和资源回收 | `node --test test/glass-renderer.test.mjs test/motion-timing.test.mjs` 覆盖指针、快照失效、缓存限额，以及着色器等待、超时和资源清理。构建后运行 `node scripts/qa-glass-renderer.cjs`，在真实 WebGL2 上模拟着色器尚未就绪时的来回切页，再跟踪反射纹理上传、同一纹理的混合进度、切换主题和空闲清理，检查跨源图片及画布读回。 |
+| 三档动效与界面反馈 | `npm run build:ui` 后运行 `node scripts/qa-motion-tiers.cjs`，对比导航滑动、按压和拖动，检查系统减少动效、失焦与游戏运行时的暂停和恢复。运行 `node scripts/qa-ui-feedback.cjs` 验证筛选、计数、复制、刷新和弹窗关闭反馈。 |
 | 按钮色差、拖动中断和重新抓取 | `npm run build:ui` 后运行 `node scripts/qa-motion.cjs`。 |
 | 完整核心回归与真实文件部署 | 准备完整测试载荷后运行 `npm test`；Feeder 和 OptiScaler 的专项分别用 `npm run test:payload` 和 `npm run test:optiscaler`。 |
+| OptiScaler 真包测试 | 准备 `vendor/runtime-tests/components/OptiScaler-0.2.0-patch1/` 和 `OptiScaler-0.8.92-presr/` 后执行 `node --test --test-concurrency=1 test/optiscaler-build-choice.test.js test/optiscaler.test.js`。其中三项需要真实组件文件。 |
 | 原生插件与 F8 重绘烟测 | `powershell -ExecutionPolicy Bypass -File scripts/test-zh-native.ps1` 检查 32/64 位中文插件接口。DX11 / DX12 重绘测试见下方的 [F8 重绘烟测](#f8-重绘烟测)。 |
 | 大型游戏库的封面加载 | `npm run build:ui` 后运行 `node scripts/qa-artwork.cjs`，使用隔离的 160 游戏样本。 |
 
@@ -127,17 +134,44 @@ $env:NEURALFRAME_TEST_PAYLOAD_DIR='D:/NeuralFrame-test-cache/component-library-v
 npm test
 ~~~
 
+### MFG 插件回读、预设与可选文件
+
+用 `node --test test/mfg-plugin-files.test.mjs test/mfg-plugin-presets.test.mjs` 验证双语宿主版本匹配、补件来源、菜单回读和预设往返。用 `npm run build:ui` 构建后，分别运行 `node scripts/qa-xemfg.cjs` 和 `node scripts/qa-mfg-scene-feed.cjs`，检查 1.7.3 的游戏内读数、Vulkan 插件选项、切页保留草稿和变更预览。
+
+- 双语宿主固定在 `xemfg-opti-menu-173`、`xemfg-opti-menu-180`、`xemfg-opti-menu-181`。新版本先核对 [RTXManager 的发布包](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/payloads)，再核对归档与各文件的大小、SHA-256、对应引擎和许可证。原版宿主继续使用独立的组件记录。
+- [共享字段定义](../src/shared/mfg-plugin-settings.js) 决定读数、有效值及当前输入输出组合下可保存的参数。配置回读和回滚在 [mfg-plugin-config.js](../src/core/mfg-plugin-config.js) 处理，补件识别与文件归属在 [mfg-plugin-files.js](../src/core/mfg-plugin-files.js) 处理。测试要覆盖预设应用前后、重复应用、跨版本迁移、关闭补件、卸载与玩家手动修改。
+
+### RenoDX MFG Unlock 2.1.1 和 2.0.0 回归
+
+独立版以作者发布页的 64 位原件为准。2.1.1 的 `mfgunlock-standalone.dll` 是 21,904,896 字节，SHA-256 为 `5e632336e8fb909e8fbc01d6ee4452f80b21800b0c7721aa79f73173e029af87`。同版本的其他打包文件不互换。真实文件测试需同时准备 `mfg-renodx-standalone` 与 `mfg-renodx-standalone-200` 两个运行包。覆盖双向切换、场景输入、玩家编辑保留、Steam 版《迈尔斯》同目录配套核对和原件还原。
+
+默认测试使用隔离的模拟文件。设置好上方的 `NEURALFRAME_TEST_PAYLOAD_DIR` 后，可切换到发布清单中的真实独立版和配套组件，核对下载依赖、预览确认、写入与回读、入口改名和还原。测试目录与游戏目录分开，全程不加载补帧 DLL。
+
+若已下载 2.0.0 发布页的 `renodx-mfgunlock.addon64`，可把 `NEURALFRAME_RENODX_ADDON` 指向该文件。同时设置这两个环境变量会额外验证 ReShade 插件在没有旧版缓存时的预览、切换、关闭和还原。
+
+~~~powershell
+$env:NEURALFRAME_RENODX_INTEGRATION='1'
+try {
+  node --test test/renodx-mfg.test.js test/renodx-mfg-install.test.js test/managed-entry.test.js test/library-standalone.test.js
+} finally {
+  Remove-Item Env:NEURALFRAME_RENODX_INTEGRATION
+}
+npm run build:ui
+node scripts/qa-renodx-mfg.cjs
+~~~
+
 ### 新版组件的真包回归
 
 先按上文配置隔离测试载荷。离线 CI 会运行版本选择、部署规则、配置迁移与还原的单元测试。验证真实包时，在本机另备一个目录，保留上游文件名，勿使用实际游戏目录。检查运行结果中的跳过项，未提供文件的路径不算完成验证。
 
 - ShyVortex 原版需要 `OptiScaler-NR-v0.10.17.zip` 和 `OptiScaler-NR-v0.10.16.zip`，后者用于验证来回切版。
 - MFG 需要 `MFGUnlocker-v1.8.1.zip`、`MFGUnlocker-v1.8.0.zip`、`MFGUnlocker-v1.7.3.zip`、`MFGUnlocker-v1.7.2.zip` 和 `XeSS_SDK_3.0.2.zip`。把 dashdogy 三个独立宿主发布中的 DLL 分别命名为 `181-OptiScaler.dll`（1.8.1）、`OptiScaler.dll`（1.8.0）和 `172-OptiScaler.dll`（1.7.2），避免同名覆盖。
+- `test/mfg-181-real.test.js` 还需要在 `NEURALFRAME_TEST_PAYLOAD_DIR` 内准备 `mfg-license`、`mfg-universal`、`xemfg-intel`、`xemfg-opti-host`、`xemfg-opti-host-180`、`xemfg-opti-host-181`、`mfg-opti-runtime`、`sr-baseline`、`sl-modern` 和 `fg-modern`。用临时目录验证干净安装、复用、显式升级、配置往返迁移和还原。测试仅读取和复制这些库，不执行 DLL。
 
 ~~~powershell
 $env:NEURALFRAME_MFG_ARCHIVES_DIR='D:/NeuralFrame-test-cache/archives'
 $env:NEURALFRAME_OPTI_01017_ARCHIVE=Join-Path $env:NEURALFRAME_MFG_ARCHIVES_DIR 'OptiScaler-NR-v0.10.17.zip'
-node --test test/mfg-180-real.test.js test/mfg-scene-feed-real.test.js test/optiscaler-maintenance.test.js
+node --test test/mfg-180-real.test.js test/mfg-181-real.test.js test/mfg-scene-feed-real.test.js test/optiscaler-maintenance.test.js
 
 $env:NEURALFRAME_ORIGIN_FIXTURES=$env:NEURALFRAME_MFG_ARCHIVES_DIR
 node --test --test-name-pattern='real 0[.]10[.]17 archive' test/component-origins.test.js
@@ -164,6 +198,16 @@ node scripts/test-overlay-repaint.cjs
 ### 集中保存界面测试结果
 
 在单独的 PowerShell 会话中从项目根目录运行以下命令，截图和临时配置就会留在项目所在盘的同一批次目录中。默认情况下 Electron 工作流会显示测试窗口；在自动化回归或不希望弹出可见窗口时，可在同一会话设置 `$env:NEURALFRAME_QA_OFFSCREEN = '1'` 启用离屏窗口模式（由 [qa-window.cjs](../test/fixtures/qa-window.cjs) 读取）。只检查某一项时，可以把最后一行替换为表中对应的构建和测试命令。
+
+首次使用 WebGL2 时，基础玻璃和导航边框的着色器一起提交。支持 `KHR_parallel_shader_compile` 时，链接完成后才读链接状态。等待期间可用 CSS 控件浏览和操作，基础玻璃与边框分别在就绪后绘制。无此扩展时沿用同步查询。独立跑桌面测试时，标准加速窗口首次预热要等到首页按钮实际画出玻璃后再重载，防止销毁尚在链接的上下文。首次启动计时使用独立窗口，记录页面就绪和玻璃绘制两个时点。
+
+完整档保留全窗口追光、折射、按钮融合和 600 ms 镜面过渡。回到已经打开的页面时，按压、悬停和选中控件优先刷新，其他已有纹理分帧更新。平衡档保留镜面，环境变化时直接换图，追光只作用在控件附近。精简档和暂停期间，移动鼠标不会单独唤醒追光，控件仍响应点击、键盘和拖动。
+
+快照只在一次绘制内共用元素样式和边界，DOM 改动后重新测量。临时画布池最多缓存 12 组尺寸、合计 4,194,304 像素。超出上限的画布按原尺寸临时分配。停止上传且没有新隐藏的玻璃约 20 秒后，渲染器释放临时画布、已经完成混合的中间纹理和隐藏视图的纹理，保留可见画面。这个限额只约束临时画布池。
+
+每个场景使用独立的 Electron 用户目录。整套回归仅在本次运行内复用测试窗口生成的 GPUCache，结束后清理。首次启动可能需要编译玻璃着色器，后续场景仍独立加载设置、草稿和模拟游戏数据。
+
+维护交互用例时，主导航按导航区内的标签页定位，游戏详情页签按对应标签名定位。下拉选项在弹层中，选中值显示在组合框按钮内。底栏操作可能收进“更多操作”菜单，可通过共享的 `clickGameAction` 访问。检查布局时对照控件边界，玻璃画布和卡片背景的绘制范围会超出控件。
 
 ~~~powershell
 $run = Join-Path $PWD ('qa-output\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))

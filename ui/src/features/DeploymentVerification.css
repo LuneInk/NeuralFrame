@@ -1,3 +1,4 @@
+@layer legacy {
 .deployment-verification {
   display: flex;
   align-items: center;
@@ -67,4 +68,5 @@
     background: var(--button-hover-bg);
     border-color: var(--control-border);
   }
+}
 }

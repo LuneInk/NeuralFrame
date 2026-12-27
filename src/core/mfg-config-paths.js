@@ -11,6 +11,10 @@ const UI_CONFIG = 'RTX40MFG-UI.ini';
 const MOD_CONTROL = MOD_FOLDER + '/' + CONTROL;
 const MOD_UI_CONFIG = MOD_FOLDER + '/' + UI_CONFIG;
 const STREAMLINE_FOLDER = 'RTXMFG-Streamline';
+// Only fixed player settings travel between layouts. Status snapshots and
+// session logs are diagnostics, never an authority for a move or a deletion.
+const SIDECARS = ['RTX40MFG-UI-layout.ini', 'RTXMFG-Dlss5Presets.txt',
+  'RTXMFG.RtxHair.ini', 'RTXMFG.WitcherDOTS.ini', 'RTXMFG-UI.ini'];
 
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 const routeFail = message => Object.assign(new Error(message), { code: 'errGraphicsRoute' });
@@ -239,16 +243,17 @@ async function commitControl({ manifest, gameDir, control, otherControl, current
 //   rel: current active path after this install
 //   installed: SHA-256 of bytes last observed/written at rel
 //   edited: sticky latch set true once player edits or game creates UI
-function planUiMigration({ local, old, prevEngine, targetModFolder }) {
-  const rootUi = local(UI_CONFIG);
-  const modUi = local(MOD_UI_CONFIG);
+function planMenuFile({ local, old, prevEngine, targetModFolder }, rootName) {
+  const modName = MOD_FOLDER + '/' + rootName;
+  const rootUi = local(rootName);
+  const modUi = local(modName);
   const rootExists = fs.existsSync(rootUi);
   const modExists = fs.existsSync(modUi);
   const wasManagedModFolder = Boolean(old && (old.controlRel === MOD_CONTROL || usesModFolder(prevEngine)));
   const prev = old?.uiControl || null;
 
   const refuseDualUi = () => {
-    throw routeFail('同时检测到 ' + UI_CONFIG + ' 与 ' + MOD_UI_CONFIG + '，无法安全合并或覆盖；请先保留需要的一份并移走另一份。');
+    throw routeFail('同时检测到 ' + rootName + ' 与 ' + modName + '，无法安全合并或覆盖；请先保留需要的一份并移走另一份。');
   };
 
   if (targetModFolder) {
@@ -257,7 +262,7 @@ function planUiMigration({ local, old, prevEngine, targetModFolder }) {
       const { bytes: rawBytes } = readUiSettings(rootUi);
       const curSha = hash(rawBytes);
       const origin = prev ? prev.origin : 'root';
-      const originRel = prev ? prev.originRel : UI_CONFIG;
+      const originRel = prev ? prev.originRel : rootName;
       const originSha = prev ? prev.originSha : curSha;
       const edited = prev
         ? Boolean(prev.edited || prev.origin === 'none' || (prev.installed && curSha !== prev.installed) || (originSha && curSha !== originSha))
@@ -268,7 +273,7 @@ function planUiMigration({ local, old, prevEngine, targetModFolder }) {
         to: modUi,
         rawBytes,
         backupUnownedFrom: origin === 'root',
-        uiControl: { origin, originRel, originSha, rel: MOD_UI_CONFIG, installed: curSha, edited },
+        uiControl: { origin, originRel, originSha, rel: modName, installed: curSha, edited },
       };
     }
     if (modExists && !rootExists) {
@@ -276,13 +281,13 @@ function planUiMigration({ local, old, prevEngine, targetModFolder }) {
       if (!prev) {
         return {
           action: 'none',
-          uiControl: { origin: 'mod', originRel: MOD_UI_CONFIG, originSha: curSha, rel: MOD_UI_CONFIG, installed: curSha, edited: false },
+          uiControl: { origin: 'mod', originRel: modName, originSha: curSha, rel: modName, installed: curSha, edited: false },
         };
       }
       const edited = Boolean(prev.edited || prev.origin === 'none' || (prev.installed && curSha !== prev.installed) || (prev.originSha && curSha !== prev.originSha));
       return {
         action: 'none',
-        uiControl: { ...prev, rel: MOD_UI_CONFIG, installed: curSha, edited },
+        uiControl: { ...prev, rel: modName, installed: curSha, edited },
       };
     }
     return {
@@ -309,18 +314,50 @@ function planUiMigration({ local, old, prevEngine, targetModFolder }) {
       to: rootUi,
       rawBytes,
       backupUnownedFrom: origin === 'mod',
-      uiControl: { origin, originRel, originSha, rel: UI_CONFIG, installed: curSha, edited },
+      uiControl: { origin, originRel, originSha, rel: rootName, installed: curSha, edited },
     };
   }
   if (rootExists && !modExists && prev) {
     const curSha = hash(readUiSettings(rootUi).bytes);
     const edited = Boolean(prev.edited || prev.origin === 'none' || (prev.installed && curSha !== prev.installed) || (prev.originSha && curSha !== prev.originSha));
-    return { action: 'none', uiControl: { ...prev, rel: UI_CONFIG, installed: curSha, edited } };
+    return { action: 'none', uiControl: { ...prev, rel: rootName, installed: curSha, edited } };
   }
   return { action: 'none', uiControl: prev };
 }
 
+function planSidecars({local, manifest, prevEngine, targetModFolder, check}) {
+  const plans = [];
+  for (const name of SIDECARS) {
+    const previous = manifest.mfgSidecars?.[name];
+    // A new, unrelated file in the mod directory was never part of our
+    // migration. A downgrade may return only settings we have seen before.
+    if (!targetModFolder && !previous) continue;
+    const old = {uiControl:previous, controlRel:manifest.graphicsRoute?.controlRel || manifest.mfgControlRel};
+    const plan = planMenuFile({local, old, prevEngine, targetModFolder}, name);
+    if (!plan.uiControl?.rel) continue;
+    if (plan.action !== 'none') check?.(plan.from, plan.to);
+    plans.push({name, ...plan});
+  }
+  return plans;
+}
+
+async function commitSidecars({manifest,gameDir,plans}) {
+  if (!plans?.length) return;
+  manifest.mfgSidecars = Object.fromEntries(plans.map(plan => [plan.name, plan.uiControl]));
+  for (const plan of plans) await commitMenuFile({manifest,gameDir,uiPlan:plan});
+}
+
+function planUiMigration(options) {
+  const primary = planMenuFile(options, UI_CONFIG);
+  return {...primary, sidecars:options.manifest ? planSidecars(options) : []};
+}
+
 async function commitUiMigration({ manifest, gameDir, uiPlan }) {
+  await commitMenuFile({manifest,gameDir,uiPlan});
+  await commitSidecars({manifest,gameDir,plans:uiPlan?.sidecars});
+}
+
+async function commitMenuFile({ manifest, gameDir, uiPlan }) {
   if (!uiPlan || uiPlan.action === 'none') return;
   const apply = require('./apply');
   const expected = uiPlan.uiControl.installed;
@@ -355,6 +392,40 @@ function resolveControlOriginRel({ gameDir, manifest, exePath, old, controlName,
   if (created) return null;
   return controlOrigin(gameDir, manifest, exePath, old, old?.controlRel || controlName,
     migrating ? otherName : controlName);
+}
+
+// A plugin takes its active mode from OptiScaler.ini. Only move existing MFG
+// settings, never synthesize standalone controls or reset the player's menu.
+function planPluginMigration({gameDir, exePath, local, manifest, old, selected, prevEngine}) {
+  const targetModFolder = usesModFolder(selected);
+  const controlName = controlRelName(targetModFolder), otherName = controlRelName(!targetModFolder);
+  const control = local(controlName), otherControl = local(otherName);
+  const uiPlan = planUiMigration({manifest, local, old, prevEngine, targetModFolder});
+  const record = {controlRel:controlName, ...(uiPlan.uiControl && {uiControl:uiPlan.uiControl})};
+  const fromMod = old && (old.controlRel === MOD_CONTROL || usesModFolder(prevEngine));
+  const migrate = targetModFolder || fromMod || old?.control;
+  const migrating = !!migrate && fs.existsSync(otherControl);
+  if (migrate) assertNoDualControlConflict(fs.existsSync(control), migrating);
+  const current = migrate ? readControlJson(migrating ? otherControl : control) : null;
+  if (current) {
+    validateControlJson(current.data, {allowXemfgOffFrame:true});
+    record.control = {
+      fields:{}, created:false, installed:current.sha,
+      edited:!!(old?.control?.edited || (old?.control && old.control.installed !== current.sha)),
+      originRel:resolveControlOriginRel({gameDir, manifest, exePath, old, controlName, otherName, migrating, created:false}),
+    };
+  } else if (old?.control) {
+    throw routeFail('原有 MFG 配置文件已移除，请先核对配置位置。');
+  }
+  const moved = new Set(old?.migratedFrom || []);
+  moved.delete(controlName);
+  if (migrating) moved.add(otherName);
+  if (moved.size) record.migratedFrom = [...moved];
+  return {record, uiPlan, async commit() {
+    if (current) await commitControl({manifest, gameDir, control, otherControl, current, text:null, migrating});
+    await commitUiMigration({manifest, gameDir, uiPlan});
+    if (!targetModFolder && fromMod) removeEmptyModFolder(path.dirname(exePath));
+  }};
 }
 
 function createSharedConfigHandlers(route, defaultControl = CONTROL) {
@@ -559,11 +630,14 @@ function createSharedConfigHandlers(route, defaultControl = CONTROL) {
   }
 
   function inspectUiState(gameDir, manifest, rel) {
-    const ui = manifest.graphicsRoute?.uiControl;
+    const leaf = path.basename(rel).toLowerCase();
+    const sidecar = SIDECARS.find(name => name.toLowerCase() === leaf);
+    const ui = sidecar ? manifest.mfgSidecars?.[sidecar] : manifest.graphicsRoute?.uiControl;
     if (!ui) return null;
     const exePath = journal.safePath(gameDir, manifest.game.exe);
     const originRelName = ui.originRel || ui.migratedFrom || null;
-    if ([originRelName, ui.rel].some(name => name && ![UI_CONFIG, MOD_UI_CONFIG].includes(name)))
+    const names = sidecar ? [sidecar, MOD_FOLDER + '/' + sidecar] : [UI_CONFIG, MOD_UI_CONFIG];
+    if ([originRelName, ui.rel].some(name => name && !names.includes(name)))
       throw routeFail('无法确认 MFG 界面配置位置，已停止还原。');
     const originFile = originRelName ? localPath(gameDir, exePath, originRelName) : null;
     const originRel = originFile ? path.relative(gameDir, originFile) : null;
@@ -574,9 +648,11 @@ function createSharedConfigHandlers(route, defaultControl = CONTROL) {
     if (!isOrigin && !isActive) return null;
     const originExists = Boolean(originFile && fs.existsSync(originFile));
     const activeExists = Boolean(activeFile && fs.existsSync(activeFile));
-    const activeBytes = activeExists && ui.origin !== 'none' ? readUiSettings(activeFile).bytes : null;
+    const menu = sidecar ? null : manifest.graphicsRoute?.pluginMenu;
+    const snapshot = activeExists && (menu || ui.origin !== 'none') ? readUiSettings(activeFile) : null;
+    const activeBytes = snapshot?.bytes || null;
     const activeSha = activeBytes ? hash(activeBytes) : null;
-    const isEdited = Boolean(
+    const isEdited = menu ? !!(menu.edited || activeBytes && activeSha !== menu.installed) : Boolean(
       ui.edited ||
       ui.origin === 'none' ||
       (activeSha && ui.installed && activeSha !== ui.installed) ||
@@ -584,7 +660,7 @@ function createSharedConfigHandlers(route, defaultControl = CONTROL) {
     );
     return {
       ui, originRelName, originFile, originRel, activeFile, activeRel,
-      isOrigin, isActive, originExists, activeExists, activeBytes, isEdited,
+      isOrigin, isActive, originExists, activeExists, activeBytes, isEdited, menu, snapshot,
       sameSlot: Boolean(originRel && activeRel && originRel.toLowerCase() === activeRel.toLowerCase()),
     };
   }
@@ -592,6 +668,22 @@ function createSharedConfigHandlers(route, defaultControl = CONTROL) {
   function handleUiRestore(gameDir, manifest, rel, applyWrite) {
     const info = inspectUiState(gameDir, manifest, rel);
     if (!info) return null;
+    // A plugin preset and local menu defaults own individual fields only.
+    // Unmodified files use the regular backup/delete path. Preserve all
+    // player edits to the same file, including after a folder migration.
+    if (info.menu && (info.sameSlot || info.ui.origin === 'none')) {
+      if (!info.isEdited && (info.menu.createdFile || info.ui.origin !== 'none')) return false;
+      if (!applyWrite || !info.snapshot) return true;
+      const bytes = require('./mfg-plugin-config').revertMenu(info.snapshot,info.menu);
+      if (bytes.equals(info.activeBytes)) return true;
+      return (async () => {
+        const file = info.activeFile;
+        await journal.capture(gameDir,file,undefined,{deferWrite:true});
+        await require('./apply').assertFileState(gameDir,file,hash(info.activeBytes));
+        await journal.guardedWrite(gameDir,file,() => require('./replace-file').writeText(file,bytes));
+        return true;
+      })();
+    }
     // Game/player-created UI with no pre-existing file before install: always keep intact.
     if (info.ui.origin === 'none') return true;
     // File is currently sitting at its original pre-install path.
@@ -604,7 +696,8 @@ function createSharedConfigHandlers(route, defaultControl = CONTROL) {
       if (info.originExists) return true;
       if (info.isEdited && info.activeBytes) {
         if (!applyWrite) return true;
-        return restoreMovedFile(gameDir, info.activeFile, hash(info.activeBytes), info.originFile, info.activeBytes);
+        const bytes = info.menu ? require('./mfg-plugin-config').revertMenu(info.snapshot,info.menu) : info.activeBytes;
+        return restoreMovedFile(gameDir, info.activeFile, hash(info.activeBytes), info.originFile, bytes);
       }
       return false;
     }
@@ -665,6 +758,9 @@ module.exports = {
   removeMigratedControl,
   commitControl,
   planUiMigration,
+  planPluginMigration,
+  planSidecars,
+  commitSidecars,
   commitUiMigration,
   resolveControlOriginRel,
   createSharedConfigHandlers,

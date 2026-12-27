@@ -1,9 +1,11 @@
+import { NavHighlight } from "../components/NavHighlight";
 import { useMemo, useState } from "react";
 import { getBridge } from "../bridge";
 import { Activity, ChevronDown, Download, ExternalLink } from "lucide-react";
-import { displayGameName, errorText, gamePathKey, launcherLabel, sameExecutable } from "../domain";
-import { Select } from "../components";
-import { SlidingPill } from "../SlidingPill";
+import { displayGameName, errorText, gamePathKey, launcherLabel, sameExecutable } from "../gameIdentity";
+import { navigateRadioGroup } from "../components";
+import { Select } from "../Select";
+import { GlassButton, GlassNavTrack } from "../components/GlassControls";
 import { locale, t } from "../i18n";
 import type { Game, GameExecutable } from "../types";
 import type { Run } from "./Games";
@@ -91,13 +93,13 @@ export function PerformanceMonitor({games,dir,onGame,target,onTarget,active,refr
       {exe && !issue && <span className="monitor-installed" data-installed={!previewOnly && installed} data-preview={previewOnly || undefined}>{t(previewOnly ? "仅预览" : installed ? "已安装" : "未安装")}</span>}</header>
     <fieldset className="monitor-body" disabled={busy}>
       <div className="monitor-target">
-        <label><span>{t("目标游戏")}</span><Select label={t("目标游戏")} value={dir} disabled={!games.length}
-          options={gameOptions} onChange={onGame}/></label>
-        {!!exes.length && <label><span>{t("可执行文件")}</span><Select label={t("可执行文件")} value={exe?.path || explicit || ""} disabled={!!exe && exes.length < 2}
-          options={exes.map(item=>[item.path,item.rel])} onChange={path=>onTarget({dir,path})}/></label>}
+        <div className="monitor-field"><span>{t("目标游戏")}</span><Select literalOptions label={t("目标游戏")} value={dir} disabled={!games.length}
+          options={gameOptions} onChange={onGame}/></div>
+        {!!exes.length && <div className="monitor-field"><span>{t("可执行文件")}</span><Select label={t("可执行文件")} value={exe?.path || explicit || ""} disabled={!!exe && exes.length < 2}
+          options={exes.map(item=>[item.path,item.rel])} onChange={path=>onTarget({dir,path})}/></div>}
       </div>
       {issue ? (read?.error
-        ? <p className="error" role="alert">{t(issue)} <button type="button" onClick={()=>setRetry(v=>v+1)}>{t("重试")}</button></p>
+        ? <p className="error" role="alert">{t(issue)} <GlassButton size="sm" onClick={()=>setRetry(v=>v+1)}>{t("重试")}</GlassButton></p>
         : <p className="monitor-issue" role="status">{t(issue)}</p>)
         : exe && <MonitorSettings key={draftKey} draft={drafts[draftKey] || {}} setDraft={changeDraft} exe={exe} dir={dir} run={previewOnly ? undefined : run}/>}
     </fieldset>
@@ -112,10 +114,12 @@ export function PerformanceMonitor({games,dir,onGame,target,onTarget,active,refr
       </div>
     </dl>
     <details className="monitor-export"><summary><Download size={15} aria-hidden="true"/>{t("导出插件文件")}<ChevronDown size={15} aria-hidden="true"/></summary><div className="monitor-files">
-      <Select label={t("插件位数")} value={bits} options={[["64","64-bit"],["32","32-bit"]]} onChange={value=>{setExportBits(value);setFileMessage(null);}} disabled={saving}/>
-      <button disabled={saving} onClick={()=>void saveFile()}><Download size={15}/>{t("保存 F7 插件文件")}</button>
-      <button onClick={()=>void getBridge().openProject("f7Source").then(ok=>{if (!ok) setFileMessage({text:t("无法打开项目链接"),tone:"error"});}).catch(error=>setFileMessage({text:errorText(error),tone:"error"}))}>
-        <ExternalLink size={14}/>{t("F7 面板源码")}</button>
+      <div className="monitor-bits-select">
+        <Select label={t("插件位数")} value={bits} options={[["64","64-bit"],["32","32-bit"]]} onChange={value=>{setExportBits(value);setFileMessage(null);}} disabled={saving}/>
+      </div>
+      <GlassButton size="sm" icon={<Download size={14} />} disabled={saving} onClick={()=>void saveFile()}>{t("保存 F7 插件文件")}</GlassButton>
+      <GlassButton size="sm" icon={<ExternalLink size={14} />} onClick={()=>void getBridge().openProject("f7Source").then(ok=>{if (!ok) setFileMessage({text:t("无法打开项目链接"),tone:"error"});}).catch(error=>setFileMessage({text:errorText(error),tone:"error"}))}>
+        {t("F7 面板源码")}</GlassButton>
       {fileMessage && <small role={fileMessage.tone === "error" ? "alert" : "status"} data-tone={fileMessage.tone}>{fileMessage.text}</small>}
     </div></details>
   </section>;
@@ -138,25 +142,41 @@ function MonitorSettings({exe,dir,run,draft,setDraft}:{exe:GameExecutable;dir:st
   return <div className="monitor-editor">
     <div className="monitor-controls-row">
       <fieldset className="monitor-modes"><legend>{t("监控显示模式")}</legend>
-        <div>
-          <SlidingPill activeSelector="input:checked" activeKey={String(mode)} dragAxis="horizontal"/>
-          {["隐藏","精简","详细"].map((label,index)=><label key={label}>
-            <input type="radio" name={`mode-${exe.path}`} checked={mode === index} onChange={()=>setDraft({...draft,mode:index === defaultMode ? undefined : index})}/>
-            <span>{t(label)}</span>
-          </label>)}
+        <div className="monitor-mode-strip relative isolate rounded-full" data-glass-host="" role="radiogroup" aria-label={t("监控显示模式")} onKeyDown={navigateRadioGroup}>
+          <GlassNavTrack value={String(mode)} />
+          {["隐藏","精简","详细"].map((label,index)=>{
+            const checked = mode === index;
+            return (
+              <button key={label} type="button" role="radio" aria-checked={checked} tabIndex={checked ? 0 : -1}
+                onClick={()=>setDraft({...draft,mode:index === defaultMode ? undefined : index})}>
+                {checked && (
+                  <NavHighlight />
+                )}
+                <span className="relative z-20">{t(label)}</span>
+              </button>
+            );
+          })}
         </div>
       </fieldset>
       <fieldset className="monitor-modes monitor-position" data-hidden={mode === 0 || undefined}>
         <legend>{t("浮窗位置")}{mode === 0 && <small className="monitor-hidden-tag">· {t("浮窗已隐藏")}</small>}</legend>
-        <div>
-          <SlidingPill activeSelector="input:checked" activeKey={String(corner)} dragAxis="horizontal"/>
-          {["左上","右上","左下","右下"].map((label,index)=><label key={label}>
-            <input type="radio" name={`corner-${exe.path}`} checked={corner === index} onChange={()=>setDraft({...draft,corner:index === defaultCorner ? undefined : index})}/>
-            <span>{t(label)}</span>
-          </label>)}
+        <div className="monitor-mode-strip relative isolate rounded-full" data-glass-host="" role="radiogroup" aria-label={t("浮窗位置")} onKeyDown={navigateRadioGroup}>
+          <GlassNavTrack value={String(corner)} />
+          {["左上","右上","左下","右下"].map((label,index)=>{
+            const checked = corner === index;
+            return (
+              <button key={label} type="button" role="radio" aria-checked={checked} tabIndex={checked ? 0 : -1}
+                onClick={()=>setDraft({...draft,corner:index === defaultCorner ? undefined : index})}>
+                {checked && (
+                  <NavHighlight />
+                )}
+                <span className="relative z-20">{t(label)}</span>
+              </button>
+            );
+          })}
         </div>
       </fieldset>
-      {run && <button className="primary monitor-apply" disabled={saved?.installed && !changed} onClick={()=>void apply()}>{t(saved?.installed ? "预览监控设置" : "预览安装并应用设置")}</button>}
+      {run && <GlassButton size="sm" variant="tinted" className="monitor-apply" disabled={saved?.installed && !changed} onClick={()=>void apply()}>{t(saved?.installed ? "预览监控设置" : "预览安装并应用设置")}</GlassButton>}
     </div>
     {run ? <p className="monitor-keys"><kbd>F7</kbd>{t("切换显示模式")}<kbd>Home</kbd>{t("调整浮窗位置")}</p>
       : <p className="monitor-issue">{t("当前路线仅支持预览 F7 显示模式和浮窗位置。")}</p>}

@@ -485,7 +485,7 @@ test('only confirmed component file changes enter history and survive rollback a
   assert.equal(restored.afterHash, updated.beforeHash); assert.match(restored.afterHash, /^[a-f0-9]{64}$/);
 });
 
-test('a component draft merges with the current profile and cannot confirm across a later profile change', async t => {
+test('payload: a component draft merges with the current profile and cannot confirm across a later profile change', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-component-draft-'));
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const game = path.join(root, 'Game');

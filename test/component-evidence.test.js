@@ -27,7 +27,7 @@ test('the NR host, the Universal MFG engine and its dedicated host have separate
   const variants = [
     ['optiscaler', '0.10.17', 'ShyVortex/OptiScaler-NR-PreSR-MFG', 'v0.10.17', /XeMFG.*3.*4×/],
     ['mfg-universal', '1.8.0', 'dashdogy/MFG-Unlocker', 'v1.8.0', /MFG-Unlocker.*RTXMFG-Streamline/],
-    ['mfg-universal', '1.8.1', 'dashdogy/MFG-Unlocker', 'v1.8.1', /RTXMFG-Streamline.*单独更新宿主/],
+    ['mfg-universal', '1.8.1', 'dashdogy/MFG-Unlocker', 'v1.8.1', /Vulkan.*RTXMFG-Streamline.*安装配套宿主.*同步更新/],
     ['optiscaler', 'MFG 1.8.1', 'dashdogy/OptiScaler', 'mfgunlocker-v1.8.1', /DX11.*Vulkan.*XeFG.*1\.7\.2/],
     ['encore', '2.7.0', 'SilyNoMeta/rtx-encore', 'v2.7.0', /RTX 30.*迁移.*NeuralFrame 验证状态/],
     ['optiscaler', 'MFG 1.8.0', 'dashdogy/OptiScaler', 'mfgunlocker-v1.8.0', /Vulkan.*XeFG.*1\.7\.2/],
@@ -57,6 +57,24 @@ test('RenoDX 1.5.5 retains its own real functional tests and measurement limits'
   assert.match(text(result), /未包含画质与延迟测量/);
   assert.doesNotMatch(text(result), /RTX 5090D|RTX 3060 Ti|1\.9\.0/);
   assert.match(result.sources[0].url, /\/blob\/1\.5\.5\/docs\/releases\/1\.5\.5\.md$/);
+});
+
+test('the two 2.0.0 RenoDX files have distinct guidance and never lend it to an unknown build', () => {
+  const latest = projectEvidence('mfg-renodx-standalone','2.1.1');
+  assert.match(text(latest),/自主估算深度和运动/);
+  assert.ok(latest.sources.every(source=>source.url.includes('2.1.1')));
+  const stand = projectEvidence('mfg-renodx-standalone','2.0.0');
+  const addon = projectEvidence('mfg-renodx','v2.0.0');
+  assert.match(text(stand),/场景输入默认关闭/);
+  assert.match(text(addon),/renodx-mfgunlock\.addon64/);
+  assert.equal(stand.sources.length,2);
+  assert.deepEqual(addon.sources,[stand.sources[0]]);
+  assert.equal(projectEvidence('mfg-renodx-standalone','2.0.0-beta').checkedAt,null);
+  const english = require('../ui/src/locales/en.json');
+  for (const record of [latest,stand,addon]) {
+    for (const key of [record.summary,...record.records.flatMap(r=>Object.values(r))])
+      if (/[\u3400-\u9fff]/.test(key)) assert.ok(english[key],key);
+  }
 });
 
 test('RenoDX 1.9.0 distinguishes real XMX tests, simulated NVIDIA tests and native RTX 50', () => {

@@ -1072,6 +1072,62 @@
       ]
     },
     {
+      "id": "mfg-renodx-standalone",
+      "name": "RenoDX MFG Unlock · 独立版 2.1.1",
+      "component": "mfg-renodx-standalone",
+      "version": "2.1.1",
+      "bundled": false,
+      "repository": "mavismmg/MFGAdaUnlock-RenoDx",
+      "url": "https://github.com/mavismmg/MFGAdaUnlock-RenoDx/releases/tag/2.1.1",
+      "size": 21904896,
+      "files": [
+        {
+          "path": "enhanced/mfg-renodx-standalone-211/mfgunlock-standalone.dll",
+          "size": 21904896,
+          "sha256": "5e632336e8fb909e8fbc01d6ee4452f80b21800b0c7721aa79f73173e029af87"
+        }
+      ],
+      "upstreams": [
+        {
+          "name": "mavismmg/MFGAdaUnlock-RenoDx",
+          "url": "https://github.com/mavismmg/MFGAdaUnlock-RenoDx",
+          "kind": "project"
+        }
+      ],
+      "direct": {
+        "enhanced/mfg-renodx-standalone-211/mfgunlock-standalone.dll": "https://github.com/mavismmg/MFGAdaUnlock-RenoDx/releases/download/2.1.1/mfgunlock-standalone.dll"
+      },
+      "contentId": "49126d33dba85fe4022390596944327e4cc75c96fa864bd2d694e32629627915"
+    },
+    {
+      "id": "mfg-renodx-standalone-200",
+      "name": "RenoDX MFG Unlock · 独立版 2.0.0",
+      "component": "mfg-renodx-standalone",
+      "version": "2.0.0",
+      "bundled": false,
+      "repository": "mavismmg/MFGAdaUnlock-RenoDx",
+      "url": "https://github.com/mavismmg/MFGAdaUnlock-RenoDx/releases/tag/2.0.0",
+      "size": 21847040,
+      "files": [
+        {
+          "path": "enhanced/mfg-renodx-standalone/mfgunlock-standalone.dll",
+          "size": 21847040,
+          "sha256": "42d65586c2b17073faf8ce52219182e456dfe41b9442ce3d13ff0808db3e6d78"
+        }
+      ],
+      "upstreams": [
+        {
+          "name": "mavismmg/MFGAdaUnlock-RenoDx",
+          "url": "https://github.com/mavismmg/MFGAdaUnlock-RenoDx",
+          "kind": "project"
+        }
+      ],
+      "direct": {
+        "enhanced/mfg-renodx-standalone/mfgunlock-standalone.dll": "https://github.com/mavismmg/MFGAdaUnlock-RenoDx/releases/download/2.0.0/mfgunlock-standalone.dll"
+      },
+      "contentId": "b6a150be2eb7002ed719edda3e8b06eb7e3cd3e2da7f36f19ce2c0871f1503cc"
+    },
+    {
       "id": "mfg-universal",
       "name": "MFG Unlocker 1.7.2",
       "component": "mfg-universal",
@@ -1851,6 +1907,360 @@
         }
       ],
       "contentId": "509bee9c4c361563ae703f1c449ea125dee09fdc8e26fdd80c5e1ca2d272a546"
+    },
+    {
+      "id": "xemfg-opti-host-181",
+      "name": "MFG 1.8.1 配套 OptiScaler 宿主",
+      "component": "optiscaler",
+      "version": "MFG 1.8.1",
+      "bundled": false,
+      "repository": "dashdogy/OptiScaler",
+      "url": "https://github.com/dashdogy/OptiScaler/releases/tag/mfgunlocker-v1.8.1",
+      "size": 30200287,
+      "files": [
+        {
+          "path": "enhanced/xemfg-opti-host-181/LICENSE.txt",
+          "size": 35149,
+          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+        },
+        {
+          "path": "enhanced/xemfg-opti-host-181/OptiScaler.dll",
+          "size": 30163968,
+          "sha256": "4851a6933f039a6048ff4adc04fc360782848dc2b15f94636aa23f09ffa13484"
+        },
+        {
+          "path": "enhanced/xemfg-opti-host-181/SOURCE.txt",
+          "size": 1170,
+          "sha256": "155bb37d4c3ae73556d1ecb7d807c9eaaf1014f0252b2419377645b1412c634c"
+        }
+      ],
+      "upstreams": [
+        {
+          "name": "dashdogy/OptiScaler",
+          "url": "https://github.com/dashdogy/OptiScaler",
+          "kind": "project"
+        }
+      ],
+      "contentId": "09da295a3952ab6a699d81a85d4430ce784c00b410ddb0d77d6a1251ddfa8204",
+      "direct": {
+        "enhanced/xemfg-opti-host-181/LICENSE.txt": "https://github.com/dashdogy/OptiScaler/releases/download/mfgunlocker-v1.8.1/LICENSE",
+        "enhanced/xemfg-opti-host-181/OptiScaler.dll": "https://github.com/dashdogy/OptiScaler/releases/download/mfgunlocker-v1.8.1/OptiScaler.dll",
+        "enhanced/xemfg-opti-host-181/SOURCE.txt": "https://github.com/dashdogy/OptiScaler/releases/download/mfgunlocker-v1.8.1/SOURCE.txt"
+      }
+    },
+    {
+      "id": "xemfg-opti-menu-173",
+      "name": "MFG 1.7.3 双语 OptiScaler 宿主",
+      "component": "optiscaler",
+      "version": "MFG 1.7.3 (ZH/EN)",
+      "publishedAt": "2026-12-26T14:48:15Z",
+      "bundled": false,
+      "repository": "pandaligx/RTX-FG-Manager",
+      "url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/mfg-optiscaler-menu-1.7.3-f19abee1eeb0.zip",
+      "archive": "mfg-optiscaler-menu-1.7.3-f19abee1eeb0.zip",
+      "size": 7948131,
+      "sha256": "f19abee1eeb0ba474b767e24ef597ae6a162d29595913c0a958784fb0a72c68c",
+      "files": [
+        {
+          "path": "enhanced/xemfg-opti-menu-173/GPL.txt",
+          "archivePath": "licenses/GPL.txt",
+          "size": 35149,
+          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+        },
+        {
+          "path": "enhanced/xemfg-opti-menu-173/MFG.txt",
+          "archivePath": "licenses/MFG.txt",
+          "size": 1092,
+          "sha256": "8cd8901b591b4c45f7f0f05d2248fb3b362d4769a338d8494a427fd74b6bc0de"
+        },
+        {
+          "path": "enhanced/xemfg-opti-menu-173/OptiScaler.dll",
+          "archivePath": "host/OptiScaler.dll",
+          "size": 29300656,
+          "sha256": "761507e09de816f4b811aa078e85910a032665f2e8bb5154f07e64e45c0c43ea"
+        },
+        {
+          "path": "enhanced/xemfg-opti-menu-173/font-OFL.txt",
+          "archivePath": "licenses/font-OFL.txt",
+          "size": 4301,
+          "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+        }
+      ],
+      "upstreams": [
+        {
+          "name": "pandaligx/RTX-FG-Manager",
+          "url": "https://github.com/pandaligx/RTX-FG-Manager",
+          "kind": "project"
+        },
+        {
+          "name": "dashdogy/OptiScaler",
+          "url": "https://github.com/dashdogy/OptiScaler",
+          "kind": "project"
+        }
+      ],
+      "contentId": "561bddec2c1b00f394598e3befdcf9ce947ff1a2ab3bcf7475c3bd6fa5dc6c62"
+    },
+    {
+      "id": "xemfg-opti-menu-180",
+      "name": "MFG 1.8.0 双语 OptiScaler 宿主",
+      "component": "optiscaler",
+      "version": "MFG 1.8.0 (ZH/EN)",
+      "publishedAt": "2026-12-26T14:48:29Z",
+      "bundled": false,
+      "repository": "pandaligx/RTX-FG-Manager",
+      "url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/mfg-optiscaler-menu-1.8.0-ca440bff21b1.zip",
+      "archive": "mfg-optiscaler-menu-1.8.0-ca440bff21b1.zip",
+      "size": 8978030,
+      "sha256": "ca440bff21b1b287456984a8a0dbcf522a12a78b96b127546b28b271e54062c0",
+      "files": [
+        {
+          "path": "enhanced/xemfg-opti-menu-180/GPL.txt",
+          "archivePath": "licenses/GPL.txt",
+          "size": 35149,
+          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+        },
+        {
+          "path": "enhanced/xemfg-opti-menu-180/MFG.txt",
+          "archivePath": "licenses/MFG.txt",
+          "size": 1071,
+          "sha256": "433da96087fd9b91afd44c6350ca92da53167c9636a0a71e428f71036d8c372f"
+        },
+        {
+          "path": "enhanced/xemfg-opti-menu-180/OptiScaler.dll",
+          "archivePath": "host/OptiScaler.dll",
+          "size": 31589272,
+          "sha256": "4107b7af8cccc4d8edca5cd988978934b35194b30adc46be32aa51fd9ff3d685"
+        },
+        {
+          "path": "enhanced/xemfg-opti-menu-180/font-OFL.txt",
+          "archivePath": "licenses/font-OFL.txt",
+          "size": 4301,
+          "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+        }
+      ],
+      "upstreams": [
+        {
+          "name": "pandaligx/RTX-FG-Manager",
+          "url": "https://github.com/pandaligx/RTX-FG-Manager",
+          "kind": "project"
+        },
+        {
+          "name": "dashdogy/OptiScaler",
+          "url": "https://github.com/dashdogy/OptiScaler",
+          "kind": "project"
+        }
+      ],
+      "contentId": "07dfedf2d2b2cd18a931ea6215ebca490e6fcb053a383307ea601fe30deb134a"
+    },
+    {
+      "id": "xemfg-opti-menu-181",
+      "name": "MFG 1.8.1 双语 OptiScaler 宿主",
+      "component": "optiscaler",
+      "version": "MFG 1.8.1 (ZH/EN)",
+      "publishedAt": "2026-12-26T14:48:46Z",
+      "bundled": false,
+      "repository": "pandaligx/RTX-FG-Manager",
+      "url": "https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/mfg-optiscaler-menu-1.8.1-462c5e373276.zip",
+      "archive": "mfg-optiscaler-menu-1.8.1-462c5e373276.zip",
+      "size": 8971498,
+      "sha256": "462c5e3732765181eb038d8590c886db459bd739f38e3b76ace1402e34dd4e2c",
+      "files": [
+        {
+          "path": "enhanced/xemfg-opti-menu-181/GPL.txt",
+          "archivePath": "licenses/GPL.txt",
+          "size": 35149,
+          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+        },
+        {
+          "path": "enhanced/xemfg-opti-menu-181/MFG.txt",
+          "archivePath": "licenses/MFG.txt",
+          "size": 1092,
+          "sha256": "8cd8901b591b4c45f7f0f05d2248fb3b362d4769a338d8494a427fd74b6bc0de"
+        },
+        {
+          "path": "enhanced/xemfg-opti-menu-181/OptiScaler.dll",
+          "archivePath": "host/OptiScaler.dll",
+          "size": 31594944,
+          "sha256": "b7146ecda33131a05994677e3ecc680f9bd090eb6c21d690e08ccd60dffd3233"
+        },
+        {
+          "path": "enhanced/xemfg-opti-menu-181/font-OFL.txt",
+          "archivePath": "licenses/font-OFL.txt",
+          "size": 4301,
+          "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+        }
+      ],
+      "upstreams": [
+        {
+          "name": "pandaligx/RTX-FG-Manager",
+          "url": "https://github.com/pandaligx/RTX-FG-Manager",
+          "kind": "project"
+        },
+        {
+          "name": "dashdogy/OptiScaler",
+          "url": "https://github.com/dashdogy/OptiScaler",
+          "kind": "project"
+        }
+      ],
+      "contentId": "ff948aea7b28e762ca657699417f20cdb570759927f595698074639613b17b56"
+    },
+    {
+      "id": "xemfg-opti-host-180",
+      "name": "MFG 1.8.0 配套 OptiScaler 宿主",
+      "component": "optiscaler",
+      "version": "MFG 1.8.0",
+      "bundled": false,
+      "repository": "dashdogy/OptiScaler",
+      "url": "https://github.com/dashdogy/OptiScaler/releases/tag/mfgunlocker-v1.8.0",
+      "size": 30197846,
+      "files": [
+        {
+          "path": "enhanced/xemfg-opti-host-180/LICENSE.txt",
+          "size": 35149,
+          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+        },
+        {
+          "path": "enhanced/xemfg-opti-host-180/OptiScaler.dll",
+          "size": 30161408,
+          "sha256": "faf0047d4cb4f420da9688aef240f3bf6d9c94524c80eeccdb0f85c456eac4c6"
+        },
+        {
+          "path": "enhanced/xemfg-opti-host-180/SOURCE.txt",
+          "size": 1289,
+          "sha256": "1e0d2c2ce4ef46bc7c59fbcd843fd2149905b2236df8d00baf5db13ed719a629"
+        }
+      ],
+      "upstreams": [
+        {
+          "name": "dashdogy/OptiScaler",
+          "url": "https://github.com/dashdogy/OptiScaler",
+          "kind": "project"
+        }
+      ],
+      "contentId": "5d554d242e086ed7c058aa215614924791df1d19f5ac53236ddc7d1457b32e4a",
+      "direct": {
+        "enhanced/xemfg-opti-host-180/LICENSE.txt": "https://github.com/dashdogy/OptiScaler/releases/download/mfgunlocker-v1.8.0/LICENSE",
+        "enhanced/xemfg-opti-host-180/OptiScaler.dll": "https://github.com/dashdogy/OptiScaler/releases/download/mfgunlocker-v1.8.0/OptiScaler.dll",
+        "enhanced/xemfg-opti-host-180/SOURCE.txt": "https://github.com/dashdogy/OptiScaler/releases/download/mfgunlocker-v1.8.0/SOURCE.txt"
+      }
+    },
+    {
+      "id": "mfg-opti-runtime",
+      "name": "MFG 配套 OptiScaler 运行库",
+      "component": "optiscaler",
+      "version": "MFG · nightly-20261219",
+      "bundled": false,
+      "repository": "optiscaler/OptiScaler-nightly",
+      "url": "https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261219/OptiScaler_v10.0.0-pre1_20261219_b5b4ec1c.7z",
+      "archive": "OptiScaler_v10.0.0-pre1_20261219_b5b4ec1c.7z",
+      "size": 72993200,
+      "sha256": "5de9662ed36ba40817214f67ac1383e1ed10b7b977516d24d2235786922b5718",
+      "files": [
+        {
+          "path": "enhanced/mfg-opti-runtime/Licenses/DirectX_LICENSE.txt",
+          "archivePath": "Licenses/DirectX_LICENSE.txt",
+          "size": 13147,
+          "sha256": "5239850894610071566f7ecee0b751fde43c862032d92b99d7d0f596b3433ebd"
+        },
+        {
+          "path": "enhanced/mfg-opti-runtime/Licenses/FidelityFX_v1_LICENSE.md",
+          "archivePath": "Licenses/FidelityFX_v1_LICENSE.md",
+          "size": 1142,
+          "sha256": "a335c2bb2bd28184b9a30b6e35b0c7e4aa7826abd1c388fc2aa02405e9d04f03"
+        },
+        {
+          "path": "enhanced/mfg-opti-runtime/Licenses/FidelityFX_v2_LICENSE.md",
+          "archivePath": "Licenses/FidelityFX_v2_LICENSE.md",
+          "size": 66649,
+          "sha256": "faeb8ef30681785235183e6393c920ad070955c2d2cae6c4b3a91b6a712767b7"
+        },
+        {
+          "path": "enhanced/mfg-opti-runtime/Licenses/XeSS_LICENSE.txt",
+          "archivePath": "Licenses/XeSS_LICENSE.txt",
+          "size": 4194,
+          "sha256": "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df"
+        },
+        {
+          "path": "enhanced/mfg-opti-runtime/OptiScaler.ini",
+          "archivePath": "OptiScaler.ini",
+          "size": 68033,
+          "sha256": "231ad857af45de96fadd407c33acda6e7f1e23d87de5a9bf8c327ba7ea40e007"
+        },
+        {
+          "path": "enhanced/mfg-opti-runtime/OptiScaler/D3D12_OptiScaler/D3D12Core.dll",
+          "archivePath": "OptiScaler/D3D12_OptiScaler/D3D12Core.dll",
+          "size": 3351064,
+          "sha256": "07d286c306f8117321422affd9e6388c12d0fb4be1c7fc689d9e899324feeb24"
+        },
+        {
+          "path": "enhanced/mfg-opti-runtime/OptiScaler/amd_fidelityfx_framegeneration_dx12.dll",
+          "archivePath": "OptiScaler/amd_fidelityfx_framegeneration_dx12.dll",
+          "size": 29679376,
+          "sha256": "e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6"
+        },
+        {
+          "path": "enhanced/mfg-opti-runtime/OptiScaler/amd_fidelityfx_framegeneration_vk.dll",
+          "archivePath": "OptiScaler/amd_fidelityfx_framegeneration_vk.dll",
+          "size": 36806928,
+          "sha256": "d002dabff8c5e71eaa715fc99438cd4dc81230262a7897b16bc402efec3498b4"
+        },
+        {
+          "path": "enhanced/mfg-opti-runtime/OptiScaler/amd_fidelityfx_loader_dx12.dll",
+          "archivePath": "OptiScaler/amd_fidelityfx_loader_dx12.dll",
+          "size": 39184,
+          "sha256": "e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb"
+        },
+        {
+          "path": "enhanced/mfg-opti-runtime/OptiScaler/amd_fidelityfx_loader_vk.dll",
+          "archivePath": "OptiScaler/amd_fidelityfx_loader_vk.dll",
+          "size": 39184,
+          "sha256": "38a56a01fb3565c0757d9f5c1e4e69de4b65e5f2e5769b323b200dc1f142bab9"
+        },
+        {
+          "path": "enhanced/mfg-opti-runtime/OptiScaler/amd_fidelityfx_upscaler_dx12.dll",
+          "archivePath": "OptiScaler/amd_fidelityfx_upscaler_dx12.dll",
+          "size": 57664272,
+          "sha256": "aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace"
+        },
+        {
+          "path": "enhanced/mfg-opti-runtime/OptiScaler/amd_fidelityfx_upscaler_vk.dll",
+          "archivePath": "OptiScaler/amd_fidelityfx_upscaler_vk.dll",
+          "size": 36135696,
+          "sha256": "4a7e895af6e0b615d40a84d59eb8c2b1054ad91cdd0c739567940270d51bdab7"
+        },
+        {
+          "path": "enhanced/mfg-opti-runtime/OptiScaler/libxell.dll",
+          "archivePath": "OptiScaler/libxell.dll",
+          "size": 415368,
+          "sha256": "d2030dcd694fda8f2ec7e044b13e6db8f0b56d4ba9113a5efad334e3f3ded8c7"
+        },
+        {
+          "path": "enhanced/mfg-opti-runtime/OptiScaler/libxess.dll",
+          "archivePath": "OptiScaler/libxess.dll",
+          "size": 77795704,
+          "sha256": "251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7"
+        },
+        {
+          "path": "enhanced/mfg-opti-runtime/OptiScaler/libxess_dx11.dll",
+          "archivePath": "OptiScaler/libxess_dx11.dll",
+          "size": 156016,
+          "sha256": "c7cfe86f0c9d94e4fb3696d3cd5035e2bbb6a8b1b0572f8b7395a4cdfd0c625e"
+        },
+        {
+          "path": "enhanced/mfg-opti-runtime/OptiScaler/libxess_fg.dll",
+          "archivePath": "OptiScaler/libxess_fg.dll",
+          "size": 22957432,
+          "sha256": "ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27"
+        }
+      ],
+      "upstreams": [
+        {
+          "name": "optiscaler/OptiScaler-nightly",
+          "url": "https://github.com/optiscaler/OptiScaler-nightly/releases/tag/nightly-20261219",
+          "kind": "release"
+        }
+      ],
+      "contentId": "10667412f4eeeb87eff226226b194acd7e4a8a5e18cb479dc8311e524221ceb1"
     },
     {
       "id": "xemfg-opti-host",

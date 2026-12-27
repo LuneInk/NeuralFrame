@@ -1,3 +1,5 @@
+import { TextField } from "../TextFields";
+import { NavHighlight } from "../components/NavHighlight";
 import { PerformanceMonitor, type MonitorControls } from "./PerformanceMonitor";
 import {
   useCallback,
@@ -8,7 +10,6 @@ import {
 } from "react";
 import {
   ArrowRight,
-  Check,
   ChevronRight,
   Code2,
   Eye,
@@ -21,16 +22,19 @@ import {
 import { getBridge } from "../bridge";
 import { useWindowReturn } from "../useWindowReturn";
 import { onWindowVisibility, windowHidden } from "../windowVisibility";
-import { Loading, Modal, Switch } from "../components";
+import { Loading, Modal, navigateRadioGroup } from "../components";
+import { Switch } from "../components/GlassFields";
+import { GlassButton, GlassNavTrack } from "../components/GlassControls";
 import { ActionMenu } from "./GraphicsActions";
-import { errorText, gameContainingDirectory } from "../domain";
-import { t, useLanguage } from "../i18n";
+import { errorText, gameContainingDirectory } from "../gameIdentity";
+import { dateTime, t, useLanguage, tWithLiterals } from "../i18n";
 import { keyFromEvent, keyLabel } from "../overlay-hotkey";
 import type {
   MessageFn,
   OverlayPrefs,
   OverlayLibrary,
   OverlayBridgeState,
+  OverlayEvidence,
   OverlayResult,
 } from "../types";
 import "./Overlay.css";
@@ -132,6 +136,7 @@ function Preview({
   return (
     <div className="overlay-preview-stage">
       <iframe
+        sandbox="allow-scripts"
         ref={frame}
         src="./overlay-preview.html"
         onLoad={configure}
@@ -171,6 +176,11 @@ export function Overlay({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [hotkey, setHotkey] = useState<OverlayPrefs["hotkey"] | null>(null);
   const [keyError, setKeyError] = useState("");
+  const [bgOverlays, setBgOverlays] = useState<OverlayEvidence | null>(null);
+  const [bgLoading, setBgLoading] = useState(false);
+  const [bgError, setBgError] = useState("");
+  const bgGeneration = useRef(0);
+  const hasBackgroundOverlayApi = typeof getBridge().checkBackgroundOverlays === "function";
   const currentAppearance = resolveAppearance(prefs, appearanceDraft);
   const appearanceDirty = !!(
     prefs &&
@@ -191,8 +201,9 @@ export function Overlay({
       const settings = await getBridge().overlayPreferences();
       if (revision !== prefsRevision.current) return;
       if (!settings.ok) {
-        setCanRepairPrefs(settings.code === "INVALID_OVERLAY_PREFS");
-        throw Error(settings.error);
+        const damaged = settings.code === "INVALID_OVERLAY_PREFS";
+        setCanRepairPrefs(damaged);
+        throw Error(damaged ? t("叠加层设置文件已损坏。") : settings.error);
       }
       setPrefs(settings.value);
       setAppearanceDraft((current) =>
@@ -279,6 +290,36 @@ export function Overlay({
       setHotkey(null);
     }
   }, [active, busy]);
+  useEffect(() => {
+    if (!active) {
+      ++bgGeneration.current;
+      setBgLoading(false);
+    }
+    return () => {
+      ++bgGeneration.current;
+    };
+  }, [active]);
+
+  // Manual user-triggered background overlay check only (never polled).
+  const handleCheckBackgroundOverlays = async () => {
+    const check = getBridge().checkBackgroundOverlays;
+    if (typeof check !== "function") {
+      setBgError(t("当前版本暂不支持后台叠加层检查。"));
+      return;
+    }
+    const request = ++bgGeneration.current;
+    setBgLoading(true);
+    setBgError("");
+    try {
+      const result = await check();
+      if (request !== bgGeneration.current) return;
+      setBgOverlays(result);
+    } catch (err) {
+      if (request === bgGeneration.current) setBgError(errorText(err));
+    } finally {
+      if (request === bgGeneration.current) setBgLoading(false);
+    }
+  };
 
   const save = async (patch: Partial<OverlayPrefs>, scope: SaveScope) => {
     if (locked.current) return false;
@@ -431,15 +472,15 @@ export function Overlay({
               {t(appearanceDirty ? "外观尚未应用" : "当前外观已保存")}
             </small>
           </div>
-          <button
-            type="button"
+          <GlassButton
+            size="sm"
             className="overlay-open-preview"
+            icon={<Eye size={14} />}
             disabled={!prefs}
             onClick={() => setPreviewOpen(true)}
           >
-            <Eye size={14} aria-hidden="true" />
             {t("交互预览")}
-          </button>
+          </GlassButton>
         </header>
         <div className="overlay-status-band">
           <div className="overlay-health" role="group" aria-label={t("面板状态")}>
@@ -491,7 +532,7 @@ export function Overlay({
           {bridgeError && (
             <p className="error" role="alert">
               {t(bridgeError)}{" "}
-              <button onClick={() => refreshBridge.current()}>{t("重试")}</button>
+              <GlassButton size="sm" onClick={() => refreshBridge.current()}>{t("重试")}</GlassButton>
             </p>
           )}
           {bridge?.addon === false && (
@@ -503,8 +544,8 @@ export function Overlay({
           {prefsError && (
             <p className="error" role="alert">
               {t(prefsError)}{" "}
-              <button onClick={() => void readPrefs()}>{t("重试")}</button>
-              {canRepairPrefs && <button disabled={busy} onClick={() => void save({}, "repair")}>{t("恢复默认设置")}</button>}
+              <GlassButton size="sm" onClick={() => void readPrefs()}>{t("重试")}</GlassButton>
+              {canRepairPrefs && <GlassButton size="sm" disabled={busy} onClick={() => void save({}, "repair")}>{t("恢复默认设置")}</GlassButton>}
             </p>
           )}
         </div>
@@ -519,43 +560,64 @@ export function Overlay({
             <div className="overlay-appearance-col">
               <span className="overlay-col-label">{t("主题配色")}</span>
               <div
-                className="overlay-theme-options"
-                role="group"
+                className="overlay-theme-options relative isolate rounded-full"
+                data-glass-host=""
+                role="radiogroup"
                 aria-label={t("主题配色")}
+                onKeyDown={navigateRadioGroup}
               >
-                {themes.map((theme) => (
-                  <button
-                    key={theme.id}
-                    disabled={busy}
-                    aria-pressed={currentAppearance?.theme === theme.id}
-                    onClick={() => selectTheme(theme.id)}
-                    style={
-                      {
-                        "--theme-color": theme.accent,
-                        "--dot-ink": dotInk(theme.accent),
-                      } as CSSProperties
-                    }
-                  >
-                    <span className="overlay-color-dot" aria-hidden="true">
-                      {currentAppearance?.theme === theme.id && (
-                        <Check size={12} />
-                      )}
-                    </span>
-                    {t(theme.name)}
-                  </button>
-                ))}
+                <GlassNavTrack value={currentAppearance?.theme || "blue"}>
+                  {highlight => themes.map((theme, index) => {
+                    const selected = currentAppearance?.theme === theme.id;
+                    return (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        role="radio"
+                        disabled={busy}
+                        aria-checked={selected}
+                        tabIndex={selected ? 0 : -1}
+                        onClick={() => selectTheme(theme.id)}
+                        style={
+                          {
+                            "--theme-color": theme.accent,
+                            "--dot-ink": dotInk(theme.accent),
+                          } as CSSProperties
+                        }
+                      >
+                        {highlight(index, selected) && (
+                          <NavHighlight />
+                        )}
+                        <svg className="overlay-color-dot relative z-20" viewBox="0 0 16 16" aria-hidden="true">
+                          <circle cx="8" cy="8" r="8" fill={theme.accent} />
+                          {selected && (
+                            <path
+                              d="M4.6 8.2L6.9 10.5L11.5 5.6"
+                              fill="none"
+                              stroke={dotInk(theme.accent)}
+                              strokeWidth="1.9"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          )}
+                        </svg>
+                        <span className="relative z-20">{t(theme.name)}</span>
+                      </button>
+                    );
+                  })}
+                </GlassNavTrack>
               </div>
               {currentAppearance?.theme === "custom" &&
                 currentAppearance.custom && (
                   <div className="overlay-custom-fields">
                     <label>
                       {t("主题名称")}
-                      <input
-                        className="text-field"
+                      <TextField
+                        aria-label={t("主题名称")}
                         value={currentAppearance.custom.name}
                         maxLength={32}
                         disabled={busy}
-                        onChange={(e) => editCustom({ name: e.target.value })}
+                        onValueChange={(name) => editCustom({ name })}
                       />
                     </label>
                     <div className="overlay-color-field">
@@ -577,15 +639,17 @@ export function Overlay({
                         </code>
                       </div>
                     </div>
-                    <button
-                      className="icon-button danger"
+                    <GlassButton
+                      size="sm"
+                      variant="danger"
+                      className="w-8! px-0!"
                       aria-label={t("删除自定义主题")}
                       data-tooltip={t("删除自定义主题")}
                       disabled={busy}
                       onClick={removeCustomTheme}
                     >
                       <Trash2 size={14} />
-                    </button>
+                    </GlassButton>
                   </div>
                 )}
               <div className="overlay-appearance-footer">
@@ -595,7 +659,8 @@ export function Overlay({
                   )}
                 </p>
                 <div className="inline-actions overlay-appearance-actions">
-                  <button
+                  <GlassButton
+                    size="sm"
                     disabled={busy || !appearanceDirty}
                     onClick={() => {
                       setAppearanceDraft({});
@@ -603,9 +668,10 @@ export function Overlay({
                     }}
                   >
                     {t("撤销")}
-                  </button>
-                  <button
-                    className="primary"
+                  </GlassButton>
+                  <GlassButton
+                    size="sm"
+                    variant="tinted"
                     disabled={
                       busy ||
                       !appearanceDirty ||
@@ -615,7 +681,7 @@ export function Overlay({
                     onClick={() => void applyAppearance()}
                   >
                     {t("应用外观")}
-                  </button>
+                  </GlassButton>
                 </div>
               </div>
               {dialogError && !hotkey && (
@@ -628,8 +694,10 @@ export function Overlay({
               <span className="overlay-col-label">{t("快捷键与安装")}</span>
               <div className="overlay-setting-line">
                 <span>{t("面板快捷键")}</span>
-                <button
+                <GlassButton
+                  size="sm"
                   className="overlay-hotkey-trigger"
+                  icon={<Keyboard size={14} />}
                   disabled={busy}
                   onClick={() => {
                     setHotkey({ ...prefs.hotkey });
@@ -637,20 +705,20 @@ export function Overlay({
                     setDialogError("");
                   }}
                 >
-                  <Keyboard size={14} aria-hidden="true" />
                   <kbd className="overlay-key-cap">
                     {keyLabel(prefs.hotkey)}
                   </kbd>
-                </button>
+                </GlassButton>
               </div>
-              <label className="check-label overlay-install-toggle">
+              <span className="check-label overlay-install-toggle">
                 <Switch
+                  aria-label={t("随支持的安装路线添加内置面板")}
                   checked={prefs.enabled}
                   disabled={busy}
                   onChange={(checked) => void save({ enabled: checked }, "enabled")}
                 />
                 {t("随支持的安装路线添加内置面板")}
-              </label>
+              </span>
               <p className="muted overlay-setting-note">
                 {t(
                   "此开关仅决定后续安装是否附带面板，不会卸载已有插件。快捷键与此开关单独保存。",
@@ -687,7 +755,9 @@ export function Overlay({
               {t("安装到游戏需要已有支持插件的 ReShade，并匹配游戏位数。")}
             </p>
           </div>
-          <button
+          <GlassButton
+            size="sm"
+            icon={<Plus size={15} />}
             disabled={busy}
             onClick={() =>
               void action(
@@ -696,14 +766,13 @@ export function Overlay({
               )
             }
           >
-            <Plus size={15} />
             {t("导入面板插件…")}
-          </button>
+          </GlassButton>
         </div>
         {libraryError && (
           <p className="error" role="alert">
             {t(libraryError)}{" "}
-            <button onClick={() => void readLibrary()}>{t("重试")}</button>
+            <GlassButton size="sm" onClick={() => void readLibrary()}>{t("重试")}</GlassButton>
           </p>
         )}
         {!library ? (
@@ -727,7 +796,8 @@ export function Overlay({
                   )}
                 </div>
               </div>
-              <button
+              <GlassButton
+                size="sm"
                 disabled={busy || !builtin?.ready}
                 onClick={() =>
                   void action(
@@ -737,7 +807,7 @@ export function Overlay({
                 }
               >
                 {t("安装到游戏…")}
-              </button>
+              </GlassButton>
             </div>
             <details
               key={`custom-${customEntries.length > 0 ? "some" : "none"}`}
@@ -770,7 +840,8 @@ export function Overlay({
                       </p>
                     </div>
                     <div className="inline-actions">
-                      <button
+                      <GlassButton
+                        size="sm"
                         disabled={busy || !entry.ready}
                         onClick={() =>
                           void action(
@@ -780,10 +851,12 @@ export function Overlay({
                         }
                       >
                         {t("安装到游戏…")}
-                      </button>
-                      <button
-                        className="icon-button danger"
-                        aria-label={t("从组件库移除 {0}", [entry.name])}
+                      </GlassButton>
+                      <GlassButton
+                        size="sm"
+                        variant="danger"
+                        className="w-8! px-0!"
+                        aria-label={tWithLiterals("从组件库移除 {0}", [entry.name])}
                         data-tooltip={t("从组件库移除")}
                         disabled={busy}
                         onClick={() =>
@@ -794,7 +867,7 @@ export function Overlay({
                         }
                       >
                         <Trash2 size={14} />
-                      </button>
+                      </GlassButton>
                     </div>
                   </article>
                 ))
@@ -834,15 +907,17 @@ export function Overlay({
                       </div>
                       <div className="inline-actions">
                         {matchedGame && onOpenGame && (
-                          <button
-                            type="button"
+                          <GlassButton
+                            size="sm"
+                            icon={<ArrowRight size={14} />}
                             onClick={() => onOpenGame(matchedGame.dir)}
                           >
-                            <ArrowRight size={14} />
                             {t("前往游戏配置")}
-                          </button>
+                          </GlassButton>
                         )}
-                        <button
+                        <GlassButton
+                          size="sm"
+                          variant="danger"
                           disabled={busy}
                           onClick={() =>
                             void action(
@@ -852,7 +927,7 @@ export function Overlay({
                           }
                         >
                           {t("仅移除叠加层")}
-                        </button>
+                        </GlassButton>
                       </div>
                     </article>
                   );
@@ -873,6 +948,68 @@ export function Overlay({
           </>
         )}
       </section>
+      {hasBackgroundOverlayApi && (
+        <section className="overlay-management overlay-background-check" aria-label={t("后台第三方叠加层检查")}>
+          <div className="overlay-management-heading">
+            <div>
+              <h2>{t("后台第三方叠加层检查")}</h2>
+              <p className="muted">
+                {t("仅在点击时执行一次只读进程名单检查，不自动轮询、不结束进程。后台存在某程序不代表其已注入游戏或造成冲突。")}
+              </p>
+            </div>
+            <GlassButton
+              size="sm"
+              icon={<Layers size={14} />}
+              loading={bgLoading}
+              disabled={busy}
+              onClick={() => void handleCheckBackgroundOverlays()}
+            >
+              {t(bgLoading ? "正在检查…" : "手动检查后台程序")}
+            </GlassButton>
+          </div>
+          {bgError && (
+            <p className="error overlay-background-error" role="alert">
+              <span>{t(bgError)}</span>
+            </p>
+          )}
+          {bgOverlays && (
+            <div className="overlay-background-result" data-status={bgOverlays.status} role="status">
+              <div className="overlay-background-head">
+                <strong>
+                  {bgOverlays.status === "unreadable"
+                    ? t("未能读取后台进程列表")
+                    : bgOverlays.status === "unknown"
+                      ? t("后台叠加层状态未知")
+                      : bgOverlays.background.length > 0
+                        ? t("检测到 {0} 个后台叠加层相关程序", [bgOverlays.background.length])
+                        : t("未检测到常见第三方叠加层后台程序")}
+                </strong>
+                {bgOverlays.checkedAt > 0 && (
+                  <small className="overlay-checked-at">{dateTime(bgOverlays.checkedAt)}</small>
+                )}
+              </div>
+              {bgOverlays.status === "unreadable" ? (
+                <p>{t("当前权限受限或进程列表不可读；无法读取不代表没有第三方叠加层正在运行。")}</p>
+              ) : bgOverlays.status === "unknown" ? (
+                <p>{t("未能确认后台进程状态，请按需重试。")}</p>
+              ) : bgOverlays.background.length > 0 ? (
+                <>
+                  <div className="overlay-background-pills">
+                    {bgOverlays.background.map((name) => (
+                      <span className="overlay-background-chip" key={name}>{name}</span>
+                    ))}
+                  </div>
+                  <small className="overlay-background-guidance">
+                    {t("仅表示这些程序当前在后台运行，不证明已注入游戏或引发冲突；如遇黑屏或闪退可作为排查线索。")}
+                  </small>
+                </>
+              ) : (
+                <p>{t("本次检查未在常见第三方叠加层名单中发现后台进程。")}</p>
+              )}
+            </div>
+          )}
+        </section>
+      )}
       {active && previewOpen && prefs && currentAppearance && (
         <Modal
           title={t("外观预览")}
@@ -882,7 +1019,7 @@ export function Overlay({
           onClose={() => {
             if (!busy) setPreviewOpen(false);
           }}
-          footer={
+          footer={dismiss =>
             <>
               <span
                 className="overlay-draft-badge overlay-preview-footer-status"
@@ -890,16 +1027,16 @@ export function Overlay({
               >
                 {t(appearanceDirty ? "外观尚未应用" : "当前外观已保存")}
               </span>
-              <button
-                type="button"
+              <GlassButton
+                size="sm"
                 disabled={busy}
-                onClick={() => setPreviewOpen(false)}
+                onClick={dismiss}
               >
                 {t("关闭预览")}
-              </button>
-              <button
-                type="button"
-                className="primary"
+              </GlassButton>
+              <GlassButton
+                size="sm"
+                variant="tinted"
                 disabled={
                   busy ||
                   !appearanceDirty ||
@@ -909,38 +1046,58 @@ export function Overlay({
                 onClick={() => void applyAppearance()}
               >
                 {t("使用此主题")}
-              </button>
+              </GlassButton>
             </>
           }
         >
           <div className="overlay-preview-modal-bar">
             <div
-              className="overlay-preview-themes"
-              role="group"
+              className="overlay-preview-themes relative isolate rounded-full"
+              data-glass-host=""
+              role="radiogroup"
               aria-label={t("预览主题配色")}
+              onKeyDown={navigateRadioGroup}
             >
-              {themes.map((theme) => (
-                <button
-                  key={theme.id}
-                  type="button"
-                  disabled={busy}
-                  aria-pressed={currentAppearance.theme === theme.id}
-                  onClick={() => selectTheme(theme.id)}
-                  style={
-                    {
-                      "--theme-color": theme.accent,
-                      "--dot-ink": dotInk(theme.accent),
-                    } as CSSProperties
-                  }
-                >
-                  <span className="overlay-color-dot" aria-hidden="true">
-                    {currentAppearance.theme === theme.id && (
-                      <Check size={11} />
-                    )}
-                  </span>
-                  {t(theme.name)}
-                </button>
-              ))}
+              <GlassNavTrack value={currentAppearance.theme}>
+                {highlight => themes.map((theme, index) => {
+                  const selected = currentAppearance.theme === theme.id;
+                  return (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      role="radio"
+                      disabled={busy}
+                      aria-checked={selected}
+                      tabIndex={selected ? 0 : -1}
+                      onClick={() => selectTheme(theme.id)}
+                      style={
+                        {
+                          "--theme-color": theme.accent,
+                          "--dot-ink": dotInk(theme.accent),
+                        } as CSSProperties
+                      }
+                    >
+                      {highlight(index, selected) && (
+                        <NavHighlight />
+                      )}
+                      <svg className="overlay-color-dot relative z-20" viewBox="0 0 16 16" aria-hidden="true">
+                        <circle cx="8" cy="8" r="8" fill={theme.accent} />
+                        {selected && (
+                          <path
+                            d="M4.6 8.2L6.9 10.5L11.5 5.6"
+                            fill="none"
+                            stroke={dotInk(theme.accent)}
+                            strokeWidth="1.9"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        )}
+                      </svg>
+                      <span className="relative z-20">{t(theme.name)}</span>
+                    </button>
+                  );
+                })}
+              </GlassNavTrack>
               {currentAppearance.theme === "custom" &&
                 currentAppearance.custom && (
                   <>
@@ -953,14 +1110,14 @@ export function Overlay({
                         onChange={(e) => editCustom({ accent: e.target.value })}
                       />
                     </label>
-                    <input
-                      className="text-field overlay-preview-name"
+                    <TextField
+                      className="overlay-preview-name w-[120px]"
                       aria-label={t("主题名称")}
                       placeholder={t("主题名称")}
                       maxLength={32}
                       value={currentAppearance.custom.name}
                       disabled={busy}
-                      onChange={(e) => editCustom({ name: e.target.value })}
+                      onValueChange={(name) => editCustom({ name })}
                     />
                   </>
                 )}
@@ -990,11 +1147,12 @@ export function Overlay({
           onClose={() => {
             if (!busy) setHotkey(null);
           }}
-          footer={
+          footer={dismiss =>
             <>
-              <button
-                type="button"
+              <GlassButton
+                size="sm"
                 className="overlay-hotkey-reset"
+                icon={<RotateCcw size={13} />}
                 disabled={busy || (hotkey.key === 119 && hotkey.mods === 0)}
                 onClick={() => {
                   setHotkey({ key: 119, mods: 0 });
@@ -1002,14 +1160,14 @@ export function Overlay({
                   capture.current?.focus();
                 }}
               >
-                <RotateCcw size={13} aria-hidden="true" />
                 {t("恢复默认 (F8)")}
-              </button>
-              <button disabled={busy} onClick={() => setHotkey(null)}>
+              </GlassButton>
+              <GlassButton size="sm" disabled={busy} onClick={dismiss}>
                 {t("取消")}
-              </button>
-              <button
-                className="primary"
+              </GlassButton>
+              <GlassButton
+                size="sm"
+                variant="tinted"
                 disabled={busy || Boolean(keyError)}
                 onClick={() =>
                   void save({ hotkey }, "hotkey").then((ok) => {
@@ -1018,7 +1176,7 @@ export function Overlay({
                 }
               >
                 {t("保存")}
-              </button>
+              </GlassButton>
             </>
           }
         >

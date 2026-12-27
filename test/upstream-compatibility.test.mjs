@@ -207,6 +207,7 @@ test('index-driven discovery identifies newer unadapted MFG, Encore, and OptiSca
   const opti17 = optiscaler.RELEASES.find(r => r.version === '0.10.17');
   const mfgAddon = runtimeCatalog.packs.find(p => p.id === 'mfg-renodx').files.find(f=>f.path.endsWith('.addon64'));
 
+  const {addon,standalone,legacy} = require('../src/core/renodx-mfg-release');
   const releaseRow = (repo, tag, id, name, digest, size = 4096) => ({
     id,
     tag_name: tag,
@@ -238,6 +239,11 @@ test('index-driven discovery identifies newer unadapted MFG, Encore, and OptiSca
       releaseRow(PROVIDERS.universal.repo, 'v1.6.9', 99, 'MFGUnlocker-v1.6.9.zip', '1'.repeat(64)),
     ]],
     [PROVIDERS.mfg.repo, [
+      releaseRow(PROVIDERS.mfg.repo, standalone.version, 204, standalone.fileName, standalone.sha256, standalone.size),
+      releaseRow(PROVIDERS.mfg.repo, '2.0.1', 203, addon.fileName, digestNew),
+      {...releaseRow(PROVIDERS.mfg.repo, addon.version, 202, addon.fileName, addon.sha256, addon.size),
+        assets:[addon,legacy].map((entry,i)=>releaseRow(PROVIDERS.mfg.repo,entry.version,210+i,
+          entry.fileName,entry.sha256,entry.size).assets[0])},
       releaseRow(PROVIDERS.mfg.repo, '1.6.0', 201, 'renodx-mfgunlock.addon64', digestNew),
       releaseRow(PROVIDERS.mfg.repo, '1.5.5', 200, 'renodx-mfgunlock.addon64', mfgAddon.sha256),
     ]],
@@ -300,12 +306,17 @@ test('index-driven discovery identifies newer unadapted MFG, Encore, and OptiSca
   assert.equal(scan.ok, true, JSON.stringify(scan.errors));
 
   const byProvider = new Map(scan.providers.map(p => [p.provider, p]));
-  for(const provider of ['optiscaler','feeder-presr','mfg']) {
+  for(const provider of ['optiscaler','feeder-presr','mfg','mfg-standalone']) {
     assert.equal(byProvider.get(provider).driftedKnownCount,0,provider+' must match original release digests and tags');
   }
   assert.doesNotMatch(checker.formatMarkdownReport(scan), /undefined/);
   assert.deepEqual(byProvider.get('universal').selectedForStaticCheck.map(x => x.version), ['1.8.2']);
-  assert.deepEqual(byProvider.get('mfg').selectedForStaticCheck.map(x => x.version), ['1.6.0']);
+  assert.deepEqual(byProvider.get('mfg').selectedForStaticCheck.map(x => x.version), ['2.0.1']);
+  assert.equal(byProvider.get('mfg').supportedCount,2);
+  assert.equal(byProvider.get('mfg').recommendedVersion,'1.5.5');
+  assert.equal(byProvider.get('mfg-standalone').supportedCount,2);
+  assert.equal(byProvider.get('mfg-standalone').latestSupportedVersion,'2.1.1');
+  assert.deepEqual(byProvider.get('mfg-standalone').selectedForStaticCheck,[]);
   assert.deepEqual(byProvider.get('encore').selectedForStaticCheck.map(x => x.version), ['2.7.0']);
   assert.deepEqual(byProvider.get('shyvortex-presr').selectedForStaticCheck.map(x => x.version), ['0.10.18']);
   assert.deepEqual(

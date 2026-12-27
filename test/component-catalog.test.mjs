@@ -5,7 +5,6 @@ import {
   versionHistory,
   releaseBadge,
   versionLabel,
-  newerUnverifiedVersions,
   versionDistinguisherParts,
   isStaleRow,
   isWithdrawnRow,
@@ -45,6 +44,25 @@ test('an intact pack retained across a catalog update is offered as cached befor
   row.pack.stored=false;
   assert.notEqual(localState(row),'cached');
   assert.equal(versionAcquisition(row).cached,false);
+});
+
+test('a cached standalone DLL offers verification before runtime preparation, without treating a partial bundle as cached',()=>{
+  const component='mfg-renodx-standalone', rel='mfgunlock-standalone.dll', sha256='a'.repeat(64);
+  const file={rel,sha256,size:100};
+  const pkg={...local('standalone',component),version:'2.0.0',files:[file]};
+  const compatibility={kind:'route',assessment:'route',gameSelectable:true,reason:'RenoDX MFG Unlock standalone'};
+  const pack={component,id:component,version:'2.0.0',downloaded:false,stored:false,files:[{path:'enhanced/'+rel,sha256,size:100}],
+    packageIds:[pkg.id],compatibility};
+  const release={component,id:'release',name:rel,tag:'2.0.0',pairedPackId:pack.id,downloadable:true,sha256,cachedPackageId:pkg.id};
+  const [row]=groupLibrary(library([pack],[pkg]),[release])[0].versions;
+  assert.equal(localState(row),'cached');
+  assert.equal(versionAcquisition(row).cached,true);
+  assert.equal(applicationVerdict(row,null).reason,compatibility.reason);
+  assert.equal(versionAcquisition({...row,releases:[]}).cached,true);
+  for(const change of [{present:false},{files:[{...file,sha256:'b'.repeat(64)}]},{files:[{...file,size:99}]}])
+    assert.equal(versionAcquisition({...row,packages:[{...pkg,...change}]}).cached,false);
+  for(const other of [{sha256:'c'.repeat(64)},{files:[...pack.files,{path:'license.txt',sha256:'d'.repeat(64),size:12}]}])
+    assert.equal(versionAcquisition({...row,pack:{...pack,...other}}).cached,false);
 });
 
 test('a release awaiting full bundle verification keeps its own status beside a matching cached DLL set',()=>{
@@ -124,7 +142,9 @@ test('recent discoveries locate their own release inside bundled and merged rows
   assert.deepEqual(target.releases.map(row=>row.id),['second']);
   assert.equal(resolve({...snapshot,assetName:'missing.zip'}),null);
   assert.equal(resolve({...snapshot,tag:'v3'}),null);
-  assert.equal(filterLibrary(groups,data,{...emptyFilters,query:'4'},'89')[0].versions[0],target.row);
+  const [matches]=filterLibrary(groups,data,{...emptyFilters,query:'4'},'89');
+  assert.deepEqual(matches.versions.map(row=>row.id),['release:other','runtime:paired']);
+  assert.equal(matches.versions[1],target.row);
 });
 
 test('discovery lookup survives a repack of a fixed-tag build but never jumps to a different build or ambiguous files', () => {
@@ -187,39 +207,45 @@ test('acquisition can verify an offline cached release even when another same-fi
   assert.equal(versionAcquisition(row).disabled,false,'a pinned route pack is independent of a failed optional update source');
 });
 
-test('collapsed and expanded lists pin the verified upstream release without hiding other builds',()=>{
-  const old={component:'sm86',id:'sm86'}, upstream={...old,id:'sm86-043-bugfix2-stock'};
+test('a later publication takes precedence over a higher version and a verified pack in either input order',()=>{
+  const old={component:'sm86',id:'sm86',version:'0.4.2'}, upstream={...old,id:'sm86-043-bugfix2-stock',version:'0.4.3-bugfix2'};
   const host={component:'optiscaler',id:'xemfg-opti-host'};
-  const next={component:'optiscaler',provider:'shyvortex-presr',id:'future',downloadable:true};
-  const supported={...next,id:'known',compatibility:{gameSelectable:true}};
-  const groups=groupLibrary(library([old,host,upstream],[]),[next,supported]);
-  assert.deepEqual(groups[0].versions.map(v=>v.pack.id),[upstream.id,old.id]);
-  assert.deepEqual(groups[1].versions.map(v=>v.id),['release:known','release:future','runtime:xemfg-opti-host']);
-  assert.equal(groupLibrary(library([host],[]),[{...supported,stale:true}])[0].versions[0].pack,host);
+  const next={component:'optiscaler',provider:'shyvortex-presr',id:'future',version:'0.10.12',downloadable:true,publishedAt:'2026-12-21T07:00:01Z'};
+  const supported={...next,id:'known',version:'0.10.17',publishedAt:'2026-12-21T15:00:00+08:00',compatibility:{gameSelectable:true}};
+  for(const releases of [[next,supported],[supported,next]]){
+    const groups=groupLibrary(library([old,host,upstream],[]),releases);
+    assert.deepEqual(groups[0].versions.map(v=>v.pack.id),[upstream.id,old.id]);
+    assert.deepEqual(groups[1].versions.map(v=>v.id),['release:future','release:known','runtime:xemfg-opti-host']);
+    assert.equal(versionAcquisition(groups[1].versions[0]).candidate,next);
+  }
+  const offline=groupLibrary(library([host],[]),[{...supported,stale:true},{...next,stale:true}])[0];
+  assert.deepEqual(offline.versions.map(v=>v.id),['release:future','release:known','runtime:xemfg-opti-host']);
+  assert.equal(isStaleRow(offline.versions[0]),true);
 });
 
-test('OptiScaler history keeps the latest verified stable release pinned first across collapsed and expanded views',()=>{
+test('OptiScaler compares upstream releases with the individual upload times on a shared resource page',()=>{
   const host={component:'optiscaler',id:'xemfg-opti-host',repository:'dashdogy/OptiScaler',version:'MFG 1.7.2'};
   const original=(version,adapted=false)=>({component:'optiscaler',provider:'shyvortex-presr',id:version,
-    repo:'ShyVortex/OptiScaler-NR-PreSR-MFG',tag:'v'+version,version,downloadable:true,compatibility:{gameSelectable:adapted}});
+    repo:'ShyVortex/OptiScaler-NR-PreSR-MFG',tag:'v'+version,version,downloadable:true,compatibility:{gameSelectable:adapted},
+    publishedAt:({'0.10.16':'2026-12-19','0.10.15':'2026-12-16','0.10.11':'2026-12-13','0.10.6':'2026-12-03','0.9.98':'2026-11-29'})[version]});
   const custom={...original('0.10.11',true),repo:'pandaligx/RTX-FG-Manager',provider:'optiscaler-presr',
-    id:'cn',tag:'payloads',prerelease:true};
+    id:'cn',tag:'payloads',prerelease:true,publishedAt:'2026-12-15'};
   const legacy={component:'optiscaler',id:'legacy',tag:'v0.2.0-dlssnr',publishedAt:'2026-09-03'};
   const patch={...legacy,id:'patch',tag:'v0.2.0-patch1',prerelease:true,publishedAt:'2026-09-04'};
   const data=library([host],[]);
   const releases=[legacy,patch,custom,original('0.9.98'),original('0.10.6'),original('0.10.11',true),
-    original('0.10.16'),original('0.10.15'),{...legacy,id:'older',tag:'v0.1.1.5-dlssnr'}];
+    original('0.10.16'),original('0.10.15'),{...legacy,id:'older',tag:'v0.1.1.5-dlssnr',publishedAt:'2026-09-01'}];
   const [group]=groupLibrary(data,releases);
   const sorted=versionHistory(group);
-  assert.deepEqual(sorted.versions.map(versionLabel),['0.10.11','0.10.16','0.10.15','0.10.11','0.10.6','0.9.98',
+  assert.deepEqual(sorted.versions.map(versionLabel),['0.10.16','0.10.15','0.10.11','0.10.11','0.10.6','0.9.98',
     'v0.2.0-patch1','v0.2.0-dlssnr','v0.1.1.5-dlssnr','MFG 1.7.2']);
-  assert.equal(group.versions[0].id,'release:0.10.11');
+  assert.equal(group.versions[0].id,'release:0.10.16');
   assert.equal(sorted.versions[0],group.versions[0]);
-  assert.equal(sorted.versions[3].releases[0],custom);
-  assert.deepEqual(newerUnverifiedVersions(sorted).map(versionLabel),['0.10.16','0.10.15']);
+  assert.equal(sorted.versions[2].releases[0],custom);
+  assert.equal(sorted.versions[3].id,'release:0.10.11');
   assert.equal(buildLabel(sorted.versions.at(-1)),'XeMFG 配套宿主');
   assert.equal(versionProjectEvidence(sorted.versions.at(-1)).checkedAt!=null,true);
-  assert.equal(releaseBadge(sorted.versions[3]),'共享资源页');
+  assert.equal(releaseBadge(sorted.versions[2]),'共享资源页');
   assert.equal(releaseBadge(sorted.versions[6]),'预发布');
   assert.equal(releaseBadge(sorted.versions[1]),'');
   const [filtered]=filterLibrary([group],data,{...emptyFilters,query:'0.10.'},null);
@@ -252,7 +278,7 @@ const histories = {
   overlay: ['zh 1.10','zh 1.9'],
 };
 for (const [component,expected] of Object.entries(histories)) {
-  test(`version history: ${component} pins verified primary row and orders other versions newest-first`,()=>{
+  test(`version history: ${component} falls back to version order without publication times`,()=>{
     const versions=expected.slice().reverse();
     const data=library([{id:'paired',component,version:versions[0]}],[]);
     const releases=versions.slice(1).map(tag=>({component,id:tag,tag,repo:'qa/source',downloadable:true}));
@@ -260,19 +286,17 @@ for (const [component,expected] of Object.entries(histories)) {
     const ordered=versionHistory(group);
     const normalize = v => component==='overlay' ? v.replace(/^zh /,'') : v;
     const labels=expected.map(normalize);
-    const pinnedLabel=normalize(versions[0]);
-    const expectedPinned=[pinnedLabel, ...labels.filter(label=>label!==pinnedLabel)];
-    assert.deepEqual(ordered.versions.map(versionLabel),expectedPinned);
-    assert.equal(group.versions[0].pack.id,'paired');
-    assert.equal(ordered.versions[0].pack.id,'paired');
+    assert.deepEqual(ordered.versions.map(versionLabel),labels);
+    assert.equal(group.versions[0],ordered.versions[0]);
+    assert.equal(ordered.versions.at(-1).pack.id,'paired');
     assert.deepEqual(versionHistory(ordered).versions,ordered.versions);
     const [filtered]=filterLibrary([group],data,{...emptyFilters,source:'qa/source'},null);
     assert.deepEqual(versionHistory(filtered).versions,ordered.versions.filter(v=>!v.pack));
   });
 }
 
-test('same base version orders fixes, stable, rc, beta and alpha without letting preview steal row 0 or classifying PreSR as preview',()=>{
-  const expected=['2.0-patch10','v2.1-beta.1','2.0-patch2','2.0-presr','v2.0-rc.2','2.0-beta10','2.0-beta.2','2.0-alpha','v1.9'];
+test('undated versions use numeric order including previews and distinguish PreSR',()=>{
+  const expected=['v2.1-beta.1','2.0-patch10','2.0-patch2','2.0-presr','v2.0-rc.2','2.0-beta10','2.0-beta.2','2.0-alpha','v1.9'];
   const [group]=groupLibrary(library([],[]),expected.slice().reverse().map(tag=>({component:'optiscaler',id:tag,tag,downloadable:true})));
   assert.deepEqual(versionHistory(group).versions.map(versionLabel),expected);
   assert.equal(isPreviewRow(group.versions.find(row=>versionLabel(row)==='2.0-presr')),false);
@@ -286,7 +310,8 @@ test('catalog uses the same release channels as the latest-compatible game polic
     .map(tag => ({component:'renodx-nr',id:tag,tag,downloadable:true}));
   const [group] = groupLibrary(library([],[]), releases);
   const sorted = versionHistory(group).versions;
-  assert.equal(versionLabel(sorted[0]),'8.5.0-bugfix10');
+  assert.equal(versionLabel(sorted[0]),'8.6.0rc10');
+  assert.equal(versionLabel(sorted.find(r=>!isPreviewRow(r))),'8.5.0-bugfix10');
   assert.deepEqual(sorted.filter(isPreviewRow).map(versionLabel).sort(),preview.sort());
 });
 
@@ -311,7 +336,7 @@ test('history preserves the source, evidence and download target of same-number 
   assert.deepEqual(versionHistory(matches).versions,sorted.slice(1,4));
 });
 
-test('a later mirror timestamp cannot outrank a paired file of the same version or turn an RC into a stable build',()=>{
+test('publication order includes previews without changing their channel, verification or deployment state',()=>{
   const component='dlss-sr';
   const data=library([{id:'paired',component,version:'310.9.16',compatibility:ready}],[]);
   const releases=[
@@ -322,10 +347,10 @@ test('a later mirror timestamp cannot outrank a paired file of the same version 
   ];
   const [group]=groupLibrary(data,releases);
   const sorted=versionHistory(group);
-  assert.deepEqual(sorted.versions.map(v=>v.id),['runtime:paired','release:newer','release:mirror','release:shared','release:rc']);
-  assert.equal(applicationState(sorted.versions[0],null),'selectable');
-  assert.equal(applicationState(sorted.versions[2],null),'verify');
-  assert.deepEqual(newerUnverifiedVersions(sorted).map(v=>v.id),['release:newer']);
+  assert.deepEqual(sorted.versions.map(v=>v.id),['release:rc','release:mirror','release:newer','runtime:paired','release:shared']);
+  assert.equal(isPreviewRow(sorted.versions[0]),true);
+  assert.equal(applicationState(sorted.versions[3],null),'selectable');
+  assert.equal(applicationState(sorted.versions[1],null),'verify');
 });
 
 test('a shared resource page badge is limited to the actual distribution channel',()=>{
@@ -422,6 +447,21 @@ test('known upstream bytes share the paired download before anything has been do
   assert.equal(versions.length,1);
   assert.equal(versions[0].pack.downloaded,false);
   assert.equal(versions[0].releases[0].id,'upstream');
+});
+
+test('an exact upstream archive retains its revision in the label and its paired runtime evidence',()=>{
+  const component='streamline',sha256='d'.repeat(64);
+  const pack={id:'sm86-native-streamline',component,version:'2.14.16',sha256,compatibility:ready};
+  const release={id:'rhi',component,pairedPackId:pack.id,version:'2.14.16.0-v2',tag:'streamline-2.14.16.0-v2',
+    sha256,downloadable:true,publishedAt:'2026-10-26T16:23:03Z'};
+  const [group]=groupLibrary(library([pack],[]),[release]);
+  assert.equal(group.versions.length,1);
+  const [row]=group.versions;
+  assert.equal(versionLabel(row),release.version);
+  assert.equal(row.pack,pack);
+  assert.equal(versionAcquisition(row).candidate,release);
+  assert.ok(versionProjectEvidence(row).checkedAt);
+  assert.equal(versionLabel({...row,releases:[{...release,sha256:'a'.repeat(64)}]}),pack.version);
 });
 
 test('missing cached files do not become present through a release link; models view excludes other kinds', () => {
@@ -557,7 +597,7 @@ test('catalog search includes localized roles and only the matching build highli
   assert.deepEqual(matches('4'),[]);
 });
 
-test('stale, withdrawn, prerelease and legacy-only releases never steal the pinned primary row or masquerade as newer unverified', () => {
+test('publication order keeps withdrawn, stale and maintenance-only records behind current upstream rows', () => {
   const verified = { kind: 'route', assessment: 'route', ready: false, gameSelectable: true };
   const unverified = { kind: 'pending', assessment: 'verify', ready: false, patchCheck: true };
   const failed = { kind: 'pending', assessment: 'unsupported', ready: false, patchCheck: true,verificationIssue:'failed', reason: '配套运行库有变化' };
@@ -575,16 +615,18 @@ test('stale, withdrawn, prerelease and legacy-only releases never steal the pinn
     { id: 'xemfg-host-181', component: 'optiscaler', provider: 'xemfg-host', repo: 'dashdogy/OptiScaler', tag: 'mfgunlocker-v1.8.1', version: 'MFG 1.8.1', downloadable: true, sha256: 'a'.repeat(64), compatibility: unverified },
   ];
   const withdrawn = [{ provider: 'shyvortex-presr', component: 'optiscaler', tag: 'v0.10.21', packageId: '' }];
-  const [group] = groupLibrary(library([], []), releases, false, withdrawn);
+  const live = releases.map((release, index) => ({...release,publishedAt:'2026-12-' + (10+index)}));
+  const [group] = groupLibrary(library([], []), live, false, withdrawn);
   const expanded = versionHistory(group, { withdrawn });
-  assert.equal(group.versions[0].id, 'release:shy-16');
-  assert.equal(expanded.versions[0].id, 'release:shy-16');
+  assert.equal(group.versions[0].id, 'release:xemfg-host-181');
+  assert.deepEqual(expanded.versions.map(r=>r.releases[0].id),[
+    'xemfg-host-181','route-23','preview-19','failed-18','unverified-17','rtx-16','shy-16',
+    'stale-unverified-22','stale-20','withdrawn-21',
+  ]);
   assert.equal(isStaleRow(expanded.versions.find(r => r.id === 'release:stale-20')), true);
   assert.equal(isWithdrawnRow(expanded.versions.find(r => r.id === 'release:withdrawn-21'), withdrawn), true);
   assert.equal(buildLabel(expanded.versions.find(r => r.id === 'release:xemfg-host-181')), 'XeMFG 配套宿主');
-  // Only fresh, non-withdrawn unverified main-series version (0.10.17) shows beside row 0;
-  // failed (0.10.18), verified preview (0.10.19-rc1), stale, withdrawn, route-only, and XeMFG host are excluded.
-  assert.deepEqual(newerUnverifiedVersions(expanded, { withdrawn }).map(r => r.id), ['release:unverified-17']);
+  assert.equal(applicationState(expanded.versions.find(r=>r.id==='release:failed-18'), null),'check-failed');
   // A withdrawn local package with a higher version number never steals row 0 from an active verified package.
   const srData = library([], [
     { ...local('sr-old', 'dlss-sr'), version: '310.9.1' },
@@ -596,13 +638,54 @@ test('stale, withdrawn, prerelease and legacy-only releases never steal the pinn
   assert.equal(versionHistory(srGroup, { withdrawn: srWithdrawn }).versions[0].id, 'local:sr-old');
 });
 
+test('DLSS NR uses the later vendor variant even when only the older model has known GPU support',()=>{
+  const component='dlss-nr';
+  const known={component,id:'known',repo:'RankFTW/rhi-repo',tag:'dlssnr-310.9.16',catalogModelId:'310.9.16',
+    publishedAt:'2026-10-26T15:00:00Z',downloadable:true,compatibility:ready,modelRequirements:{source:'fingerprint',architectures:['89']}};
+  const vendor={component,id:'nvidia',repo:known.repo,tag:'dlssnr-310.9.16-nvidia',
+    publishedAt:'2026-11-16T16:36:00Z',downloadable:true,compatibility:ready};
+  const data=library([{component,id:'nr-3108',version:'310.8.0.0',compatibility:ready}],[]);
+  for(const candidates of [[known,vendor],[vendor,known],[known,vendor].map(r=>({...r,stale:true}))]){
+    const [group]=groupLibrary(data,candidates,true);
+    assert.deepEqual(group.versions.map(versionLabel),[vendor.tag,known.catalogModelId,'310.8.SF-v2']);
+    assert.equal(versionAcquisition(group.versions[0]).candidate,candidates.find(r=>r.id===vendor.id));
+    assert.equal(applicationState(group.versions[0],'89',true),'model-check');
+    assert.equal(applicationState(group.versions[1],'89',true),'selectable');
+    const [filtered]=filterLibrary([group],data,{...emptyFilters,query:'310.9.16'},'89',true);
+    assert.deepEqual(filtered.versions.map(r=>r.id),['release:nvidia','release:known']);
+  }
+});
+
+test('reused bytes follow their latest live publication without mutating the feed or losing older targets',()=>{
+  const release={id:'old',component:'dlss-sr',repo:'qa/releases',tag:'v1.0',sha256:'a'.repeat(64),downloadable:true,publishedAt:'2026-11-01',compatibility:ready};
+  const fresh={...release,id:'fresh',tag:'v1.2',publishedAt:'2026-12-01',prerelease:true,compatibility:{kind:'pending',assessment:'verify'}};
+  const stale={...release,id:'stale',tag:'v1.5',publishedAt:'2026-12-05',stale:true};
+  const other={...release,id:'other',tag:'v1.1',publishedAt:'2026-11-15',sha256:'b'.repeat(64)};
+  const invalid={...release,id:'bad-date',tag:'v9.9',publishedAt:'unknown',sha256:'c'.repeat(64)};
+  const candidates=Object.freeze([release,other,invalid,stale,fresh]);
+  for (const feed of [candidates,candidates.toReversed()]) {
+    const [group]=groupLibrary(library([],[]),feed);
+    assert.deepEqual(group.versions.map(versionLabel),['v1.2','v1.1','v9.9']);
+    const [row]=group.versions;
+    assert.equal(row.id,'release:fresh');
+    assert.equal(versionAcquisition(row).candidate,fresh);
+    assert.equal(applicationState(row,null),'verify');
+    assert.equal(releaseBadge(row),'预发布');
+    const resolve=catalogAdditionResolver([group]);
+    assert.equal(resolve(release).row,resolve(fresh).row);
+    assert.equal(resolve(release).releases[0],release);
+  }
+});
+
 test('same-number builds keep distinct source/purpose badges, filter matches, locator targets and downloads', () => {
   const verified = { kind: 'route', assessment: 'route', ready: false, gameSelectable: true };
   const shy = { id: 'shy-16', component: 'optiscaler', provider: 'shyvortex-presr', repo: 'ShyVortex/OptiScaler-NR-PreSR-MFG', tag: 'v0.10.16', version: '0.10.16', name: 'OptiScaler-0.10.16.zip', downloadable: true, sha256: '1'.repeat(64), compatibility: verified };
   const rtx = { id: 'rtx-16', component: 'optiscaler', provider: 'optiscaler-presr', repo: 'pandaligx/RTX-FG-Manager', tag: 'payloads', version: '0.10.16', name: 'optiscaler-nr-0.10.16-base-222222222222.zip', prerelease: true, downloadable: true, sha256: '2'.repeat(64), compatibility: verified };
   const other = { id: 'other-16', component: 'optiscaler', provider: 'third-party', repo: 'someone/other', tag: 'v0.10.16', version: '0.10.16', name: 'other.zip', downloadable: true, sha256: '3'.repeat(64), compatibility: { kind: 'pending', assessment: 'unsupported', ready: false } };
   const data = library([], []);
-  const [group] = groupLibrary(data, [rtx, other, shy]);
+  const [group] = groupLibrary(data, [
+    {...rtx,publishedAt:'2026-12-18'}, {...other,publishedAt:'2026-12-17'}, {...shy,publishedAt:'2026-12-19'},
+  ]);
   assert.equal(group.versions[0].id, 'release:shy-16');
   assert.deepEqual(versionDistinguisherParts(group.versions[0], group.versions), ['作者发布']);
   assert.deepEqual(versionDistinguisherParts(group.versions.find(r => r.id === 'release:rtx-16'), group.versions), ['中文构建']);

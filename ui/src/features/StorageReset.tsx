@@ -1,12 +1,15 @@
 import { ProgressBar } from "../ProgressBar";
 import { useEffect, useRef, useState } from "react";
 import { getBridge } from "../bridge";
-import { Checkbox, Loading, Modal } from "../components";
-import { errorText, size } from "../domain";
-import { t } from "../i18n";
+import { Checkbox } from "../components/GlassFields";
+import { Loading, Modal } from "../components";
+import { GlassButton } from "../components/GlassControls";
+import { errorText, size } from "../gameIdentity";
+import { t, tWithLiterals } from "../i18n";
 import type { ResetGame, ResetProgress, ResetResult } from "../types";
 
-export function StorageReset({onClose, onReset, onGamesChanged}: {
+export function StorageReset({onClose, onReset, onGamesChanged, runExclusive}: {
+  runExclusive: (work: () => Promise<void>) => Promise<void>;
   onClose: () => void;
   onReset: () => Promise<string | undefined>;
   onGamesChanged: () => Promise<void>;
@@ -60,20 +63,20 @@ export function StorageReset({onClose, onReset, onGamesChanged}: {
     : blocked ? t("可还原 {0} 款，另有 {1} 款受阻。全部还原成功后才清理缓存和重置设置。", [ready, games.length-ready])
     : t("将还原 {0} 款游戏，清理缓存并重置设置。组件回滚备份保留。", [ready]);
   return <Modal title="清理缓存并恢复初始状态" closeDisabled={phase === "applying"} onClose={() => { if (!applying.current) onClose(); }}
-    footer={<>
+    footer={dismiss => <>
       {!hasResults && <small role="status" id="reset-impact">{impact}</small>}
-      <button type="button" disabled={phase === "applying"} onClick={onClose}>{t(hasResults ? "关闭" : "取消")}</button>
+      <GlassButton size="sm" disabled={phase === "applying"} onClick={dismiss}>{t(hasResults ? "关闭" : "取消")}</GlassButton>
       {includeGames && !working && !result?.ok && (!token || blocked || hasResults) &&
-        <button type="button" onClick={() => void checkGames()}>{t("重新检查")}</button>}
-      {!hasResults && <button type="button" className="danger" aria-describedby="reset-impact" disabled={working || (includeGames && (!token || (blocked && !ready)))}
-        onClick={() => void apply()}>{t(includeGames && games.length ? "还原并清理" : "清理并重置")}</button>}
+        <GlassButton size="sm" onClick={() => void runExclusive(checkGames)}>{t("重新检查")}</GlassButton>}
+      {!hasResults && <GlassButton size="sm" variant="danger" aria-describedby="reset-impact" disabled={working || (includeGames && (!token || (blocked && !ready)))}
+        onClick={() => void runExclusive(apply)}>{t(includeGames && games.length ? "还原并清理" : "清理并重置")}</GlassButton>}
     </>}>
     {!hasResults && <>
       <p>{t("清理未引用且可重新下载的组件及临时下载，恢复管理器设置和游戏库索引。手动导入的组件、回滚备份、操作历史和叠加层配置会保留。")}</p>
       <label className="reset-games-choice"><Checkbox checked={includeGames} disabled={working}
         onChange={checked => {
           setIncludeGames(checked);
-          if (checked) void checkGames();
+          if (checked) void runExclusive(checkGames);
           else { setToken(""); setGames([]); setError(""); }
         }}/>{t("同时还原所有已部署游戏")}</label>
       {includeGames && <p className="muted">{t("请先关闭游戏。还原会移除 NeuralFrame 部署的文件、恢复备份并解除对应游戏的版本锁定。")}</p>}
@@ -81,7 +84,7 @@ export function StorageReset({onClose, onReset, onGamesChanged}: {
       {phase === "applying" && <div className="reset-progress" role="status">
         {progress ? <>
           <ProgressBar value={progress.index} max={Math.max(1, progress.total)} aria-label={t("还原进度")} />
-          <span>{t("正在还原 {0}/{1} · {2}", [progress.index, progress.total, progress.dir])}</span>
+          <span>{tWithLiterals("正在还原 {0}/{1} · {2}", [progress.index, progress.total, progress.dir])}</span>
         </> : <Loading text={t("正在处理…")} />}
       </div>}
       {token && !games.length && <p>{t("未发现已部署的游戏。")}</p>}

@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, LockKeyhole } from "lucide-react";
 import { dateTime, t } from "../i18n";
 import { getBridge } from "../bridge";
 import { isLockableFile } from "../../../src/shared/component-files.js";
-import { Loading, Row } from "../components";
-import { errorText, gamePathKey, gameRouteLabels } from "../domain";
-import { baseName } from "./pipelineFiles";
+import { Row } from "../components";
+import { GlassButton } from "../components/GlassControls";
+import { errorText } from "../gameIdentity";
 import { fileDrift } from "./fileTargets";
-import { Facts } from "./TechnicalFacts";
 import { GameComponentVersions, canPreviewComponentSelection, type RoutePolicyContext } from "./GameComponentVersions";
 import { ENGINE_COMPONENTS, OPTISCALER_COMPONENT } from "../../../src/shared/game-version-policy.js";
 import { ActionMenu } from "./GraphicsActions";
@@ -15,46 +14,8 @@ import type { useRestoreStatus } from "./useRestoreStatus";
 import type { DeploymentOperation, Run } from "./Games";
 import type { Inventory, Library, MessageFn } from "../types";
 
-const MAX_CACHED_LIBRARIES = 16;
-const cachedGameLibraries = new Map<string, Library>();
-
-function readCachedGameLibrary(dir: string): Library | undefined {
-  const key = gamePathKey(dir);
-  const hit = cachedGameLibraries.get(key);
-  if (!hit) return undefined;
-  cachedGameLibraries.delete(key);
-  cachedGameLibraries.set(key, hit);
-  return hit;
-}
-
-function writeCachedGameLibrary(dir: string, library: Library) {
-  const key = gamePathKey(dir);
-  cachedGameLibraries.delete(key);
-  cachedGameLibraries.set(key, library);
-  if (cachedGameLibraries.size > MAX_CACHED_LIBRARIES) {
-    cachedGameLibraries.delete(cachedGameLibraries.keys().next().value!);
-  }
-}
-
-export function clearCachedGameLibrary(dir: string) {
-  cachedGameLibraries.delete(gamePathKey(dir));
-}
-
-// A quick cache miss should not flash placeholder rows between games. The
-// container exposes busy state immediately and unmount cancels the timer.
-export function GamePanelLoading({ text, footer }: { text: string; footer?: ReactNode }) {
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setVisible(true), 120);
-    return () => window.clearTimeout(timer);
-  }, []);
-  return visible ? (
-    <>
-      <Loading text={text} skeleton="table" delay={0} />
-      {footer}
-    </>
-  ) : null;
-}
+import { clearCachedGameLibrary, readCachedGameLibrary, writeCachedGameLibrary } from "./gameLibraryCache";
+import { GamePanelLoading } from "./GamePanelLoading";
 
 export type ComponentActionState = {
   canPreview: boolean;
@@ -69,8 +30,6 @@ export type ComponentActionState = {
 
 export function GameComponents({
   onInventory,
-  target,
-  deployedRoute,
   pendingStack,
   combination, gpuSm, nvidiaPresent, manageNeuralInGraphics = false, focusFixedModel, onOpenGraphics, onBrowse,
   refreshToken,
@@ -226,13 +185,14 @@ export function GameComponents({
   const restoreRow = (
     <div className="restore-row" data-has-backup={recovery?.canRestore || undefined}>
       {recovery?.error ? <span className="error" role="alert">
-        {t("无法读取备份状态")} · {t(recovery.error)} <button onClick={onRefresh}>{t("重试")}</button>
+        {t("无法读取备份状态")} · {t(recovery.error)} <GlassButton size="sm" onClick={onRefresh}>{t("重试")}</GlassButton>
       </span> : <span className="muted">
         {!recovery ? t("正在检查备份…") : recovery.canRestore
           ? t("使用游戏目录中的原始备份恢复文件。") : t("未检测到可恢复的原始备份文件。")}
       </span>}
-      <button
-        className="danger"
+      <GlassButton
+        size="sm"
+        variant="danger"
         disabled={busy || !recovery?.canRestore}
         onClick={() => {
           void run((token) => getBridge().restoreGame(dir, token)).then((ok) => {
@@ -241,7 +201,7 @@ export function GameComponents({
         }}
       >
         {t("恢复原始文件")}
-      </button>
+      </GlassButton>
     </div>
   );
   if (error) {
@@ -249,7 +209,7 @@ export function GameComponents({
       <>
         <div className="error">
           {t(error)}
-          <button onClick={refreshAll}>{t("重试")}</button>
+          <GlassButton size="sm" onClick={refreshAll}>{t("重试")}</GlassButton>
         </div>
         {restoreRow}
       </>
@@ -261,7 +221,6 @@ export function GameComponents({
   const lockIssues = inventory.rows.filter(row => row.lockState === "drift").length;
   const changedFiles = inventory.rows.filter(fileDrift).length;
   const sharedFiles = inventory.rows.filter(row => row.scope === "shared").length;
-  const executable = inventory.exePath || target;
   const presentCount = inventory.rows.filter(row => row.present).length;
   const missingCount = inventory.rows.length - presentCount;
   const pendingUpdates = Object.keys(pending).length;
@@ -277,6 +236,9 @@ export function GameComponents({
       {inventory.rows.length > 0 && (
         <div className="component-summary-strip">
           <span className="diag-context-chip" title={t("包含运行库、宿主、插件和配置文件")}>{t("已检测文件")} · <strong>{presentCount}</strong></span>
+          {sharedFiles > 0 && (
+            <span className="diag-context-chip">{t("跨游戏共享")} · <strong>{sharedFiles}</strong></span>
+          )}
           {pendingUpdates > 0 && (
             <span className="diag-context-chip" data-tone="warn">{t("待应用版本变更")} · <strong>{pendingUpdates}</strong></span>
           )}
@@ -289,12 +251,6 @@ export function GameComponents({
           )}
         </div>
       )}
-      <Facts className="diag-specs file-context" rows={[
-        ["目标程序", executable && <span title={executable} data-copyable>{baseName({rel:executable})}</span>],
-        ["已部署方案", deployedRoute ? t(gameRouteLabels[deployedRoute] || deployedRoute) : t("未记录")],
-        ["文件范围", sharedFiles ? t("游戏目录 · 跨游戏共享 {0} 项", [sharedFiles]) : t("本游戏目录")],
-        ["回滚记录", t(displayRollbackId ? "有可回滚记录" : "暂无记录")],
-      ]} />
       {pendingStack && <p className="component-stack-pending">
         <strong>{t("画质页草稿 · 共享运行库")}</strong> <span data-copyable>{pendingStack}</span>
       </p>}
@@ -323,7 +279,9 @@ export function GameComponents({
                 : t("锁定后，管理器会阻止组件文件被替换")
           }
         >
-          <button
+          <GlassButton
+            size="sm"
+            icon={<LockKeyhole size={15} />}
             disabled={!canToggleLock}
             onClick={() => {
               if (!canToggleLock || lockingRef.current) return;
@@ -343,9 +301,8 @@ export function GameComponents({
                 });
             }}
           >
-            <LockKeyhole size={16} />
             {inventory.lock ? t("解除锁定") : t("锁定当前组合")}
-          </button>
+          </GlassButton>
         </Row>
       </div>
       <GameComponentVersions key={dir} preset={Boolean(presetName)} dir={dir} message={message} library={library} rows={inventory.rows} pending={pending}

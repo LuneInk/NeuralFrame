@@ -129,12 +129,22 @@ export function resolveReplaceableVersion(params: {
   gpuSm?: string | null;
   nvidiaPresent?: boolean | null;
 }): ResolvedVersionState;
+export const MFG_HOST_PACKS: Readonly<Record<string, string>>;
+export const MFG_BILINGUAL_HOST_PACKS: Readonly<Record<string, string>>;
+export function supportsPluginSupplement(version: string, api?: string): boolean;
+export function pluginSupplementPlan(version: string | undefined, target: {
+  api?: string; hasNativeFg?: boolean; hasNativeDlssFg?: boolean; hasGameStreamlineFg?: boolean;
+  hasNativeDlss?: boolean; hasXeMfgDlssSrVk?: boolean; hasXeMfgDlssSrDx12?: boolean;
+  hasXeMfgDlssFgDx12?: boolean; gameDlssgProviders?: readonly string[];
+} | null | undefined, rtx: boolean): 'fg' | 'fg-sr' | 'native' | null;
 export function collectEngineOptions(params: {
   component: string;
   library?: Library;
   xeMfg?: boolean;
   sceneFeed?: boolean;
   requireStreamline?: boolean;
+  vulkan?: boolean;
+  pairedHost?: boolean;
 }): PolicyOption[];
 export function resolveEngineVersion(params: {
   component: string;
@@ -144,6 +154,8 @@ export function resolveEngineVersion(params: {
   xeMfg?: boolean;
   sceneFeed?: boolean;
   requireStreamline?: boolean;
+  vulkan?: boolean;
+  pairedHost?: boolean;
 }): ResolvedVersionState;
 export function collectOptiScalerOptions(params: {
   builds?: OptiScalerPolicyBuild[];

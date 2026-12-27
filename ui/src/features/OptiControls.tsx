@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { FolderOpen } from "lucide-react";
-import { Select } from "../components";
+import { Select } from "../Select";
+import { GlassButton } from "../components/GlassControls";
 import { getBridge } from "../bridge";
 import { t } from "../i18n";
 import type { Details, MessageFn, Status } from "../types";
@@ -44,17 +45,17 @@ function Presets({host,version,api,message,merge}:Pick<Props,"host"|"version"|"a
   return <section className="opti-extension">
     <div className="opti-controls-title">
       <strong>{t("NR 预设与画面校准")}</strong>
-      {presets?.folder && <button type="button" title={presets.folder} onClick={openFolder}>
+      {presets?.folder && <GlassButton size="sm" title={presets.folder} onClick={openFolder}>
         <FolderOpen size={14} aria-hidden="true"/>{t("打开预设目录")}
-      </button>}
+      </GlassButton>}
     </div>
     <div className="opti-specs"><span>{api}</span><span>Insert → DLSS Neural Rendering</span><span>nr-presets/*.ini</span></div>
     {presets?.unavailable ? <p>{t("预设目录不可读。请检查路径和文件权限。")}</p> :
       presets && presets.items.length>0 ? <>
         <div className="opti-preset-picker">
-          <Select label={t("游戏内命名预设")} value={item?.name || ""} onChange={setSelected}
+          <Select literalOptions label={t("游戏内命名预设")} value={item?.name || ""} onChange={setSelected}
             options={[["",t("选择预设（{0}）",[presets.items.length])],...presets.items.map(row=>[row.name,row.name])]} />
-          <button type="button" disabled={!params.length && !perPass} onClick={()=>merge(recognized)}>{t("填入已识别参数")}</button>
+          <GlassButton size="sm" disabled={!params.length && !perPass} onClick={()=>merge(recognized)}>{t("填入已识别参数")}</GlassButton>
         </div>
         {item && <p>{params.length || perPass ? [...params.map(key=>t(names[key])+" "+display(key,item.values[key]!)),
           ...(perPass ? [t("{0} 项分轮参数",[perPass])] : [])].join(" · ") :
@@ -88,19 +89,19 @@ export function OptiControls({version,api,host,windows,hardware,draft={},onChang
   return <div className="setup-wide opti-controls" role="group" aria-label={t("OptiScaler 神经渲染参数")}>
     <div className="opti-controls-title">
       <strong>{t("神经渲染参数")}</strong>
-      <button type="button" disabled={!changed} onClick={()=>onChange({})}>{t("撤销参数修改")}</button>
+      <GlassButton size="sm" disabled={!changed} onClick={()=>onChange({})}>{t("撤销参数修改")}</GlassButton>
     </div>
     <div className="setup-fields">
       {(Object.keys(fields) as OptiField[]).map(key=>{
         const saved=current[key] || "auto";
         const label=t(names[key]);
         const options=saved==="custom" ? ["custom",...fields[key]] : fields[key];
-        return <label key={key} className="setup-field">
+        return <div key={key} className="setup-field">
           <span>{label}{draft[key] && <small className="opti-pending">{t("待应用")}</small>}</span>
           <Select label={label} value={draft[key] || saved}
             options={options.map(value=>[value,display(key,value)])}
             onChange={value=>merge({[key]:value})}/>
-        </label>;
+        </div>;
       })}
     </div>
     <p>{t("仅修改选中的参数。模型工作分辨率只影响神经渲染，应用参数不会自动开启模型。")}</p>
@@ -121,14 +122,14 @@ export function OptiControls({version,api,host,windows,hardware,draft={},onChang
           const modes=allowed ? accelerationFields[key] : ["Off"];
           const missing=incomplete?.includes(key);
           const options=missing ? ["missing",...modes] : modes.includes(saved) ? modes : [saved,...modes];
-          return <label key={key} className="setup-field">
+          return <div key={key} className="setup-field">
             <span>{label}{draft[key] && <small className="opti-pending">{t("待应用")}</small>}</span>
             <Select label={label} value={draft[key] || (missing ? "missing" : saved)}
               onChange={value=>merge({[key]:value==="missing" ? undefined : value})}
               options={options.map(mode=>[mode,mode==="missing" ? t("{0} · 配套文件不完整",[saved]) : mode==="Off" ? t("关闭") : mode==="auto" ? t("跟随原版默认值")
                 : mode==="custom" ? t("保留游戏内自定义值") : mode])} />
             {missing && allowed && !draft[key] && <small>{t("重新选择模式可预览修复。已修改的文件不会被覆盖。")}</small>}
-          </label>;
+          </div>;
         })}
       </div>
       {!support.rr && <p>{!support.sr ? t("仅适用于 Windows 上的 RTX 20 / 30 系列，RR 另需 580 或更新的驱动。")

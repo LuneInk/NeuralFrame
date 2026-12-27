@@ -13,7 +13,7 @@ import {checkWindowsAssets} from '../scripts/verify-windows-assets.cjs';
 import windows from '../src/core/windows-update.js';
 
 const require = createRequire(import.meta.url);
-const preview = '0.1.8-preview.1';
+const preview = '0.2.1-beta.1';
 function temp(t) {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'candidate-check-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
@@ -38,7 +38,12 @@ test('a candidate includes source, native notices and tests, excludes personal d
 test('version, locked dependencies, native profiles and Windows identities stay aligned',()=>{
   const {pkg,lock}=configs();
   verifyConfig(pkg,lock);
-  assert.throws(()=>previewConfig(pkg,lock,'0.1.8'));
+  for (const version of ['0.1.8','0.2.1-beta','0.2.1-beta.0','0.2.1-beta.1.1']) {
+    assert.throws(()=>previewConfig(pkg,lock,version));
+  }
+  const previous=configs();
+  previewConfig(previous.pkg,previous.lock,'0.1.8-preview.1');
+  assert.equal(verifyConfig(previous.pkg,previous.lock),true);
   previewConfig(pkg,lock,preview);
   assert.equal(verifyConfig(pkg,lock),true);
   for(const change of [
@@ -183,6 +188,8 @@ test('运行包重建拒绝旧版二进制、缺失 Feeder 及错版 ReShade，�
   }
   const raw=JSON.stringify(catalog);
   fixtureFile(root,'src/core/runtime-catalog.json',raw);
+  const builds='src/shared/sm86-preset-builds.json';
+  fixtureFile(root,builds,'{}');
   for (const rel of ['enhanced/mfg/renodx-mfgunlock.addon64','enhanced/mfg/MFGUnlocker.dll','enhanced/mfg-optiscaler-170/MFGUnlocker.dll',
     'feeder/dlss5-feed.addon64','ReShade_Setup_6.8.0_Addon.exe','enhanced/feeder-1.19.0/dlss5-feed.addon32']) {
     const target=path.join(root,'payload',rel);
@@ -193,6 +200,7 @@ test('运行包重建拒绝旧版二进制、缺失 Feeder 及错版 ReShade，�
     assert.notEqual(result.status,0);
     assert.ok(result.stderr.includes(rel),result.stderr);
     assert.equal(fs.readFileSync(path.join(root,'src/core/runtime-catalog.json'),'utf8'),raw);
+    assert.equal(fs.readFileSync(path.join(root,builds),'utf8'),'{}');
     assert.ok(!fs.existsSync(path.join(root,'dist')));
     fs.writeFileSync(target,'new');
   }
@@ -201,6 +209,8 @@ test('运行包重建拒绝旧版二进制、缺失 Feeder 及错版 ReShade，�
   const result=spawnSync(python,['-B',file],{cwd:root,encoding:'utf8'});
   assert.equal(result.status,0,result.stderr);
   const rebuilt=JSON.parse(fs.readFileSync(path.join(root,'build-output/runtime-packs/runtime-catalog.json'),'utf8'));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,builds),'utf8')),
+    Object.fromEntries(rebuilt.packs.filter(p=>['sm86','sm86-delta'].includes(p.component)).map(p=>[p.id,p.component])));
   for (const p of catalog.packs.filter(p=>p.repository)) assert.deepEqual(rebuilt.packs.find(item=>item.id===p.id),p);
 });
 

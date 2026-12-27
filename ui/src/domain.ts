@@ -1,50 +1,29 @@
-import type { Draft, Game, GameExecutable, Library, Model, ResourcePreset, ResourceTier, Runtime, RuntimeStack, Status, Updates } from "./types";
+import type { Draft, GameExecutable, Library, Model, ResourcePreset, ResourceTier, Runtime, RuntimeStack, Status, Updates } from "./types";
 import installRoutes from "../../src/shared/install-routes.js";
-import { normalizePresetModel } from "../../src/core/preset-contract.js";
+import { normalizePresetModel } from "../../src/shared/preset-model.js";
+import {
+  displayGameName,
+  errorText,
+  frameRouteLabels,
+  gameContainingDirectory,
+  gamePathKey,
+  gameRouteLabels,
+  launcherLabel,
+  sameExecutable,
+  size,
+} from "./gameIdentity.ts";
 
-export function launcherLabel(launcher: string) {
-  return launcher === "Added by hand" ? "手动添加" : launcher === "NetEase Games" ? "网易游戏" :
-    launcher === "Standalone" ? "独立客户端" : launcher;
-}
-
-const han=/\p{Script=Han}/u;
-export function displayGameName(game:Game,language:string) {
-  if (language!=="zh-CN" || han.test(game.name)) return game.name;
-  const aliases=game.searchAliases?.length ? game.searchAliases : game.launcher!=="Steam" && game.cached?.searchAliases;
-  if (!aliases || !aliases.length) return game.name;
-  // Retain the user's own label even when the binary provides search terms.
-  if (game.launcher==="Added by hand") {
-    const compact=(s:string)=>s.normalize("NFKC").toLowerCase().replace(/[\s:_-]/g,"");
-    if (!aliases.some(title=>compact(title)===compact(game.name))) return game.name;
-  }
-  return aliases.find(title=>han.test(title)) || game.name;
-}
-
-export function gamePathKey(path: string, ownerPath = path) {
-  const posix = ownerPath.startsWith("/") && !ownerPath.startsWith("//");
-  const normalized = posix ? path : path.replace(/\\/g, "/").toLowerCase();
-  return normalized.replace(/\/+$/, "") || (normalized.startsWith("/") ? "/" : "");
-}
-
-export function sameExecutable(a?: string | null, b?: string | null, ownerPath?: string) {
-  return !!a && !!b && gamePathKey(a, ownerPath) === gamePathKey(b, ownerPath);
-}
-
-export function gameContainingDirectory(games: Game[], directory: string) {
-  if (!directory) return;
-  const target = gamePathKey(directory);
-  let owner: Game | undefined;
-  let longest = 0;
-  for (const game of games) {
-    if (!game.dir) continue;
-    const root = gamePathKey(game.dir);
-    if (root.length > longest && (target === root || target.startsWith(root === "/" ? "/" : root + "/"))) {
-      owner = game;
-      longest = root.length;
-    }
-  }
-  return owner;
-}
+export {
+  displayGameName,
+  errorText,
+  frameRouteLabels,
+  gameContainingDirectory,
+  gamePathKey,
+  gameRouteLabels,
+  launcherLabel,
+  sameExecutable,
+  size,
+};
 
 export function otherRunningExecutable(runtime?: Runtime | null, selected?: string | null) {
   const running = runtime?.process?.exe;
@@ -84,19 +63,9 @@ export function modelArchitectureLimit(model: Model, gpuSm?: string | null, prof
 }
 export const neuralGpuReason = "当前未检测到 NVIDIA 显卡，DLSS 神经渲染需要兼容的 NVIDIA RTX 显卡。";
 export const mfgGpuReason = "当前经典补帧路线使用 NVIDIA DLSS-G，需要 NVIDIA 显卡。";
-export const frameRouteLabels = {
-  xemfg:"XeMFG 独立帧生成", "xemfg-optiscaler":"XeMFG · OptiScaler 插件", optifg:"OptiFG · FSR 帧生成",
-  "mfg-scene-feed":"MFG 场景输入（实验性 · 无 DLSS）",
-} as const;
 export function usesFramePanel(route?:string|null): route is keyof typeof frameRouteLabels {
   return !!route && Object.hasOwn(frameRouteLabels, route);
 }
-export const gameRouteLabels:Record<string,string> = {
-  native:"原生 DLSS（RenoDX）", feeder:"Feeder + ReShade", renodx:"RenoDX DLSS Tool", optiscaler:"OptiScaler DLSS-NR",
-  encore:"Encore 新增帧生成（实验性）", anr:"ANR FG B20", "anr-addon":"ANR FG B20 · OptiScaler Add-on",
-  sm86:"Dlssg_for_sm86","sm86-delta":"Dlssg_for_sm86 · 三角洲 / 迈尔斯",
-  "wuwa-proxy":"鸣潮兼容路线（version.dll）", streamline:"旧版通用预设", ...frameRouteLabels,
-};
 export type RouteCardMeta = { title: string; tags: string[]; summary: string };
 export const nvidiaOnlyRoutes = new Set(["native", "feeder", "renodx", "optiscaler", "encore", "sm86", "sm86-delta"]);
 export function isNvidiaOnlyRoute(route?: string | null) {
@@ -155,18 +124,23 @@ const routeCardMetaMap: Record<string, RouteCardMeta> = {
   },
   "xemfg-optiscaler": {
     title: "XeMFG · OptiScaler 插件",
-    tags: ["复用 OptiScaler", "A/I/N 卡可用", "Insert 菜单"],
-    summary: "复用游戏已有的 OptiScaler 10 宿主运行 Intel XeFG 帧生成，游戏内按 Insert 调节倍率。",
+    tags: ["配套 OptiScaler", "A/I/N 卡可用", "Insert 菜单"],
+    summary: "使用 OptiScaler 运行 XeMFG。缺少宿主时自动安装配套版本，游戏内按 Insert 调节倍率。",
   },
   optifg: {
     title: "OptiFG · FSR 帧生成",
     tags: ["复用 OptiScaler", "A/I/N 卡可用", "Insert 菜单"],
     summary: "复用游戏已有的 OptiScaler 与 AMD FSR 帧生成运行库，适合 DX12 非原生补帧游戏。",
   },
+  "mfg-renodx-standalone": {
+    title: "RenoDX MFG Unlock · 独立版",
+    tags: ["最高 6× 补帧", "RTX 20–50", "Ctrl + Home 菜单"],
+    summary: "单个入口加载 DLSS-G 或 XeMFG，可选神经渲染。没有原生帧生成时可手动开启实验性场景输入。",
+  },
   "mfg-scene-feed": {
-    title: "MFG 场景输入（实验性 · 无 DLSS）",
-    tags: ["实验性 · 无 DLSS", "需已核验 1.8.0", "Backspace 菜单"],
-    summary: "在没有原生 DLSS 的 64 位 DX11、DX12 游戏中尝试帧生成。请手动选择 MFG Unlocker 1.8.0，进游戏后按 Backspace 调整。",
+    title: "MFG 场景输入（实验性）",
+    tags: ["DX11 / DX12 / Vulkan", "独立或插件模式"],
+    summary: "通过场景深度和运动矢量补帧。DX11、DX12 需要 1.8.0 起的版本，Vulkan 需要 1.8.1 并保留游戏超分。",
   },
   "wuwa-proxy": {
     title: "鸣潮兼容路线（version.dll）",
@@ -184,6 +158,7 @@ export function getRouteCardMeta(route: string, target?: Partial<GameExecutable>
   const title = route === "sm86-delta" && target?.steamMiles ? "Dlssg_for_sm86 · 迈尔斯" : meta.title;
   return {...meta, title, tags};
 }
+import type { Game } from "./types";
 export function groupByLauncher(games: Game[], grouped: boolean) {
   if (!grouped) return [{ name: "", games }];
   const groups = new Map<string, Game[]>();
@@ -349,11 +324,4 @@ export function applyPatch(base: Draft, draft: Draft, scope: "changed" | "neural
   if (!patch.neuralMode && !patch.mfgMode)
     throw Error("相关功能尚未开启，请先选择要应用的神经渲染或补帧模式。");
   return patch;
-}
-export const errorText = (error: unknown) =>
-  (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "");
-export function size(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1048576) return `${Number((bytes / 1024).toFixed(1))} KB`;
-  return `${(bytes / 1048576).toFixed(1)} MB`;
 }

@@ -6,7 +6,7 @@ async function checkGameTabSwitch(page) {
   const list = page.locator('.game-list');
   const {before, firstFrame} = await list.getByRole('button', {name:/Unconfigured game/}).evaluate(async row => {
     function readTabs() {
-      const track = document.querySelector('.game-detail .tabs-capsule[data-pill-ready="true"]');
+      const track = document.querySelector('.game-detail .tabs-capsule[data-glass-host]');
       const active = track.querySelector('[aria-selected="true"]');
       return {
         top: track.getBoundingClientRect().top,
@@ -32,28 +32,54 @@ async function checkGameTabSwitch(page) {
 }
 
 async function checkPill(target, axis) {
+  const track = target.locator('xpath=ancestor::*[@data-glass-host][1]');
+  await expect(track).toBeInViewport();
+  // Switching games can remount the track. Wait for its own observers and
+  // the first paint, even if some other glass host was already ready.
+  const webGL = await target.evaluate(() => !!document.querySelector('[data-glass-ready]'));
+  // Both the vertical rail and horizontal strips paint their own glass track.
+  if (webGL) await expect(track).toHaveAttribute('data-glass-ready', '');
+  if (webGL) await expect(track.locator(':scope > canvas').first()).toBeAttached();
+  await track.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(track).not.toHaveAttribute('data-glass-moving', '');
   const sample = await target.evaluate(async (button, axis) => {
-    const track = button.closest('.sliding-segments, [data-pill-ready]');
-    const pill = track.querySelector(':scope > :is(.sliding-pill, .segment-thumb)');
-    const coordinate = () => new DOMMatrixReadOnly(getComputedStyle(pill).transform)[axis];
-    const frame = () => new Promise(requestAnimationFrame);
-    await Promise.allSettled(pill.getAnimations().map(a => a.finished));
-    const from = coordinate();
+    const host = button.closest('[data-glass-host]');
+    const beforeHl = host.querySelector('[data-glass-highlight]');
+    if (!beforeHl) return null;
+    const coord = el => {
+      const r = el.getBoundingClientRect();
+      return axis === 'm42' ? r.top + r.height / 2 : r.left + r.width / 2;
+    };
+    const from = coord(beforeHl);
+    const to = coord(button);
+    const hasWebGL = !!document.querySelector('[data-glass-ready]') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let sawMoving = false;
+    const mo = new MutationObserver(() => {
+      if (host.hasAttribute('data-glass-moving')) sawMoving = true;
+    });
+    mo.observe(host, { attributes: true, attributeFilter: ['data-glass-moving'] });
     button.click();
-    await frame();
-    await frame();
-    const move = pill.getAnimations().find(a => a.transitionProperty === 'transform');
-    if (!move) return null;
-    move.pause();
-    move.currentTime = move.effect.getTiming().duration / 5;
-    const during = coordinate();
-    move.play();
-    await move.finished;
-    return { from, during, to: coordinate() };
+    const deadline = performance.now() + 2500;
+    while (performance.now() < deadline) {
+      await new Promise(requestAnimationFrame);
+      if (host.hasAttribute('data-glass-moving')) sawMoving = true;
+      const hl = button.querySelector('[data-glass-highlight]');
+      if (hl && (!hasWebGL || sawMoving) && !host.hasAttribute('data-glass-moving') && getComputedStyle(hl).opacity === '1') {
+        const a = button.getBoundingClientRect(), b = hl.getBoundingClientRect();
+        const aligned = Math.abs(a.left - b.left) < 2 && Math.abs(a.right - b.right) < 2 &&
+          Math.abs(a.top - b.top) < 2 && Math.abs(a.bottom - b.bottom) < 2;
+        if (aligned) {
+          mo.disconnect();
+          return { from, to: coord(hl), expected: to, sawMoving, hasWebGL, aligned };
+        }
+      }
+    }
+    mo.disconnect();
+    return null;
   }, axis);
-  assert.ok(sample, 'The active indicator has a running transform transition after layout observation');
-  const progress = (sample.during - sample.from) / (sample.to - sample.from);
-  assert.ok(progress > 0 && progress < 1, JSON.stringify(sample));
+  assert.ok(sample, 'The active glass highlight must move and settle on the clicked option');
+  assert.ok(Math.abs(sample.to - sample.from) > 8 && Math.abs(sample.to - sample.expected) < 2, JSON.stringify(sample));
+  if (sample.hasWebGL) assert.ok(sample.sawMoving, 'GlassLens must activate data-glass-moving during slide: ' + JSON.stringify(sample));
 }
 
 async function checkDisclosure(details) {
@@ -102,7 +128,17 @@ async function checkGlow(target, expected) {
   const writes = await target.evaluate(async el => {
     const box = el.getBoundingClientRect();
     let writes = 0;
-    const observer = new MutationObserver(records => { writes += records.length; });
+    let lastX = el.style.getPropertyValue('--gx');
+    let lastY = el.style.getPropertyValue('--gy');
+    const observer = new MutationObserver(() => {
+      const nextX = el.style.getPropertyValue('--gx');
+      const nextY = el.style.getPropertyValue('--gy');
+      if (nextX !== lastX || nextY !== lastY) {
+        writes++;
+        lastX = nextX;
+        lastY = nextY;
+      }
+    });
     observer.observe(el, { attributes:true, attributeFilter:['style'] });
     for (let i = 0; i < 4; i++) {
       el.dispatchEvent(new PointerEvent('pointermove', {bubbles:true, pointerType:'mouse', clientX:box.left+5+i, clientY:box.top+5+i}));
@@ -112,27 +148,43 @@ async function checkGlow(target, expected) {
     return writes;
   });
   if (expected) assert.ok(writes > 0 && writes <= 8, 'Only the two glow coordinates change per frame');
-  else assert.equal(writes, 0, 'A surface without a pointer glow receives no inline writes');
+  else assert.equal(writes, 0, 'A surface without a pointer glow receives no --gx/--gy inline writes');
 }
 
 async function buttonContrast(app, button, hover = false, pressed = false) {
   const sample = await button.evaluate(async el => {
     await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
     // Page entry moves the sampling coordinate and blends the button with the window.
     const slot = el.closest('.page-slot');
     await Promise.allSettled((slot?.getAnimations() || []).map(a => a.finished));
     await Promise.allSettled(el.getAnimations().map(a => a.finished));
-    const box=el.getBoundingClientRect();
-    return {x:Math.floor(box.left+8), y:Math.floor(box.top+box.height/2), hover:el.matches(':hover'), pressed:el.matches(':active')};
+    const box = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const padLeft = parseFloat(style.paddingLeft) || 12;
+    // Resolve the actual foreground (including CSS Color 4) to sRGB.
+    const swatch = document.createElement('canvas');
+    swatch.width = swatch.height = 1;
+    const ctx = swatch.getContext('2d');
+    ctx.fillStyle = style.color;
+    ctx.fillRect(0, 0, 1, 1);
+    const ink = [...ctx.getImageData(0, 0, 1, 1).data];
+    // Sample the fill inside the left padding, clear of the curved rim and glyphs.
+    const dx = Math.max(8, Math.min(Math.floor(padLeft - 3), Math.floor(box.width / 4)));
+    return {x:Math.floor(box.left + dx), y:Math.floor(box.top + box.height / 2), hover:el.matches(':hover'), pressed:el.matches(':active'), ink};
   });
   assert.deepEqual([sample.hover,sample.pressed],[hover,pressed]);
   // Locator screenshots scroll their target and can clear :hover/:active in Electron.
   // Capture the painted fill directly without moving the pointer.
-  return app.evaluate(async ({ BrowserWindow }, {x,y}) => {
+  return app.evaluate(async ({ BrowserWindow }, {x,y,ink}) => {
     const image = await BrowserWindow.getAllWindows()[0].webContents.capturePage({x,y,width:1,height:1});
     const [b,g,r] = image.toBitmap();
     const linear = x => x/255 <= 0.04045 ? x/255/12.92 : ((x/255+0.055)/1.055) ** 2.4;
-    return 1.05 / (0.05 + 0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(b));
+    const luminance = ([r,g,b]) => 0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(b);
+    const fill = [r,g,b];
+    const bg = luminance(fill);
+    const fg = luminance(fill.map((channel, i) => channel + (ink[i] - channel) * ink[3] / 255));
+    return (Math.max(bg, fg) + .05) / (Math.min(bg, fg) + .05);
   }, sample);
 }
 
@@ -140,68 +192,88 @@ module.exports = async function verifySurfaceMotion(app, page, output) {
   const nav = page.getByRole('navigation');
   const graphics = page.getByRole('tab', {name:'Graphics & frame generation'});
   await page.emulateMedia({reducedMotion:'no-preference'});
+  // The preceding verification checks use a running game. A matched game
+  // deliberately suspends decorative motion.
+  await page.evaluate(()=>window.qa.setRuntimeOverride({processState:'stopped',
+    nr:{state:'stopped',label:'游戏未运行'},mfg:{state:'stopped',label:'游戏未运行'}}));
   await checkGameTabSwitch(page);
+  await expect(page.locator('html')).not.toHaveAttribute('data-game-running');
   await checkPill(page.locator('.tabs [role="tab"]').nth(1), 'm41');
   await graphics.click();
-  await checkPill(nav.getByRole('button',{name:'Settings',exact:true}), 'm42');
+  await expect(page.locator('.tabs-capsule')).not.toHaveAttribute('data-glass-moving', '');
+  await checkPill(nav.getByRole('tab',{name:'Settings',exact:true}), 'm42');
   await page.getByRole('tab',{name:'Appearance',exact:true}).click();
   await page.getByRole('combobox',{name:'Theme',exact:true}).click();
   await page.getByRole('option',{name:'Light',exact:true}).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme','light');
-  await nav.getByRole('button',{name:'Games',exact:true}).click();
+  await nav.getByRole('tab',{name:'Games',exact:true}).click();
+  await expect(nav).not.toHaveAttribute('data-glass-moving', '');
   const details = page.locator('details.setup-unavailable-routes');
   await checkDisclosure(details);
+  const overview = page.locator('.game-overview');
   await checkGlow(graphics, false);
-  await checkGlow(nav.getByRole('button',{name:'Games',exact:true}), false);
+  await checkGlow(nav.getByRole('tab',{name:'Games',exact:true}), false);
   await checkGlow(page.getByRole('combobox',{name:'Rendering API',exact:true}), false);
-  await checkGlow(page.locator('.game-overview'), true);
+  await checkGlow(overview, true);
   const apply = page.locator('.apply-bar button.primary:enabled');
-  await checkGlow(apply, true);
+  // GlassButton uses WebGL pointerLight instead of CSS --gx/--gy specular writes.
+  await checkGlow(apply, false);
   await expect(apply).toHaveCSS('color','rgb(255, 255, 255)');
   const contrasts = {};
   for (const safe of [false,true]) {
     await page.evaluate(safe=>{document.documentElement.dataset.safeGraphics=String(safe);},safe);
     if (safe) {
-      await checkGlow(apply,false);
-      const thumb=page.locator('button[role="switch"] .liquid-thumb').first();
-      assert.equal(await thumb.evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
+      await checkGlow(overview, false);
       await details.locator('summary').press('Enter');
       assert.ok(await details.evaluate(el=>el.open && el.getAnimations({subtree:true}).length===0));
       await details.locator('summary').press('Enter');
     }
     const mode = safe ? 'solid' : 'glass';
     await page.mouse.move(1,1);
+    await page.waitForTimeout(180);
     contrasts[mode] = await buttonContrast(app,apply);
     const height = await apply.evaluate(el=>el.offsetHeight);
-    await apply.hover({position:{x:8,y:Math.floor(height/2)}});
+    await apply.hover({position:{x:10,y:Math.floor(height/2)}});
+    await page.waitForTimeout(180);
     contrasts[mode+'Hover'] = await buttonContrast(app,apply,true);
     await page.mouse.down();
+    await page.waitForTimeout(180);
     contrasts[mode+'Pressed'] = await buttonContrast(app,apply,true,true);
     await page.mouse.move(1,1);
     await page.mouse.up();
+    await page.waitForTimeout(600);
   }
   await page.evaluate(()=>{document.documentElement.dataset.safeGraphics="false";});
   await page.emulateMedia({reducedMotion:'reduce'});
-  await checkGlow(apply,false);
+  await checkGlow(overview, false);
   await details.locator('summary').press('Space');
   assert.ok(await details.evaluate(el=>el.open && el.getAnimations({subtree:true}).every(a=>a.effect.getTiming().duration<=1)));
   await details.locator('summary').press('Space');
   await page.emulateMedia({reducedMotion:null});
-  for (const [state,ratio] of Object.entries(contrasts)) assert.ok(ratio >= 4.5, state+' contrast '+ratio);
+  for (const [state, ratio] of Object.entries(contrasts)) {
+    assert.ok(ratio >= 4.5, state + ' contrast ' + ratio);
+  }
   console.log('Light primary contrast',Object.fromEntries(Object.entries(contrasts).map(([key,value])=>[key,Number(value.toFixed(2))])));
   if (output) await page.screenshot({path:path.join(output,'game-light-primary-1440.png'),animations:'disabled'});
   await page.setViewportSize({width:960,height:640});
-  await nav.getByRole('button',{name:'Home',exact:true}).click();
+  await nav.getByRole('tab',{name:'Home',exact:true}).click();
   await page.emulateMedia({reducedMotion:'no-preference'});
   await checkPill(page.getByRole('radio',{name:/Favorites/}), 'm41');
   await page.setViewportSize({width:420,height:640});
   const home = page.getByRole('radiogroup',{name:'Home'});
-  assert.ok(await home.getByRole('radio').evaluateAll(buttons => buttons.every(button => {
+  const fit = await home.getByRole('radio').evaluateAll(buttons => buttons.map(button => {
+    const content = button.querySelector('span:not([data-glass-highlight])') || button;
     const label = document.createRange();
-    label.selectNodeContents(button);
+    label.selectNodeContents(content);
     const text = label.getBoundingClientRect(), box = button.getBoundingClientRect();
-    return text.left >= box.left && text.right <= box.right && text.height <= box.height;
-  })), 'Compact home labels fit their segments at the largest English text size');
+    return {
+      text: content.textContent.trim(),
+      fit: text.left >= box.left && text.right <= box.right && text.height <= box.height,
+      tLeft: +text.left.toFixed(1), tRight: +text.right.toFixed(1), tH: +text.height.toFixed(1),
+      bLeft: +box.left.toFixed(1), bRight: +box.right.toFixed(1), bH: +box.height.toFixed(1),
+    };
+  }));
+  assert.ok(fit.every(item => item.fit), 'Compact home labels fit their segments at the largest English text size: ' + JSON.stringify(fit));
 };
 module.exports.buttonContrast = buttonContrast;
 

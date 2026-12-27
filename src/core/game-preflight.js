@@ -13,11 +13,11 @@ const activeMode = mode => /^(x[2-6]|dynamic)$/.test(mode);
 const usesOpti = route => ['optiscaler','optifg','xemfg-optiscaler','anr-addon'].includes(route);
 const classicRoutes = new Set(['native','feeder','optiscaler','renodx','encore','wuwa-proxy']);
 
-function contextFor({kind, route, exe, bitness, gpu, dlssG, useHost}) {
+function contextFor({kind, route, exe, bitness, gpu, dlssG, useHost, hostedScene = false}) {
   const exeDir = exe && path.dirname(exe);
   return {
     kind, route, exeDir, bitness, helperDir:exeDir && path.join(exeDir,'host64'),
-    requiresDlssG:!!dlssG, requiresOptiScaler:useHost && usesOpti(route),
+    requiresDlssG:!!dlssG, requiresOptiScaler:useHost && (usesOpti(route) || hostedScene),
     requiresFeeder:useHost && route === 'feeder', driverVersion:gpu?.driver,
     gpuName:gpu?.name, vramTotalMB:gpu?.vramTotalMB
   };
@@ -38,13 +38,15 @@ function reviewContext({dir, request, state, result, inventory, rows}) {
   if (updates && !host) return null;
   const selected = config.mfgMode ?? config.encore?.mfgMode;
   const active = manifest?.mfg;
-  const dlssG = !updates && (kind === 'install' || activeMode(selected)) &&
-    dlssBackends.has(active?.backend) && activeMode(active.mode);
-  const useHost = host || (kind === 'install' && changes.length > 0);
+  const dlssG = !updates && (route === 'mfg-renodx-standalone'
+    ? manifest?.graphicsRoute?.renoEngine !== 'cuda' && !manifest?.graphicsRoute?.sceneFramesOff
+    : (kind === 'install' || activeMode(selected)) && dlssBackends.has(active?.backend) && activeMode(active.mode));
+  const hostedScene = route === 'mfg-scene-feed' && !!manifest?.graphicsRoute?.useOptiScaler;
+  const useHost = host || ((kind === 'install' || hostedScene || route === 'xemfg-optiscaler') && changes.length > 0);
   if (!dlssG && !host && (!changes.length || (selected === 'off' && !config.neuralMode))) return null;
   const exe = manifest?.game?.exe ? safePath(dir,manifest.game.exe) : state.installTarget?.exe || inventory.exePath;
   const status = result?.status;
-  return contextFor({kind,route,exe,dlssG,useHost,
+  return contextFor({kind,route,exe,dlssG,useHost,hostedScene,
     bitness:manifest?.game?.bitness ?? state.installTarget?.bitness ?? status?.bitness,
     gpu:status?.hardware?.gpu || state.deploymentGpu || state.installTarget?.gpu});
 }
@@ -57,7 +59,8 @@ function statusContext(dir, status) {
   const externalXe = mfg?.backend === 'wuwa-proxy' && mfg.settings?.xemfgStandalone === 1;
   const exe = status.exePath && safePath(dir,path.relative(dir,status.exePath));
   return contextFor({kind:'diagnostics', route, exe, bitness:status.bitness, gpu:status.hardware?.gpu,
-    useHost:!!exe, dlssG:!externalXe && mfg?.installed === true && dlssBackends.has(mfg.backend) && activeMode(mfg.mode)});
+    useHost:!!exe, hostedScene:route === 'mfg-scene-feed' && !!status.graphicsRoute?.useOptiScaler, dlssG:!externalXe && mfg?.installed === true && (route === 'mfg-renodx-standalone'
+      ? status.graphicsRoute?.renoEngine !== 'cuda' && !status.graphicsRoute?.sceneFramesOff : dlssBackends.has(mfg.backend) && activeMode(mfg.mode))});
 }
 
 // Game switching stays on the existing fast path. Only opening a diagnostic
@@ -94,7 +97,8 @@ function createGamePreflight({probe = probeEnvironment, cached = cachedEnvironme
     const target = entry.exes[selection.index];
     const {route, mfgMode} = selection;
     if (!target?.routes.includes(route)) return [];
-    const dlssG = classicRoutes.has(route) && typeof mfgMode === 'string' && activeMode(mfgMode);
+    const dlssG = typeof mfgMode === 'string' && (route === 'mfg-renodx-standalone'
+      ? mfgMode === 'follow' || activeMode(mfgMode) : classicRoutes.has(route) && activeMode(mfgMode));
     if (!dlssG && route !== 'feeder' && !usesOpti(route)) return [];
     const exe = safePath(entry.dir, path.relative(entry.dir, target.path));
     const context = contextFor({kind:'graphics',route,exe,bitness:target.bitness,dlssG,useHost:true});

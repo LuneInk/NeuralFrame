@@ -15,6 +15,7 @@ function launch(profile) {
   const handlers = new Map();
   vm.runInNewContext(fs.readFileSync(mainPath, 'utf8'), {
     __dirname: path.dirname(mainPath),
+    process: { versions: {}, platform: process.platform, env: {}, argv: [] },
     require(name) {
       if (name === 'electron') return {
         app: {

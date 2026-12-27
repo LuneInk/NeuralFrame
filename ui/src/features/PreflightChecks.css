@@ -1,3 +1,4 @@
+@layer legacy {
 .preflight-checks {
   display: flex;
   flex-direction: column;
@@ -227,4 +228,5 @@
 :root[data-safe-graphics="true"] .deployment-issues-panel,
 :root[data-safe-graphics="true"] .deployment-issues-list li {
   background: var(--surface);
+}
 }

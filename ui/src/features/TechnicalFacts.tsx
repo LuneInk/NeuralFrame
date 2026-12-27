@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { t } from "../i18n";
-import { sameExecutable } from "../domain";
+import { sameExecutable } from "../gameIdentity";
 import type { Details, Status } from "../types";
 
 export type FactTone = "ok" | "warn" | "danger" | "accent" | "muted";

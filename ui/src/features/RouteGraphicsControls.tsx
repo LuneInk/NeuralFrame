@@ -1,13 +1,15 @@
-import type { ReactNode } from "react";
+import { lazy, type ReactNode } from "react";
 import sm86Modes from "../../../src/shared/sm86-modes.js";
 import type { ComponentRoute } from "../../../src/shared/install-routes.js";
 import { t } from "../i18n";
-import { Checkbox, Select } from "../components";
-import { FrameGenerationPanel } from "./FrameGenerationPanel";
+import { Checkbox } from "../components/GlassFields";
+import { Select } from "../Select";
+import { GlassButton } from "../components/GlassControls";
+import pluginConfig from "../../../src/shared/mfg-plugin-settings.js";
 import { EngineVersion } from "./EngineVersion";
 import { frameModeLabel } from "./PendingSetting";
 import { PendingFieldFeedback } from "./PendingFieldFeedback";
-import type { GraphicsRouteValues } from "./gameDrafts";
+import type { GraphicsRouteValues, MfgPluginOptions } from "./gameDrafts";
 import type {
   GameExecutable,
   GraphicsRouteSettings,
@@ -16,10 +18,15 @@ import type {
   NativeRuntimeKind,
 } from "../types";
 
+const RenoMfgControls = lazy(() => import("./RenoMfgControls").then(m => ({ default: m.RenoMfgControls })));
+const FrameGenerationPanel = lazy(() => import("./FrameGenerationPanel").then(m => ({ default: m.FrameGenerationPanel })));
+const PluginSettingsDetails = lazy(() => import("./PluginSettingsDetails").then(m => ({ default: m.PluginSettingsDetails })));
+
 export const UNAVAILABLE_COMPONENT_CHOICE = "所选组件已不可用，请重新选择";
 
 export function FrameRouteSection({
   frameRoute,
+  onRefresh,
   currentGraphics,
   optiFgInputs,
   gameSwitch,
@@ -30,9 +37,11 @@ export function FrameRouteSection({
   onRetryEngineLibrary,
   onBrowseEngines,
   intelOptions,
-  xeMfgHostCurrent,
+  exe,
+  requireStreamline,
   showIntel,
   sceneFeedVendor,
+  pluginOptions,
   graphicsIssue,
   graphicsBlocked,
   graphicsBlockedReason,
@@ -40,9 +49,10 @@ export function FrameRouteSection({
   patchGraphics,
   onApply,
 }: {
-  frameRoute: "xemfg" | "xemfg-optiscaler" | "optifg" | "mfg-scene-feed";
+  frameRoute: "xemfg" | "xemfg-optiscaler" | "optifg" | "mfg-scene-feed" | "mfg-renodx-standalone";
   currentGraphics?: GraphicsRouteStatus;
   optiFgInputs?: string[];
+  onRefresh?: () => void;
   gameSwitch: boolean;
   graphicsValues: GraphicsRouteValues;
   graphicsDraft?: GraphicsRouteSettings;
@@ -51,9 +61,11 @@ export function FrameRouteSection({
   onRetryEngineLibrary: () => void;
   onBrowseEngines: () => void;
   intelOptions: string[][];
-  xeMfgHostCurrent?: boolean;
+  exe?: GameExecutable;
+  requireStreamline: boolean;
   showIntel?: boolean;
   sceneFeedVendor?: "nvidia" | "xemfg" | null;
+  pluginOptions?: MfgPluginOptions;
   graphicsIssue?: string;
   graphicsBlocked: boolean;
   graphicsBlockedReason?: string;
@@ -61,8 +73,16 @@ export function FrameRouteSection({
   patchGraphics: (patch: GraphicsRouteSettings) => void;
   onApply: () => void;
 }) {
+  if (frameRoute === "mfg-renodx-standalone") return <RenoMfgControls
+    values={graphicsValues} installed={currentGraphics} draft={graphicsDraft} target={exe}
+    library={engineLibrary} libraryError={engineLibraryError} retry={onRetryEngineLibrary} browse={onBrowseEngines}
+    issue={graphicsIssue} blocked={graphicsBlocked} blockedReason={graphicsBlockedReason}
+    change={patchGraphics} apply={onApply} />;
   const displayIntel = showIntel ?? frameRoute === "xemfg";
   const isSceneFeed = frameRoute === "mfg-scene-feed";
+  const hosted = isSceneFeed && !!graphicsValues.useOptiScaler;
+  const plugin = frameRoute === "xemfg-optiscaler" || hosted;
+  const hostVersion = (currentGraphics?.hostVersion || exe?.xeMfgHostVersion)?.replace(/^mfgunlocker-v/,"");
   return (
     <FrameGenerationPanel
       installed={currentGraphics}
@@ -70,14 +90,47 @@ export function FrameRouteSection({
       optiFgInputs={optiFgInputs}
       nativeMode={gameSwitch ? graphicsValues.xeMode || "auto" : undefined}
       sceneFeedVendor={sceneFeedVendor}
+      hosted={hosted}
+      requireStreamline={requireStreamline}
       controls={
         <>
+          {plugin && pluginConfig.supports(currentGraphics?.providerVersion) && <>
+            {currentGraphics?.pluginSettings && <PluginSettingsDetails values={currentGraphics.pluginSettings}
+              input={currentGraphics.pluginInput} entry={currentGraphics.hostEntry} title="已读取的游戏内设置"/>}
+            <div className="inline-actions">
+              <GlassButton size="sm" onClick={onRefresh}>{t("重新读取")}</GlassButton>
+              <small>{t("在游戏内保存并退出后，可重新读取设置。")}</small>
+            </div>
+          </>}
+          {plugin && graphicsDraft?.pluginSettings && <PluginSettingsDetails
+            values={{...currentGraphics?.pluginSettings,...graphicsDraft.pluginSettings}}
+            input={hosted ? "MFGUnlocker" : "Upscaler"} entry={graphicsDraft.hostEntry || currentGraphics?.hostEntry}
+            title="待应用的插件设置"/>}
+          {plugin && graphicsDraft?.hostEntry && <div className="inline-actions">
+            <span>{t("预设入口")} · {graphicsDraft.hostEntry}</span>
+            <GlassButton size="sm" onClick={()=>patchGraphics({hostEntry:undefined})}>{t("使用本机默认入口")}</GlassButton>
+          </div>}
+          {isSceneFeed && (
+            <label className="setup-field">
+              <span>
+                <Checkbox
+                  checked={hosted}
+                  disabled={!!currentGraphics || !!exe?.sceneFeedHost}
+                  onChange={useOptiScaler => patchGraphics({ useOptiScaler })}
+                />{" "}
+                {t("使用 OptiScaler 插件模式")}
+              </span>
+              {currentGraphics && <small>{t("切换加载方式前，请先卸载并恢复当前安装。")}</small>}
+            </label>
+          )}
           {frameRoute !== "optifg" && (
             <EngineVersion
               component="mfg-universal"
               xeMfg={!isSceneFeed}
               sceneFeed={isSceneFeed}
-              requireStreamline={isSceneFeed && sceneFeedVendor === "nvidia"}
+              requireStreamline={requireStreamline}
+              vulkan={vulkan}
+              pairedHost={plugin}
               library={engineLibrary}
               current={
                 currentGraphics?.providerVersion
@@ -92,7 +145,7 @@ export function FrameRouteSection({
             />
           )}
           {displayIntel && (
-            <label className="setup-field">
+            <div className="setup-field">
               <span>{t("Intel XeSS 帧生成与 XeLL")}</span>
               <Select
                 label={t("Intel XeSS 帧生成与 XeLL")}
@@ -100,10 +153,10 @@ export function FrameRouteSection({
                 options={intelOptions}
                 onChange={value => patchGraphics({ intelPackageId: value })}
               />
-            </label>
+            </div>
           )}
           {gameSwitch ? (
-            <label className="setup-field">
+            <div className="setup-field">
               <span>{t("XeMFG 接入方式")}</span>
               <Select
                 label={t("XeMFG 接入方式")}
@@ -114,24 +167,69 @@ export function FrameRouteSection({
                 ]}
                 onChange={value => patchGraphics({ xeMode: value as "auto" | "compatibility" })}
               />
-            </label>
-          ) : frameRoute === "xemfg-optiscaler" && (currentGraphics?.hostVersion === "mfgunlocker-v1.8.0" || currentGraphics?.hostVersion === "mfgunlocker-v1.8.1") ? (
-            <p className="footnote">{t("当前使用 dashdogy {0} 宿主，支持 DX12 和 Plugin 输入。若要在 Vulkan 下使用 XeFG 输出，或在 DLSSG 输出时使用动态倍率，请保留 1.7.2 宿主。",[currentGraphics.hostVersion.replace(/^mfgunlocker-v/,"")])}</p>
-          ) : frameRoute === "xemfg-optiscaler" && xeMfgHostCurrent && !currentGraphics?.upgradeHost ? (
-            <p className="footnote">{t("当前宿主已是 1.7.2 配套版本。")}</p>
-          ) : frameRoute === "xemfg-optiscaler" ? (
+            </div>
+          ) : plugin && currentGraphics?.upgradeHost ? (
+            <p className="footnote">{t("配套宿主由 NeuralFrame 管理，切换引擎时会同步换版。")}</p>
+          ) : plugin && !exe?.xeMfgOptiHost ? (
+            <p className="footnote">{t("将自动安装所选版本的配套宿主和运行库，使用 {0} 加载。", [graphicsDraft?.hostEntry || (vulkan ? "winmm.dll" : "dxgi.dll")])}</p>
+          ) : plugin ? (
             <label className="setup-field">
               <span>
                 <Checkbox
                   checked={!!graphicsValues.upgradeHost}
-                  disabled={currentGraphics?.upgradeHost}
                   onChange={upgradeHost => patchGraphics({ upgradeHost })}
                 />{" "}
                 {t("同步更新已识别的 OptiScaler 宿主")}
               </span>
-              <small>{t("原宿主随部署备份，还原时恢复。")}</small>
+              <small>{hostVersion && t("现有宿主 {0}。", [hostVersion])}{t("原宿主随部署备份，还原时恢复。")}</small>
             </label>
           ) : undefined}
+          {plugin && pluginOptions?.unsupportedVersion && currentGraphics?.supplementFg && (
+            <p className="footnote">{t("此版本不支持补件，应用后仅移除 NeuralFrame 安装的补件。")}</p>
+          )}
+          {plugin && pluginOptions?.bilingual && (
+            <label className="setup-field" data-changed={graphicsDraft?.bilingualHost !== undefined || undefined}>
+              <span>
+                <Checkbox
+                  checked={!!(graphicsValues.bilingualHost ?? exe?.xeMfgBilingualHost)}
+                  disabled={!pluginOptions.managed}
+                  onChange={bilingualHost => patchGraphics({ bilingualHost })}
+                />{" "}
+                {t("使用 RTXManager 双语宿主")}
+              </span>
+              <small>{pluginOptions.managed
+                ? t("默认使用作者原版。双语版按 Insert 打开中英文菜单，保留已有语言设置。")
+                : t("要更换宿主，请先勾选同步更新已识别的宿主。")}</small>
+            </label>
+          )}
+          {plugin && pluginOptions && !pluginOptions.bilingual && currentGraphics?.bilingualHost && (
+            <p className="footnote">{t("所选版本没有双语宿主，将恢复对应的作者原版。")}</p>
+          )}
+          {plugin && pluginOptions?.supplement === "native" && (
+            <p className="footnote">{t("已识别游戏自带的帧生成输入，无需另装 MFG 补件。")}</p>
+          )}
+          {plugin && pluginOptions && (pluginOptions.supplement === "fg" || pluginOptions.supplement === "fg-sr" ||
+            (currentGraphics?.supplementFg && !pluginOptions.supplement && !pluginOptions.unsupportedVersion)) && (
+            <label className="setup-field" data-changed={graphicsDraft?.supplementFg !== undefined || undefined}>
+              <span>
+                <Checkbox
+                  checked={!!graphicsValues.supplementFg && (pluginOptions.managed || !!currentGraphics?.supplementFg)}
+                  disabled={!pluginOptions.managed && !currentGraphics?.supplementFg}
+                  onChange={supplementFg => patchGraphics({ supplementFg })}
+                />{" "}
+                {t("启用 MFG 帧生成补件")}
+              </span>
+              <small>{!pluginOptions.supplement
+                ? t("暂时无法确认 RTX 支持，请重新检测显卡或关闭补件。")
+                : currentGraphics?.supplementManual
+                ? t("复用手动安装的补件，关闭或卸载时保留原文件。")
+                : !pluginOptions.managed && !currentGraphics?.supplementFg
+                  ? t("仅使用配套宿主时可安装 MFG 补件。")
+                  : pluginOptions.supplement === "fg"
+                    ? t("复用游戏自带的 DLSS 超分，只补齐帧生成运行库。")
+                    : t("在插件独立目录补齐帧生成和 DLSS 超分运行库。")}</small>
+            </label>
+          )}
         </>
       }
       draftMultiplier={graphicsDraft?.multiplier}
@@ -221,7 +319,7 @@ function AlternativeRouteControls({
       {anrNeuralIssue && <p>{t(anrNeuralIssue)}</p>}
       <div className={graphicsRoute.startsWith("sm86") ? "setup-fields sm86-fields" : "setup-fields"}>
         {graphicsRoute.startsWith("sm86") && (
-          <label className="setup-field">
+          <div className="setup-field">
             <span>{t("sm86 组件版本")}</span>
             <Select
               label={t("sm86 组件版本")}
@@ -237,7 +335,7 @@ function AlternativeRouteControls({
                 })
               }
             />
-          </label>
+          </div>
         )}
         {graphicsRoute.startsWith("sm86") && (
           <div className="setup-field">
@@ -401,9 +499,9 @@ function AlternativeRouteDetails({
       {silverPalaceRisk && (
         <div className="sm86-compatibility" role="status">
           <p>{t(sm86Modes.silverPalaceNotice)}</p>
-          <button type="button" onClick={() => patchGraphics({ engine: "DLSS" })}>
+          <GlassButton size="sm" onClick={() => patchGraphics({ engine: "DLSS" })}>
             {t("切回 DLSS 补帧")}
-          </button>
+          </GlassButton>
         </div>
       )}
       {milesR3 && (

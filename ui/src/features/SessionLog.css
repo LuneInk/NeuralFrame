@@ -1,3 +1,4 @@
+@layer legacy {
 .session-log {
   container: session-log / inline-size;
   margin-top: 16px;
@@ -51,12 +52,9 @@
   color: var(--muted);
   font-size: var(--text-xs);
 }
-.session-log-tools { gap: 3px; }
-.session-log-tools button { color: var(--muted); }
-.session-log-tools button:first-child { border-color: var(--border); color: var(--text); }
-.session-log-tools button:first-child:hover:enabled { border-color: var(--control-border); }
-.session-log-tools button[data-copied="true"] { color: var(--mfg-ink); }
-.session-log-tools button[data-copied="false"] { color: var(--danger-text); }
+.session-log-tools { gap: 8px; }
+.session-log-tools button[data-copied="true"] { color: var(--mfg-ink) !important; }
+.session-log-tools button[data-copied="false"] { color: var(--danger-text) !important; }
 .session-log-chevron { flex: none; color: var(--muted); transition: transform var(--dur-fast) var(--ease-out); }
 .session-log-toggle[aria-expanded="true"] > .session-log-chevron,
 .session-log-record[open] > summary .session-log-chevron { transform: rotate(90deg); }
@@ -129,18 +127,7 @@
   .session-log-time { font-size: var(--text-xs); }
   .session-log-fields { padding-inline: 10px; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-safe-graphics="true"]) .session-log-record::details-content {
-    block-size: 0;
-    opacity: 0;
-    overflow: clip;
-    transition: block-size 200ms var(--ease-fluid), opacity 160ms var(--ease-fluid), content-visibility 200ms allow-discrete;
-  }
-  :root:not([data-safe-graphics="true"]) .session-log-record[open]::details-content {
-    block-size: auto;
-    opacity: 1;
-  }
-}
+
 @supports (backdrop-filter: blur(1px)) {
   @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
     :root:not([data-safe-graphics="true"]) .session-log {
@@ -163,4 +150,5 @@
 :root[data-safe-graphics="true"] .session-log-columns {
   background: var(--header);
   backdrop-filter: none;
+}
 }

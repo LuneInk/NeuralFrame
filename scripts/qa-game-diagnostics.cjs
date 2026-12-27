@@ -7,7 +7,7 @@ const stopped = {processState:'stopped', modules:[], nr:{state:'stopped',label:'
 
 async function rescanComponents(p) {
   await p.locator('.section-toolbar').filter({hasText:'已安装组件与文件'}).getByRole('button').click();
-  await p.getByRole('button', {name:'重新检测文件', exact:true}).click();
+  await p.getByRole('menuitem', {name:'重新检测文件', exact:true}).click();
 }
 
 async function gameSessionLogs(p) {
@@ -807,11 +807,13 @@ async function offlineLaunch(p) {
   const auto = p.getByRole('switch',{name:'自动刷新'});
   await expect(launch).toBeEnabled();
   const reads = () => p.evaluate(() => window.qa.audit().runtimeReads);
+  // Wait for the lazy diagnostics panel's initial reading before measuring launch retries.
+  await expect(p.locator('.runtime-offline-card')).toBeVisible();
   const before = await reads();
   await p.clock.install();
   await launch.click();
   await expect(p.getByText('QA launch failed',{exact:true})).toBeVisible();
-  await p.getByRole('alert').filter({hasText:'QA launch failed'}).getByRole('button',{name:'关闭提示'}).click();
+  await p.locator('[data-slot="toast"][data-type="error"]').filter({hasText:'QA launch failed'}).getByRole('button',{name:'Close'}).click();
   await expect(auto).not.toBeChecked();
   await p.clock.fastForward(5500);
   expect(await reads()).toBe(before);
@@ -851,7 +853,7 @@ async function runtimeDraftTarget(p) {
   await expect(summary).toContainText('游戏运行中');
   await exe.click();
   await p.getByRole('option',{name:/^Alt\\game\.exe/}).click();
-  await expect(exe).toHaveAttribute('data-value',game+'\\Alt\\game.exe');
+  await expect(exe).toHaveText(/^Alt\\game\.exe\b/);
   await expect(summary).toContainText('运行 game.exe · 待应用 Alt\\game.exe');
   await expect(summary).toHaveAttribute('title',game+'\\game.exe → '+game+'\\Alt\\game.exe');
   if (process.env.NEURALFRAME_QA_OUT)
@@ -860,7 +862,7 @@ async function runtimeDraftTarget(p) {
   await expect(summary).toContainText('待应用 Alt\\game.exe');
   await expect(p.locator('.runtime-process')).toContainText('目标进程匹配');
   await tab(p,'画质与补帧');
-  await expect(exe).toHaveAttribute('data-value',game+'\\Alt\\game.exe');
+  await expect(exe).toHaveText(/^Alt\\game\.exe\b/);
   await exe.click();
   await p.getByRole('option',{name:/^game\.exe/}).click();
   await expect(summary).toContainText('游戏运行中');
@@ -1033,7 +1035,8 @@ async function graphicsDraftFeedback(p) {
   await p.evaluate(()=>window.lab.componentPrepare());
   await p.setViewportSize({width:1707,height:1019});
   const cards = p.locator('.route-cards > .route-card');
-  await expect(cards).toHaveCount(7);
+  await expect(cards).toHaveCount(8);
+  await expect(p.locator('.route-card[data-route="'+require('../src/shared/renodx-mfg').route+'"]')).toBeVisible();
   const layout = await cards.evaluateAll(items=>{
     const rows = new Map();
     for (const card of items) {
@@ -1044,7 +1047,7 @@ async function graphicsDraftFeedback(p) {
     return {lengths:[...rows.values()].map(row=>row.length),ends:[...rows.values()].map(row=>row.at(-1)),
       filters:items.some(card=>getComputedStyle(card).backdropFilter!=='none')};
   });
-  expect(layout.lengths).toEqual([4,3]);
+  expect(layout.lengths).toEqual([4,4]);
   expect(Math.abs(layout.ends[0]-layout.ends[1])).toBeLessThanOrEqual(1);
   expect(layout.filters).toBe(false);
   const modes = p.getByRole('radiogroup',{name:'补帧倍率',exact:true});
@@ -1052,7 +1055,7 @@ async function graphicsDraftFeedback(p) {
   const preset = p.getByRole('combobox',{name:'渲染资源开销',exact:true});
   const restoreFactor = p.getByRole('button',{name:'恢复补帧倍率的已保存值',exact:true});
   const restorePreset = p.getByRole('button',{name:/^(?:恢复渲染资源开销的已保存值|撤销渲染资源开销的修改)$/});
-  const initial = await preset.getAttribute('data-value');
+  const initial = await preset.innerText();
   await preset.click();
   await p.getByRole('option',{name:/^原生满血/}).click();
   await factor.click();
@@ -1064,11 +1067,11 @@ async function graphicsDraftFeedback(p) {
   await restoreFactor.press('Enter');
   await expect(modes.getByRole('radio',{name:/^关闭/})).toBeFocused();
   await expect(restoreFactor).toHaveCount(0);
-  await expect(preset).not.toHaveAttribute('data-value',initial);
+  await expect(preset).not.toHaveText(initial);
   await factor.click();
   await restorePreset.press('Space');
   await expect(preset).toBeFocused();
-  await expect(preset).toHaveAttribute('data-value',initial);
+  await expect(preset).toHaveText(initial);
   await expect(factor).toBeChecked();
   await p.locator('.route-cards [data-route="feeder"]').click();
   const stage = p.locator('.graphics-stage');
@@ -1111,7 +1114,7 @@ async function graphicsSectionNavigation(p) {
     })).toBe(true);
   };
   await p.setViewportSize({width:1707,height:1019});
-  await expect(cards).toHaveCount(6);
+  await expect(cards).toHaveCount(7);
   for (const width of [1707,2560,1360,960]) {
     await p.setViewportSize({width,height:900});
     const layout=await scheme.evaluate(group=>{
@@ -1120,7 +1123,7 @@ async function graphicsSectionNavigation(p) {
       for (const card of group.children) rows.set(card.offsetTop,(rows.get(card.offsetTop)||0)+1);
       return {rows:[...rows.values()], overflow, buttons:group.querySelectorAll('button[tabindex="0"]').length};
     });
-    expect(layout).toEqual({rows:width===960?[2,2,2]:[3,3],overflow:false,buttons:1});
+    expect(layout).toEqual({rows:width===960?[2,2,2,1]:[4,3],overflow:false,buttons:1});
   }
   await expect(selected).toHaveAccessibleDescription(/RenoDX/);
   const descriptions=panel.locator('.route-descriptions');
@@ -1298,12 +1301,10 @@ async function diagnosticsDisclosure(p) {
   await p.evaluate(value => window.qa.setRuntimeOverride(value), stopped);
   await tab(p,'组件与版本');
   await p.setViewportSize({width:1707,height:1019});
-  const fileLayout=await p.locator('.file-context').evaluate(el=>{
-    const lock=el.parentElement.querySelector('.version-lock');
-    return {rows:new Set([...el.children].map(row=>row.offsetTop)).size,
-      separated:lock.nextElementSibling.getBoundingClientRect().top>lock.getBoundingClientRect().bottom};
-  });
-  expect(fileLayout).toEqual({rows:1,separated:true});
+  await expect(p.locator('.file-context')).toHaveCount(0);
+  const lockSeparated=await p.locator('.version-lock').evaluate(lock=>
+    lock.nextElementSibling.getBoundingClientRect().top>lock.getBoundingClientRect().bottom);
+  expect(lockSeparated).toBe(true);
   await expect(p.getByRole('heading',{name:'推荐组件组合'})).toHaveCount(0);
   await expect(p.getByRole('button',{name:'配置组合'})).toHaveCount(0);
   await expect(p.getByText('自定义组件版本',{exact:true})).toHaveCount(0);
@@ -1477,9 +1478,9 @@ async function managedUpdateFlow(p) {
   await expect(p.locator('.game-row.selected')).toContainText('Workflow test');
   await p.evaluate(()=>window.qa.setLibraryGames([]));
   const nav=p.getByRole('navigation');
-  await nav.getByRole('button',{name:'首页',exact:true}).click();
+  await nav.getByRole('tab',{name:'首页',exact:true}).click();
   await p.getByRole('button',{name:'扫描游戏库',exact:true}).first().click();
-  await nav.getByRole('button',{name:'游戏',exact:true}).click();
+  await nav.getByRole('tab',{name:'游戏',exact:true}).click();
   await expect(p.locator('.game-row')).toHaveCount(0);
   await open.click();
   await expect(archived).not.toBeChecked();

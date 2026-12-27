@@ -5,6 +5,10 @@
 // default branch or all releases of a component.
 const CHECKED_AT = '2026-11-14';
 const SOURCES = {
+  reno211: {label:'MFG Unlock 2.1.1',url:'https://github.com/mavismmg/MFGAdaUnlock-RenoDx/releases/tag/2.1.1'},
+  renoSettings211: {label:'MFG Unlock · Settings',url:'https://github.com/mavismmg/MFGAdaUnlock-RenoDx/blob/2.1.1/docs/settings.md'},
+  reno200: {label:'MFG Unlock 2.0.0',url:'https://github.com/mavismmg/MFGAdaUnlock-RenoDx/releases/tag/2.0.0'},
+  renoScene200: {label:'MFG Unlock · Add Frame Generation',url:'https://github.com/mavismmg/MFGAdaUnlock-RenoDx/blob/2.0.0/docs/add-frame-generation.md'},
   shy01017: {label:'ShyVortex · OptiScaler NR 0.10.17',url:'https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/releases/tag/v0.10.17'},
   shy01016: {label:'ShyVortex · OptiScaler NR 0.10.16',url:'https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/releases/tag/v0.10.16'},
   zh01016: {label:'RTXManager · 4.3.59',url:'https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.59'},
@@ -15,6 +19,7 @@ const SOURCES = {
   shy0100: {label:'ShyVortex · OptiScaler NR 0.10.0',url:'https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/releases/tag/v0.10.0'},
   shy0997: {label:'ShyVortex · OptiScaler NR 0.9.97',url:'https://github.com/ShyVortex/OptiScaler-NR-PreSR-MFG/releases/tag/v0.9.97'},
   zh01010: {label:'RTXManager · OptiScaler 中文菜单',url:'https://github.com/pandaligx/RTX-FG-Manager/blob/e5f3b74fd7cc576b3c0d924ffe61ab135821c013/packaging/optiscaler-menu-zh-CN/README.md'},
+  xeMenu4364: {label:'RTX-FG-Manager · 4.3.64',url:'https://github.com/pandaligx/RTX-FG-Manager/releases/tag/v4.3.64'},
   xeHost181: {label:'dashdogy · OptiScaler 1.8.1',url:'https://github.com/dashdogy/OptiScaler/releases/tag/mfgunlocker-v1.8.1'},
   xeHost180: {label:'dashdogy · OptiScaler 1.8.0',url:'https://github.com/dashdogy/OptiScaler/releases/tag/mfgunlocker-v1.8.0'},
   xeHost172: {label:'dashdogy · OptiScaler 1.7.2',url:'https://github.com/dashdogy/OptiScaler/releases/tag/mfgunlocker-v1.7.2'},
@@ -56,6 +61,23 @@ function add(component, versions, label, summary, records, sourceIds, checkedAt 
   const evidence = { label, summary, records, sources: sourceIds.map(id => SOURCES[id]), checkedAt };
   for (const version of versions) catalog.set(`${component}:${version}`, evidence);
 }
+
+add('mfg-renodx-standalone', ['2.1.1'], '已整理版本说明与验证范围',
+  '适用于 64 位独立版，场景输入可单独运行 DLSS 或 DLAA。', [
+    record('DX11 / DX12 / Vulkan', '可选实验性场景输入', '游戏自带 DLSS 但未启用时，可尝试自主估算深度和运动。原生 Vulkan 暂不支持新的边缘平滑效果。'),
+    record('NVIDIA DLSS-G / XeMFG', '按游戏检查配套运行库', '已核对独立版文件和配置项，实际画质与帧率仍需在游戏内验证。'),
+  ], ['reno211','renoSettings211'], '2026-12-26');
+
+add('mfg-renodx-standalone', ['2.0.0'], '已整理版本说明与验证范围',
+  '独立版只安装一个加载入口，不能和 ReShade 版同时启用。', [
+    record('DX11 / DX12 / Vulkan', '可选实验性场景输入', '场景输入默认关闭，能否生成帧取决于游戏暴露的深度和运动矢量。'),
+    record('NVIDIA DLSS-G / XeMFG', '按游戏检查配套运行库', '用 Ctrl + Home 核对已加载的运行库和输入状态。安装成功后仍需在游戏内验证效果。'),
+  ], ['reno200','renoScene200'], '2026-12-25');
+
+add('mfg-renodx', ['2.0.0'], '已整理插件加载说明',
+  '已有 ReShade 时使用 renodx-mfgunlock.addon64。独立版是另一个下载文件。', [
+    record('ReShade Add-on', '需匹配原生输入', 'NeuralFrame 的插件路线继续使用原生 DLSS-G。需要场景输入时请先还原，再选择独立版。'),
+  ], ['reno200'], '2026-12-25');
 
 add('mfg-renodx', ['1.9.0'], '已整理支持范围与测试记录',
   '1.9.0 分别记录 XMX、NVIDIA 帧生成与 RTX 50 原生功能的状态，各路线的测试结果不能互相替代。', [
@@ -99,7 +121,7 @@ add('mfg-universal', ['1.7.0'], '已整理项目支持说明',
   ], ['universal170']);
 
 add('mfg-universal',['1.8.1'],'已整理版本说明与验证范围',
-  '作者改进了无原生 DLSS 游戏的场景输入。1.8.0 的 RTXMFG-Streamline 配套文件可继续使用。使用专用 OptiScaler 宿主时，作者建议单独更新宿主。',[],['universal181'],'2026-12-23');
+  'Vulkan 场景输入保留游戏的超分。1.8.0 的 RTXMFG-Streamline 补件仍可用。插件模式可自动安装配套宿主，已有宿主可勾选同步更新。',[],['universal181'],'2026-12-23');
 add('mfg-universal',['1.8.0'],'已整理版本说明与验证范围',
   '首次启动时，配置和日志移至 MFG-Unlocker 目录。已有 DLSS 帧生成的游戏只需要主文件。RTX 显卡在没有 DLSS 的游戏中使用场景输入时，需另装 RTXMFG-Streamline。',[],['universal180'],'2026-12-23');
 add('mfg-universal',['1.7.3'],'已整理版本说明与验证范围',
@@ -127,8 +149,10 @@ for (const [version,link] of [['0.10.10','shy01010'],['0.10.0+shyvortex','shy010
     'ShyVortex 原包自带私有 Streamline。神经渲染默认关闭，模型可另选。',[],[link],'2026-12-12');
 add('optiscaler',['0.10.10+rtxfg'],'已整理版本说明与验证范围',
   'RTXManager 将简体中文菜单编入宿主。此构建另配私有 Streamline，与同版本原包分开校验。',[],['shy01010','zh01010'],'2026-12-12');
+add('optiscaler',['MFG 1.7.3 (ZH/EN)','MFG 1.8.0 (ZH/EN)','MFG 1.8.1 (ZH/EN)'],'已整理版本说明与验证范围',
+  'RTXManager 的中英文菜单宿主按 MFG 版本分别校验。1.8.0 不支持 Vulkan，Vulkan 场景输入需要 1.8.1。',[],['xeMenu4364'],'2026-12-26');
 add('optiscaler',['MFG 1.8.1'],'已整理版本说明与验证范围',
-  '该专用宿主修复了部分 DX11 游戏启动帧生成时的崩溃。Vulkan 下的 XeFG 输出和 DLSSG 输出的动态倍率仍需 1.7.2 宿主。',[],['xeHost181'],'2026-12-23');
+  '修复部分 DX11 游戏开启帧生成时的崩溃。Vulkan 下可由 MFGUnlocker 生成帧、DLSSG 负责显示。直接输出 XeFG 或使用旧版 DLSSG 动态倍率仍需 1.7.2 宿主。',[],['xeHost181'],'2026-12-23');
 add('optiscaler',['MFG 1.8.0'],'已整理版本说明与验证范围',
   '此宿主为没有 DLSS 的游戏提供 Plugin 输入。Vulkan 下的 XeFG 输出和 DLSSG 输出的动态倍率仍需使用 1.7.2 宿主。',[],['xeHost180'],'2026-12-23');
 add('optiscaler',['MFG 1.7.2'],'已整理版本说明与验证范围',

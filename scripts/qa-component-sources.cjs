@@ -86,7 +86,7 @@ async function checkComponentDetails(p,catalog) {
  }
  await dependency.locator('.component-peer').click();
  await expect(drawer.getByRole('heading',{name:DEFINITIONS.anr.name,exact:true})).toBeVisible();
- await expect(drawer.locator('.component-drawer-close')).toBeFocused();
+ await expect(drawer.getByRole('button',{name:'关闭详情',exact:true})).toBeFocused();
  if(snapshot.runtimePacks.some(pack=>pack.component==='anr'&&pack.version===version))
   await expect(drawer.locator('.component-essentials strong')).toHaveText(version);
  await p.keyboard.press('Escape');await expect(drawer).toHaveCount(0);
@@ -113,13 +113,13 @@ async function checkComponentDetails(p,catalog) {
   p.on('pageerror',error=>errors.push(error.message));
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].show());
   await p.evaluate(value=>window.qa.setComponentStatusFixture(value),snapshot);
-  await p.getByRole('navigation').getByRole('button',{name:'组件',exact:true}).click();
+  await p.getByRole('navigation').getByRole('tab',{name:'组件',exact:true}).click();
   const catalog=p.locator('.component-catalog');
   await checkComponentDetails(p,catalog);
   await catalog.getByRole('button',{name:'筛选',exact:true}).click();
   const filter=catalog.getByRole('combobox',{name:'来源筛选'});
   await filter.click();
-  const options=await p.locator('.select-popup [role="option"]').allTextContents();
+  const options=await p.getByRole('option').allTextContents();
   await p.keyboard.press('Escape');
   assert.ok(!options.includes('lxl2000927/NeuralFrame'));
   for(const [id,source] of [
@@ -145,7 +145,7 @@ async function checkComponentDetails(p,catalog) {
    if(output&&id==='renodx-nr')await p.screenshot({path:path.join(output,'upstream-details.png'),animations:'disabled'});
    await p.keyboard.press('Escape');await expect(drawer).toHaveCount(0);
   }
-  await filter.click();await p.locator('.select-popup [role="option"][data-value="all"]').click();await catalog.getByRole('button',{name:'筛选',exact:true}).click();
+  await filter.click();await p.getByRole('option',{name:'全部来源',exact:true}).click();await catalog.getByRole('button',{name:'筛选',exact:true}).click();
   assert.ok(!(await catalog.innerText()).includes('lxl2000927/NeuralFrame'));
   assert.ok(!(await catalog.innerText()).includes('自动匹配'));
   const primary=catalog.locator('[data-version-id="runtime:sm86-043-bugfix2-stock"]');
@@ -177,10 +177,10 @@ async function checkComponentDetails(p,catalog) {
   await expect.poll(()=>catalog.locator('[data-version-id]').evaluateAll(rows=>
     rows.map(row=>row.dataset.versionId).sort())).toEqual(['runtime:mfg-universal','runtime:xemfg-intel']);
   assert.equal((await p.evaluate(()=>window.qa.audit())).requests.length,0);
-  await p.getByRole('navigation').getByRole('button',{name:'设置',exact:true}).click();
+  await p.getByRole('navigation').getByRole('tab',{name:'设置',exact:true}).click();
   await p.getByRole('combobox',{name:'语言',exact:true}).click();
   await p.getByRole('option',{name:'English',exact:true}).click();
-  await p.getByRole('navigation').getByRole('button',{name:'Components',exact:true}).click();
+  await p.getByRole('navigation').getByRole('tab',{name:'Components',exact:true}).click();
   await catalog.locator('[data-version-id="runtime:xemfg-intel"]').locator('.component-status').click();
   const drawer=p.locator('.component-drawer');
   await expect(drawer.getByRole('heading',{name:'Intel XeSS Frame Generation and XeLL',exact:true})).toBeVisible();
@@ -193,7 +193,7 @@ async function checkComponentDetails(p,catalog) {
     window.qa.setPendingDownloads(items);
   },snapshot.runtimePacks
    .filter(pack=>['mfg-universal','xemfg-intel'].includes(pack.id)).map(({name,size})=>({name,size})));
-  await p.getByRole('navigation').getByRole('button',{name:'Games',exact:true}).click();
+  await p.getByRole('navigation').getByRole('tab',{name:'Games',exact:true}).click();
   await p.getByRole('radio',{name:/Standalone XeMFG/}).click();
   await p.getByRole('button',{name:'Preview frame generation settings',exact:true}).click();
   const modal=p.getByRole('dialog');await expect(modal.getByRole('heading',{name:'Prepare components'})).toBeVisible();

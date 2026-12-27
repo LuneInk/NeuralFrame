@@ -27,7 +27,9 @@ const {
 } = require('./hardware-profile');
 
 // 硬件环境缓存（避免每次刷新面板重复调用外部进程）
+const HARDWARE_TTL_MS = 5 * 60_000;
 let cachedHardwareInfo = null;
+let hardwareExpiresAt = 0;
 let hardwareInFlight;
 
 function runCmd(file, args, timeout = 8000) {
@@ -42,10 +44,11 @@ function runCmd(file, args, timeout = 8000) {
 // 显示器随窗口变化，由主进程单独读取。
 async function detectHardwareEnvironment(forceRefresh = false) {
   if (hardwareInFlight) return hardwareInFlight;
-  if (cachedHardwareInfo && !forceRefresh) return cachedHardwareInfo;
+  if (cachedHardwareInfo && !forceRefresh && Date.now() < hardwareExpiresAt) return cachedHardwareInfo;
   hardwareInFlight = probeHardware();
   try {
     cachedHardwareInfo = await hardwareInFlight;
+    hardwareExpiresAt = Date.now() + (cachedHardwareInfo.gpu?.detected ? HARDWARE_TTL_MS : 15_000);
     return cachedHardwareInfo;
   } finally {
     hardwareInFlight = undefined;
@@ -495,24 +498,50 @@ async function inspectCombinedStatus(gameDir, { payloadDir, userDataDir, hardwar
   const routeRecord = require('./optional-graphics').inspect(gameDir,manifest,userDataDir);
   const graphicsRoute = routeRecord && routeRecord.route !== 'hud' && scan.chosen && path.relative(routeRecord.exePath,scan.chosen.path) === '' ? routeRecord : null;
   if (graphicsRoute) {
-    let mode = graphicsRoute.multiplier ? 'x'+graphicsRoute.multiplier : 'unknown';
-    let effective = graphicsRoute.multiplier ? graphicsRoute.multiplier+'× (待进入游戏验证)' : '未知';
-    const hostControlsFrames = ['xemfg-optiscaler', 'optifg'].includes(graphicsRoute.route);
-    if (graphicsRoute.enabled === false) {
+    const standalone = graphicsRoute.route === 'mfg-renodx-standalone';
+    if (standalone) {
+      // The standalone DLL is its own NR consumer. It uses the model beside
+      // the selected EXE and does not require a separate SR plugin.
+      const enabled = graphicsRoute.neural === true;
+      const model = neuralStatus.currentModel;
+      const localModel = model && path.relative(path.join(path.dirname(graphicsRoute.exePath),'nvngx_dlssnr.dll'),model.path) === '';
+      const deps = neuralStatus.dependencies;
+      if (!localModel) neuralStatus.currentModel = null;
+      deps.hasNeuralDll = !!localModel;
+      deps.hasConsumer = graphicsRoute.entryPresent;
+      deps.consumerAddons = deps.hasConsumer ? [graphicsRoute.entry] : [];
+      deps.missing = [
+        ...(!deps.hasConsumer ? [manifest.graphicsRoute.proxy] : []),
+        ...(enabled && !localModel ? ['nvngx_dlssnr.dll'] : []),
+      ];
+      neuralStatus.mode = enabled ? 'latest_compatible' : 'off';
+      neuralStatus.installed = Boolean(enabled && localModel && graphicsRoute.filesPresent);
+      const incompatible = enabled && localModel && neuralStatus.gpuCompatibility?.status === 'incompatible';
+      neuralStatus.overallStatus = incompatible ? 'incompatible' : neuralStatus.installed ? 'experimental' : 'untested';
+      neuralStatus.overallBadge = graphicsRoute.error || (!enabled ? '已关闭' : incompatible ? '不兼容'
+        : neuralStatus.installed ? '已读取配置，待游戏内验证' : '配套文件尚不完整');
+    }
+    const factor = standalone && graphicsRoute.renoEngine === 'cuda' ? graphicsRoute.xeMultiplier : graphicsRoute.multiplier;
+    let mode = factor ? 'x'+factor : 'unknown';
+    let effective = factor ? factor+'× (待进入游戏验证)' : '未知';
+    const hostControlsFrames = graphicsRoute.useOptiScaler || ['xemfg-optiscaler', 'optifg'].includes(graphicsRoute.route);
+    if (graphicsRoute.enabled === false || (standalone && graphicsRoute.sceneFramesOff)) {
       mode = 'off'; effective = '已关闭';
     } else if (graphicsRoute.dynamic) {
       mode = 'dynamic'; effective = '动态倍率，待游戏内验证';
-    } else if (hostControlsFrames) {
+    } else if (standalone && factor === 0) {
+      mode = 'follow'; effective = '跟随游戏内设置（Ctrl+Home）';
+    } else if (hostControlsFrames && !(factor && graphicsRoute.pluginSettings)) {
       mode = 'host'; effective = '由 OptiScaler 游戏内菜单控制';
     } else if (graphicsRoute.driverDefault || (graphicsRoute.route === 'mfg-scene-feed' && graphicsRoute.multiplier === null && graphicsRoute.enabled)) {
       mode = 'follow'; effective = graphicsRoute.route === 'mfg-scene-feed' ? '跟随游戏内设置（Backspace）' : '跟随驱动默认';
     }
     mfgStatus.currentConfig = {installed:graphicsRoute.filesPresent,backend:graphicsRoute.route,
-      mode,multiplier:/^x[2-6]$/.test(mode) ? graphicsRoute.multiplier : null};
+      mode,multiplier:/^x[2-6]$/.test(mode) ? factor : null};
     // Native DLSS-G cannot present through DX11; MFG scene feed handles 64-bit
     // DX11 explicitly. Other injector/architecture conflicts remain actionable.
-    if (graphicsRoute.route === 'mfg-scene-feed' && scan.chosen?.bitness === 64 &&
-        scan.chosen?.api === 'dxgi' && scan.chosen?.apiLabel === 'DirectX 11')
+    if ((graphicsRoute.route === 'mfg-scene-feed' || standalone) && scan.chosen?.bitness === 64 &&
+        (scan.chosen?.api === 'vulkan' || (scan.chosen?.api === 'dxgi' && scan.chosen?.apiLabel === 'DirectX 11')))
       mfgStatus.conflicts = mfgStatus.conflicts.filter(c => c.code !== 'UNSUPPORTED_API_FOR_MFG');
     mfgStatus.status = graphicsRoute.filesPresent && !graphicsRoute.error ? 'experimental' : 'untested';
     mfgStatus.statusBadge = graphicsRoute.error || (graphicsRoute.filesPresent ? '已读取配置，待游戏内验证' : '配套文件尚不完整');
@@ -646,7 +675,8 @@ async function applyCombinedStages(gameDir, config, onLog) {
     payloadDir,
     userDataDir
   } = config;
-  const neuralModelId = neuralModels.normalizeModelId(config.neuralModelId);
+  const renoStandalone = config.route === 'mfg-renodx-standalone';
+  const neuralModelId = neuralModels.normalizeModelId(config.neuralModelId) || (renoStandalone ? '310.8.SF-v2' : undefined);
   const effectivePayloadDir = require('./payload-root').resolvePayloadDir(payloadDir);
 
   const hardware = await detectHardwareEnvironment();
@@ -737,9 +767,14 @@ async function applyCombinedStages(gameDir, config, onLog) {
     const sameTarget = existingManifest?.route === config.route && existingManifest.game?.exe &&
       path.relative(path.resolve(gameDir,existingManifest.game.exe),exePath) === '';
     const previous = sameTarget && existingManifest.graphicsRoute;
-    const graphics = {...(sameTarget && config.route.startsWith('sm86') && {buildId:previous?.buildId ?? config.route}),
+    const graphics = renoStandalone
+      ? require('./renodx-mfg').resolveSettings(gameDir, exePath, previous, config.graphics)
+      : {...(sameTarget && config.route.startsWith('sm86') && {buildId:previous?.buildId ?? config.route}),
       ...(previous?.intelPackageId && {intelPackageId:previous.intelPackageId}),
-      ...(previous?.mfgPackageId && {mfgPackageId:previous.mfgPackageId}), ...config.graphics};
+      ...(previous?.mfgPackageId && {mfgPackageId:previous.mfgPackageId}),
+      ...(previous?.bilingualHost && {bilingualHost:true}),
+      ...(previous?.supplementFg && {supplementFg:true}),
+      ...(previous?.useOptiScaler && {useOptiScaler:true}), ...config.graphics};
     if (config.route==='sm86')
       require('./sm86-builds').assertSm86Selection(graphics.buildId, sameTarget && existingManifest, effectiveUserDataDir);
     const options = {gameDir, exePath, route:config.route, target:scan.chosen, api:scan.chosen.api,
@@ -748,8 +783,15 @@ async function applyCombinedStages(gameDir, config, onLog) {
       hardwareProfile:effectiveProfile, runtimeStack:effectiveRuntimeStack, neuralModelId, neuralModelSha256:config.neuralModelSha256,
       antiCheatAcknowledged:config.antiCheatAcknowledged};
     optionalGraphics.validateTarget(options);
-    if (config.requirePayload) await config.requirePayload({kind:'enhanced',route:config.route,config:{graphics,gpuName,nvidiaPresent:hardware.gpu.nvidiaPresent,runtimeStack:effectiveRuntimeStack,userDataDir:effectiveUserDataDir},
-      ...modelRequirements(config.route === 'anr' && config.graphics?.neural)});
+    if (config.requirePayload) await config.requirePayload({kind:'enhanced',route:config.route,target:scan.chosen,config:{graphics,gpuName,nvidiaPresent:hardware.gpu.nvidiaPresent,runtimeStack:effectiveRuntimeStack,userDataDir:effectiveUserDataDir,
+        managedHost:previous?.hostUpgrade,managedSupplement:previous?.supplementFg},
+      ...modelRequirements((config.route === 'anr' || renoStandalone) && graphics.neural)});
+    if (renoStandalone && graphics.neural) {
+      require('./install-guards').assertNeuralGpu(hardware.gpu.nvidiaPresent);
+      const available = neuralModels.listNeuralModels({payloadDir:effectivePayloadDir, userDataDir:effectiveUserDataDir,
+        gpuName, hardwareProfile:effectiveProfile});
+      options.model = selectedSource(available, neuralModelId);
+    }
     await backends.install(options, onLog);
     return {ok:true, restartRequired:true};
   }
@@ -872,6 +914,7 @@ async function applyCombinedStages(gameDir, config, onLog) {
     await config.requirePayload({kind:'enhanced',config:{...config,gpuName,neuralModelId,hardwareProfile:effectiveProfile,
       resourcePreset:effectiveResourcePreset,resourceTier:effectiveTier,runtimeStack:effectiveRuntimeStack},
       route:neuralMode && neuralMode!=='off' ? (retainedConsumer || (needsFullFeeder?'feeder':'native')) : (isOpti?'optiscaler':'native'),
+      customMfgAddon:mfgBackend === 'renodx-mfgunlock' && !!require('./component-deploy').selectedRenoAddon(gameDir),
       mfgRoute:isOpti?'optiscaler':'native',target,scan,...modelRequirements(neuralMode && neuralMode !== 'off')});
   }
   let neuralResult = null;

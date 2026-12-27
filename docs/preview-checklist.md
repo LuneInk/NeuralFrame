@@ -1,6 +1,6 @@
 # Windows x64 预览版检查清单
 
-预览版和热修复版由测试人员手动领取。每次热修使用新的 `X.Y.Z-preview.N` 版本号。稳定版仅接受三段数字的正式版本，预览版关闭自动检查、下载、应用与更新回退。不要让两个版本同时管理同一款游戏。
+预览版和热修复版由测试人员手动领取。每次热修使用新的 `X.Y.Z-beta.N` 或 `X.Y.Z-preview.N` 版本号。稳定版仅接受三段数字的正式版本，预览版关闭自动检查、下载、应用与更新回退。不要让两个版本同时管理同一款游戏。
 
 ## 准备独立源码
 
@@ -10,12 +10,12 @@
 $env:TEMP = 'D:\NF-Test\Temp'
 $env:TMP = $env:TEMP
 New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
-npm.cmd run candidate:source -- D:\NF-Test\Preview1 --preview=0.1.8-preview.1
+npm.cmd run candidate:source -- D:\NF-Test\Preview1 --preview=0.2.1-beta.1
 Set-Location -LiteralPath D:\NF-Test\Preview1
 npm.cmd ci
 ```
 
-- 稳定版演练省略 `--preview`。本地未提交改动可以加 `--working-tree` 做演练，正式候选仍需从复核后的提交重新生成。
+- 演练正式版时，请从正式版提交生成副本并省略 `--preview`。本地未提交改动可以加 `--working-tree` 做演练，正式候选仍需从复核后的提交重新生成。
 - 检查 `candidate-sources.json` 中的提交、工作区标记、文件清单、大小和 SHA-256。脚本按路径选择源码，仍需人工核查新增文件中有无本机数据或凭据。不要从开发目录整份复制 `dist`。
 - 预览副本使用独立应用标识、快捷方式、用户目录 `NeuralFrame-Preview` 和 F8 连接配置。不会自动迁移正式版和旧版数据。需要复用测试环境时，`NEURALFRAME_USER_DATA` 应指向专用的测试根目录。预览版会在该目录内建立自己的子目录。
 

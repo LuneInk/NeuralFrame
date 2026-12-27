@@ -7,14 +7,18 @@ import './overlay/overlay-typography.css';
 import './overlay/overlay-panel.js';
 import './overlay/overlay-live.js';
 import * as zh from '../../src/shared/overlay-zh.js';
-import { setLanguage, t } from './i18n';
+import { setLanguage, t } from './overlay-language';
 import { keyLabel } from './overlay-hotkey';
-import { motionKey, readMotionQuality } from './motionPreferences';
+import { motionKey, readMotionPreference, motionQuality } from './motionPreferences';
 
+// The native in-game panel is CSS only. It never starts a GPU probe.
+const limitedMotion = matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active)');
 function syncMotion() {
-  document.documentElement.dataset.motion = readMotionQuality();
+  const state = document.documentElement.dataset;
+  state.motion = limitedMotion.matches || state.safeGraphics === 'true' ? 'reduced' : motionQuality(readMotionPreference());
 }
 syncMotion();
+limitedMotion.addEventListener('change', syncMotion);
 window.addEventListener('storage', event => {
   if (event.key === motionKey || event.key === null) syncMotion();
 });
@@ -40,6 +44,7 @@ function translate(text) {
 const redraw = window.mountOverlayLive(root, { translate });
 window.overlayRuntime.onPreferences(value => {
   document.documentElement.dataset.safeGraphics = String(value.safeGraphics === true);
+  syncMotion();
   window.applyOverlayTheme(root, value);
   root.dataset.overlayHotkey = keyLabel(value.hotkey);
   const next = value.language === 'en' ? 'en' : 'zh';

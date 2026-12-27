@@ -1,0 +1,402 @@
+/* Cascade layer order:
+   1. theme (Tailwind v4 design tokens)
+   2. legacy (existing NeuralFrame stylesheets — no Tailwind Preflight reset)
+   3. base / components (Liquid Glass UI host base rules & legacy resets)
+   4. utilities (Tailwind v4 utility classes used verbatim by Liquid Glass UI)
+*/
+@layer theme, legacy, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "./styles.css" layer(legacy);
+@import "./motion.css" layer(legacy);
+@import "tailwindcss/utilities.css" layer(utilities);
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));
+@source "./components/liquid-glass";
+@source "./";
+
+/* Pin official --glass-tint to the active Light/Dark theme so clear GlassLayer controls
+   never invert tone when sitting over subtle semi-transparent row hover highlights. */
+:root[data-theme="light"] {
+  --glass-tint: #ffffff;
+}
+:root[data-theme="dark"] {
+  --glass-tint: #000000;
+}
+
+/* Base reset for official Liquid Glass UI interactive elements since Tailwind Preflight
+   is omitted to preserve legacy NeuralFrame layout stylesheets. Placed in @layer base so
+   it beats @layer legacy button/input rules while letting @layer utilities classes win. */
+@layer base {
+  button[role="switch"],
+  button[role="checkbox"],
+  button[data-glass-drop],
+  button[data-glass-pick],
+  [data-glass-toast] button,
+  [role="toolbar"][data-glass-host] button {
+    min-height: 0;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    background-image: none;
+    box-shadow: none;
+    transform: none;
+    transition: none;
+    overflow: visible;
+  }
+  button[role="switch"]:hover:enabled,
+  button[role="switch"]:active:enabled,
+  button[role="checkbox"]:hover:enabled,
+  button[role="checkbox"]:active:enabled,
+  button[data-glass-drop]:hover:enabled,
+  button[data-glass-drop]:active:enabled,
+  [role="toolbar"][data-glass-host] button:hover:enabled,
+  [role="toolbar"][data-glass-host] button:active:enabled {
+    background: transparent;
+    background-image: none;
+    border-color: transparent;
+    box-shadow: none;
+    transform: none;
+  }
+  button[data-glass-host] {
+    min-height: 0;
+    min-width: 0;
+    border: 0;
+    background-image: none;
+    box-shadow: none;
+    transform: none;
+    transition: color 140ms ease;
+    overflow: visible;
+  }
+  button[data-glass-host]:hover:enabled,
+  button[data-glass-host]:active:enabled {
+    background-image: none;
+    box-shadow: none;
+    transform: none;
+  }
+  /* Reset browser default UA border/background on inputs inside GlassInput (Preflight omitted). */
+  .nf-text-area textarea {
+    display: block;
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    padding: 9px 12px;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: inherit;
+    box-shadow: none;
+    resize: vertical;
+    outline: none;
+  }
+  [data-glass-host] input,
+  [data-glass-popup] input,
+  .library-search input {
+    border: 0;
+    background: transparent;
+    background-image: none;
+    box-shadow: none;
+    outline: none;
+  }
+  :is([data-glass-host], .library-search):has(> :is(input, textarea):focus-visible),
+  [data-glass-popup] input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  @media (forced-colors: active) {
+    :is([data-glass-host], .library-search):has(> :is(input, textarea):focus-visible),
+    [data-glass-popup] input:focus-visible {
+      outline-color: Highlight;
+    }
+  }
+  /* Hide browser native search clear 'x' inside GlassInput (GlassInput owns its gooey droplet). */
+  .library-search input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .library-search input:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+}
+
+/* The SDK lights the canvas even after a short tap. Keep white and red
+   labels readable through the flash and let the filter fade with the glow.
+   Leave the label, icon, resting surface and light-on-light theme alone. */
+button[data-glass-variant="tinted"] {
+  --press-light: brightness(.46) saturate(2) hue-rotate(14deg);
+}
+button[data-glass-variant="clear"][data-glass-tone="dark"] {
+  --press-light: brightness(.45) saturate(1.7);
+}
+:root[data-theme="dark"] button[data-glass-variant="danger"] {
+  --press-light: brightness(.28) saturate(1.6);
+}
+:root[data-motion="full"] button[data-glass-variant] > canvas {
+  transition: filter 900ms ease-in 360ms;
+}
+:root[data-motion="balanced"] button[data-glass-variant] > canvas {
+  transition: filter 560ms ease-in 150ms;
+}
+:root:not([data-motion="reduced"]) button[data-glass-variant][data-press-light] > canvas {
+  transition: none;
+  filter: var(--press-light, none);
+}
+
+/* Clear browser UA [popover] border/margin since Tailwind Preflight is omitted */
+[data-glass-popup],
+[data-glass-popup]:popover-open,
+[data-slot="toast-region"],
+[data-slot="toast-region"]:popover-open {
+  border: 0;
+  margin: 0;
+  background: transparent;
+}
+
+/* During a cold link the list can already be interactive. Follow its reveal
+   until this panel has received its first bitmap, including keyboard opens. */
+:root [data-glass-popup]:not([data-glass-panel-ready], [data-glass-off]) {
+  background-color: rgb(255 255 255 / calc(.98 * var(--glass-out, 0)));
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / calc(.12 * var(--glass-out, 0)));
+}
+:root[data-theme="dark"] [data-glass-popup]:not([data-glass-panel-ready], [data-glass-off]) {
+  background-color: rgb(23 26 33 / calc(.98 * var(--glass-out, 0)));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / calc(.14 * var(--glass-out, 0)));
+}
+
+/* Without WebGL the popup may never receive a glass tone. Pair the
+   foreground with the same theme as the SDK's frosted fallback. */
+:root [data-glass-popup][data-glass-off] {
+  background-color: rgb(255 255 255 / 92%);
+  color: #171717;
+}
+:root[data-theme="dark"] [data-glass-popup][data-glass-off] {
+  background-color: rgb(38 38 38 / 96%);
+  color: #fafafa;
+}
+:root[data-theme="dark"] [data-glass-popup][data-glass-off] [data-destructive] {
+  color: #ff9c95;
+}
+[data-glass-popup][data-glass-off] [data-disabled] {
+  opacity: .4;
+}
+:root[data-theme="dark"] [data-glass-popup] [role="option"][data-highlighted] {
+  background-color: rgb(255 255 255 / 12%);
+}
+
+/* A select measured on a cached, hidden page can retain an inline width
+   of zero after WebGL context loss. The popup still tracks its live anchor. */
+[data-slot="select-content"][data-glass-off] {
+  min-width: min(var(--anchor-width, 14rem), calc(100vw - 16px));
+}
+
+/* Allow long Chinese/English dropdown labels to wrap cleanly instead of overlapping
+   inside fixed-height rows when GlassSelect matches a compact trigger width. */
+[data-glass-popup] [role="option"] {
+  height: auto !important;
+  min-height: 36px;
+  padding-block: 6px;
+  line-height: 1.38;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-glass-popup] [role="menuitem"] {
+  height: auto !important;
+  min-height: 36px;
+  padding-block: 6px;
+  line-height: 1.35;
+}
+/* The SDK owns the popup and its item reveal. Only soften local hover changes,
+   keeping the item and trigger geometry fixed while the glass is travelling. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-safe-graphics="true"]) [data-glass-popup] :is([role="menuitem"], [role="option"]) {
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+  :root:not([data-safe-graphics="true"]) [data-glass-popup] :is([role="menuitem"], [role="option"])[data-highlighted] {
+    transition-duration: var(--dur-press);
+  }
+}
+
+/* Screen-reader-only helper for controls whose visible label is rendered by
+   NeuralFrame's own <Row> / <label> wrapper while keeping native ARIA naming. */
+.nf-glass-select > :first-child,
+.nf-switch-bare label,
+.nf-checkbox-bare label,
+.nf-slider-bare [data-slot="field-label"],
+.nf-slider-bare label {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.nf-glass-select {
+  width: 100%;
+  min-width: 0;
+  gap: 0 !important;
+}
+.setting-control .nf-glass-select {
+  width: min(240px, 100%);
+}
+.history-filters > .nf-glass-select {
+  width: 180px;
+  flex: none;
+  max-width: 100%;
+}
+.nf-glass-select > button {
+  height: var(--toolbar-control-height, 36px);
+  padding-inline: 14px 12px;
+  font-size: var(--text-md, 0.9286rem);
+  font-weight: 500;
+}
+.nf-glass-select > button > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.action-menu > button[data-glass-host] {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+}
+
+.nf-switch-bare {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+}
+.nf-checkbox-bare {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  vertical-align: middle;
+}
+.nf-slider-bare {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+.nf-slider-bare > div {
+  max-width: none;
+  gap: 0;
+}
+
+/* GlassLayer draws the track once ready. Keep the rail's own vertical layout. */
+:is(.tabs-capsule, .settings-tabs, .sliding-segments, .module-modes,
+    .monitor-mode-strip, .source-track, .overlay-theme-options, .overlay-preview-themes, .sidebar)[data-glass-host] {
+  overflow: visible;
+  --nav-ink: #171717;
+  --nav-accent: #0055b3;
+  --nav-selection: rgb(0 0 0 / 7.5%);
+  :root[data-theme="dark"] & {
+    --nav-ink: #fff;
+    --nav-accent: #7ac0ff;
+    --nav-selection: rgb(0 0 0 / 34%);
+  }
+  @media (hover: hover) {
+    &:not([data-glass-moving]) :is([aria-selected="false"], [aria-checked="false"]):enabled:hover {
+      background: color-mix(in srgb, var(--nav-ink) 5%, transparent);
+    }
+  }
+}
+
+/* The lens samples backgroundColor when lifting and settling. */
+.nf-nav-highlight {
+  pointer-events: none;
+  transition: none;
+  background-color: var(--nav-selection);
+}
+/* GlassLayer is the first canvas. Let that layer stretch with the press
+   while GlassLens and the text keep a common coordinate system. */
+[data-glass-host]:is(.tabs-capsule, [role="tablist"], [role="radiogroup"]) > canvas:first-of-type {
+  transform: scale(var(--nav-stretch, 1));
+}
+[data-glass-host][data-nav-grid] {
+  touch-action: none !important;
+}
+[data-glass-host][data-glass-moving] :is([role="tab"], [role="radio"]),
+[data-glass-host][data-glass-moving] :is([role="tab"], [role="radio"]) * {
+  transition: none !important;
+}
+
+:is(.tabs-capsule, .settings-tabs, .sliding-segments, .module-modes,
+    .monitor-mode-strip, .source-track, .overlay-theme-options, .overlay-preview-themes, .sidebar)[data-glass-host]
+    :is([role="tab"], [role="radio"]) {
+  position: relative;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--nav-ink);
+  transition: color 140ms ease;
+  &:has(> [data-glass-highlight]) {
+    color: var(--nav-accent);
+  }
+  > :not([data-glass-highlight]) {
+    position: relative;
+    z-index: 20;
+  }
+}
+[data-glass-host][data-glass-moving] :is([role="tab"], [role="radio"]):has(> [data-glass-highlight]) {
+  color: var(--nav-ink);
+}
+@media (forced-colors: active) {
+  .nf-nav-highlight {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* Keep the clear droplet centred on its resized field. GlassInput supplies
+   fixed inline dimensions, so override them only in our search rows. */
+.library-search {
+  font-size: clamp(12px, var(--text-md), 16px);
+}
+.library-search input::placeholder {
+  color: color-mix(in srgb, currentColor 70%, transparent);
+}
+:is(.batch-query, .runtime-modules-toolbar) {
+  --toolbar-control-height: clamp(30px, calc(18px + 1rem), 38px);
+}
+:is(.batch-query, .runtime-modules-toolbar, .history-filters) .library-search,
+.runtime-modules-toolbar > button[data-glass-host],
+.batch-query .batch-status-filter > button[data-glass-host] {
+  height: var(--toolbar-control-height) !important;
+}
+.library-search > [data-glass-drop] {
+  width: var(--toolbar-control-height, 32px) !important;
+  height: var(--toolbar-control-height, 32px) !important;
+}
+.glass-search-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.glass-search-tools .library-search {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.glass-button-icon,
+.refresh-spinning {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Favorite active star tint on GlassButton */
+.favorite-button[aria-pressed="true"] {
+  color: #c27803 !important;
+}
+:root[data-theme="dark"] .favorite-button[aria-pressed="true"] {
+  color: #fbbf24 !important;
+}
+
+/* Official GlassToaster positioned below titlebar and top-right page action buttons */
+.nf-glass-toaster-top {
+  top: 96px !important;
+}

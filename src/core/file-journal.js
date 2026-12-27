@@ -169,6 +169,12 @@ async function guardedWrite(gameDir, target, write, exclusive = false) {
     throw cause;
   }
 }
+// A failed unlink cannot partially write a file. Leave its snapshot deferred
+// so a sharing violation does not trigger a copy over the locked original.
+async function guardedUnlink(gameDir, target) {
+  await fs.promises.unlink(target);
+  if (owns(gameDir)) ownership.getStore().unwritten.delete(pathKey(target));
+}
 function validRestoreAdded(gameDir, entries) {
   if (!Array.isArray(entries) || !entries.length) return false;
   const seen = new Set();
@@ -469,4 +475,4 @@ async function transaction(gameDir, work, options) {
     return work();
   }, options);
 }
-module.exports = { safePath, capture, guardedWrite, recordRestoreOriginals, validRestoreAdded, removeEmptyDirectory, group, transaction, recover, recoverForRestore, hasPendingRecovery, deferExternal, afterSettlement, pendingPath, atomicJson };
+module.exports = { safePath, capture, guardedWrite, guardedUnlink, recordRestoreOriginals, validRestoreAdded, removeEmptyDirectory, group, transaction, recover, recoverForRestore, hasPendingRecovery, deferExternal, afterSettlement, pendingPath, atomicJson };

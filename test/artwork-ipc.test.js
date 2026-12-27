@@ -85,6 +85,12 @@ function load(root, artwork, options = {}) {
     reusable:(record, onDisk) => cache.reusable(record, onDisk, options.clock?.now ?? NOW),
     reusableImage:(record, kind, onDisk) => cache.reusableImage(record, kind, onDisk, options.clock?.now ?? NOW)
   };
+  if (options.pathPlatform) {
+    // The library can simulate Linux keys on NTFS, but paths returned by
+    // the file picker still use the host's filesystem syntax.
+    const ipc = realRequire('./src/desktop-ipc');
+    overrides['./src/desktop-ipc'] = { ...ipc, isLocalPath:file => ipc.isLocalPath(file, options.pathPlatform) };
+  }
   if (options.fs) overrides['./src/core/preview-fs'] = { ...realRequire('./src/core/preview-fs'), fs:options.fs };
   class Clock extends Date { static now() { return options.clock?.now ?? NOW; } }
   const context = vm.createContext({
@@ -120,7 +126,7 @@ test('Linux library keeps case-distinct games and only reuses attributable legac
     [oldPair]:{dir:upper,rules:12,reason:'original Arena'}, [oldSingle]:{rules:12,reason:'old Solo'}
   }, art:{[oldPair]:{hero:legacyArt}, [oldSingle]:{hero:legacyArt}}};
   fs.writeFileSync(f.state, JSON.stringify(before));
-  const options = {games, scan:dir => ({emptyReason:'fresh ' + path.basename(dir), reshade:{installed:false}}),
+  const options = {games, pathPlatform:originalPlatform.value, scan:dir => ({emptyReason:'fresh ' + path.basename(dir), reshade:{installed:false}}),
     dialog:{showOpenDialog:async () => ({canceled:false,filePaths:[custom]})}};
   const call = load(root, {}, options);
   const listed = await call('library');
@@ -603,9 +609,15 @@ for (const failure of ['download', 'publish']) {
     const before = fs.readFileSync(oldFile), url = pathToFileURL(oldFile).href;
     seedCache(f, { rules:0, cover:url, hero:null, fetchedAt:0 });
     const patchedFs = Object.create(fs);
-    patchedFs.renameSync = (from, to) => {
-      if (failure === 'publish' && path.dirname(to) === path.join(f.root, 'art')) throw Error('fixture publish failure');
-      return fs.renameSync(from, to);
+    const promises = Object.create(fs.promises);
+    Object.defineProperty(patchedFs, 'promises', { value:promises });
+    let publishAttempted = false;
+    promises.rename = async (from, to) => {
+      if (path.dirname(to) === path.join(f.root, 'art')) {
+        publishAttempted = true;
+        if (failure === 'publish') throw Error('fixture publish failure');
+      }
+      return fs.promises.rename(from, to);
     };
     const call = load(f.root, {
       look:async () => hit(),
@@ -617,6 +629,7 @@ for (const failure of ['download', 'publish']) {
       }
     }, { fs:patchedFs });
     const result = await call('art-fetch', f.game, 'Game', 101, 'cover');
+    assert.equal(publishAttempted, failure === 'publish');
     assert.equal(result.cover, url);
     assert.deepEqual(fs.readFileSync(oldFile), before);
     assert.equal(savedRecord(f).cover, url);

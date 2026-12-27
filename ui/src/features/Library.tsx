@@ -1,11 +1,19 @@
 import { t, dateTime } from "../i18n";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FileUp, HardDrive, Trash2, Globe, GitBranch, ChevronDown, ChevronRight, History, RefreshCw, TriangleAlert, Info } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { FileUp, HardDrive, Trash2, Globe, GitBranch, ChevronDown, ChevronRight, History, RefreshCw, TriangleAlert, Info, Link2 } from "lucide-react";
 import { getBridge } from "../bridge";
 import { readDownloadSources, saveDownloadSources, subscribeDownloadSources } from "../downloadSources.ts";
 import { useWindowReturn } from "../useWindowReturn";
-import { Checkbox, Empty, Loading, Modal, Select } from "../components";
-import { errorText, size } from "../domain";
+import { Checkbox } from "../components/GlassFields";
+import { NavHighlight } from "../components/NavHighlight";
+import { Empty, Loading, Modal, navigateRadioGroup } from "../components";
+import { Select } from "../Select";
+import { GlassButton, GlassNavTrack } from "../components/GlassControls";
+import { ButtonCount, CountLabel } from "../components/MotionCount";
+import { RefreshIcon } from "../components/RefreshIcon";
+import { usePanelToggle } from "../menuFocus";
+import { GlassInput } from "@/components/liquid-glass/glass-input";
+import { errorText, size } from "../gameIdentity";
 import { LibraryComponents } from "./LibraryComponents";
 import { ComponentAccess, VersionSource, useTimeLeft } from "./ComponentAccess";
 import { buildLabel, catalogAdditionResolver, groupLibrary, latestSourceAdditions, updateReadiness } from "./libraryCatalog";
@@ -114,6 +122,7 @@ export function Library({
   const [checking, setChecking] = useState(false),
     [updates, setUpdates] = useState<Updates | null>(null);
   const checkingRef = useRef(false);
+  const [checkedAt, setCheckedAt] = useState(0);
   const [importComponent, setImportComponent] = useState("");
   const [importOpen, setImportOpen] = useState(false);
   const [viewingAdditions, setViewingAdditions] = useState<(ComponentAdditions & {sourceSummary?:boolean}) | null>(null);
@@ -233,8 +242,11 @@ export function Library({
         const result = await getBridge().libraryCleanCache({component:cacheComponent,olderThanDays:Number(cacheAge)});
         if (!result.ok) throw Error(result.message || t("缓存清理失败"));
         setCache(undefined);
-        message(t("已清理 {0} 个版本，释放约 {1}。", [result.removedPackages || 0, size(result.removedBytes || 0)]) + (result.warning ? ` ${result.warning}` : ""), result.warning ? "info" : "ok");
-        return result;
+        return {...result, completionNotice: {
+          text: t("已清理 {0} 个版本，释放约 {1}。", [result.removedPackages || 0, size(result.removedBytes || 0)]) +
+            (result.warning ? ` ${result.warning}` : ""),
+          tone: result.warning ? "info" as const : "ok" as const,
+        }};
       });
     } finally { setCleaning(false); }
   };
@@ -246,6 +258,7 @@ export function Library({
       if (checkingRef.current) return;
       checkingRef.current = true;
       setChecking(true);
+      setCheckedAt(0);
       try {
         const r = await getBridge().libraryCheck(notify);
         if (!r.ok) throw Error(libraryError(r, t("无法检查组件更新")));
@@ -293,6 +306,7 @@ export function Library({
             }}];
           }
           if (summary) message(summary, "info", actions);
+          if (!r.cached && !r.errors.length && !sourceNotice) setCheckedAt(performance.now());
         }
       } catch (e) {
         message(errorText(e), "error");
@@ -307,38 +321,37 @@ export function Library({
   const toolbar = (
     <div className="inline-actions library-actions">
       {checking ? (
-        <button onClick={() => void getBridge().libraryCancel()}>
-          <RefreshCw size={14} className="refresh-spinning" aria-hidden="true" />
+        <GlassButton size="sm" icon={<RefreshCw className="refresh-spinning" size={14} />} onClick={() => void getBridge().libraryCancel()}>
           {t("取消检查")}
-        </button>
+        </GlassButton>
       ) : (
-        <button disabled={busy} onClick={() => void checkUpdates(true, data?.definitions)}>
-          <RefreshCw size={14} aria-hidden="true" />
+        <GlassButton size="sm" disabled={busy} icon={<RefreshIcon completedAt={active ? checkedAt : 0} size={14}/>} onClick={() => void checkUpdates(true, data?.definitions)}>
           {t("检查更新")}
-        </button>
+        </GlassButton>
       )}
-      <button type="button" onClick={() => setViewingAdditions(recent || {checkedAt: "", items: []})} data-recent-additions="">
-        <History size={15} aria-hidden="true" />{t("最近新增")}{!!recent?.items.length && <span className="managed-count">{recent.items.length}</span>}
-      </button>
-      <button type="button" ref={cacheButton} aria-busy={loadingCache || undefined} disabled={busy || checking || loadingCache || !data} onClick={() => void openCache()}>
-        <HardDrive size={15} aria-hidden="true" />
+      <ButtonCount value={recent?.items.length ?? 0}>
+        <GlassButton size="sm" icon={<History size={15} />} onClick={() => setViewingAdditions(recent || {checkedAt: "", items: []})} data-recent-additions="">
+          {t("最近新增")}<CountLabel badge/>
+        </GlassButton>
+      </ButtonCount>
+      <GlassButton size="sm" ref={cacheButton} loading={loadingCache} disabled={busy || checking || !data} icon={<HardDrive size={15} />} onClick={() => void openCache()}>
         {t("缓存管理")}
-      </button>
-      <button type="button" disabled={busy || checking || !data} onClick={() => setRemovalOpen(true)}>
-        <Trash2 size={15} aria-hidden="true" />{t("删除版本")}
-      </button>
-      <button
-        type="button"
+      </GlassButton>
+      <GlassButton size="sm" disabled={busy || checking || !data} icon={<Trash2 size={15} />} onClick={() => setRemovalOpen(true)}>
+        {t("删除版本")}
+      </GlassButton>
+      <GlassButton
+        size="sm"
         disabled={busy || checking || !data}
+        icon={<FileUp size={15} />}
         onClick={() => {
           setImportComponent("");
           setImportError("");
           setImportOpen(true);
         }}
       >
-        <FileUp size={15} aria-hidden="true" />
         {t("导入")}
-      </button>
+      </GlassButton>
     </div>
   );
   return (
@@ -405,16 +418,17 @@ export function Library({
           title="导入本地组件"
           onClose={closeImport}
           closeDisabled={busy}
-          footer={
+          footer={dismiss =>
             <>
-              <button disabled={busy} onClick={closeImport}>{t("取消")}</button>
-              <button
-                className="primary"
+              <GlassButton size="sm" disabled={busy} onClick={dismiss}>{t("取消")}</GlassButton>
+              <GlassButton
+                size="sm"
+                variant="tinted"
                 disabled={busy || !importComponent}
                 onClick={() => void submitImport()}
               >
                 {t("选择文件并导入…")}
-              </button>
+              </GlassButton>
             </>
           }
         >
@@ -448,11 +462,11 @@ export function Library({
           title="组件缓存管理" returnFocus={cacheButton}
           onClose={() => !cleaning && setCache(undefined)}
           closeDisabled={cleaning}
-          footer={<>
-            <button disabled={cleaning} onClick={() => setCache(undefined)}>{t("关闭")}</button>
-            <button className="primary" disabled={cleaning || (!cacheRows.some(row=>row.removable) && (!!cacheComponent||cacheAge!=="0"||!cache.partialBytes))} onClick={() => void cleanCache()}>
+          footer={dismiss => <>
+            <GlassButton size="sm" disabled={cleaning} onClick={dismiss}>{t("关闭")}</GlassButton>
+            <GlassButton size="sm" variant="tinted" disabled={cleaning || (!cacheRows.some(row=>row.removable) && (!!cacheComponent||cacheAge!=="0"||!cache.partialBytes))} onClick={() => void cleanCache()}>
               {t(cleaning ? "正在清理…" : "清理可释放缓存")}
-            </button>
+            </GlassButton>
           </>}
         >
           <p>{t("组件缓存共 {0}，可安全释放约 {1}（含 {2} 临时下载）。", [size(cache.totalBytes), size(cache.removableBytes), size(cache.partialBytes)])}</p>
@@ -474,7 +488,7 @@ export function Library({
       {error && (
         <div className="error">
           {t(error)}
-          <button onClick={refresh}>{t("重试")}</button>
+          <GlassButton size="sm" onClick={refresh}>{t("重试")}</GlassButton>
         </div>
       )}
       {!data && !error ? (
@@ -563,11 +577,11 @@ function VersionRemoval({onClose, onRemoved}: {onClose:()=>void; onRemoved:(coun
       setDeleting(false);
     }
   };
-  return <Modal title="删除版本" closeDisabled={deleting} onClose={() => !deleting && onClose()} footer={<>
-    <button type="button" disabled={deleting} onClick={onClose}>{t("取消")}</button>
-    <button type="button" className="danger" disabled={!canSubmit} onClick={() => void remove()}>
+  return <Modal title="删除版本" closeDisabled={deleting} onClose={() => !deleting && onClose()} footer={dismiss => <>
+    <GlassButton size="sm" disabled={deleting} onClick={dismiss}>{t("取消")}</GlassButton>
+    <GlassButton size="sm" variant="danger" disabled={!canSubmit} onClick={() => void remove()}>
       {t("删除所选版本（{0}）", [listStale ? 0 : validSelected.length])}
-    </button>
+    </GlassButton>
   </>}>
     <p>{t("勾选要从本机删除的组件版本。游戏或回滚记录引用的版本会受到保护。")}</p>
     {removeError && <p className="error" role="alert">{removeError}</p>}
@@ -575,7 +589,7 @@ function VersionRemoval({onClose, onRemoved}: {onClose:()=>void; onRemoved:(coun
       <p className="error" role="alert">
         {loadError}
         {!loading && (
-          <>{" "}<button type="button" onClick={() => setRevision(old => old + 1)}>{t("重试")}</button></>
+          <>{" "}<GlassButton size="sm" onClick={() => setRevision(old => old + 1)}>{t("重试")}</GlassButton></>
         )}
       </p>
     )}
@@ -596,7 +610,10 @@ function VersionRemoval({onClose, onRemoved}: {onClose:()=>void; onRemoved:(coun
 }
 
 function DownloadSources({ message, children }: { message: MessageFn; children: React.ReactNode }) {
+  const mirrorId = useId();
   const [open,setOpen] = useState(false);
+  const chevron = useRef<SVGSVGElement>(null);
+  const detail = usePanelToggle(setOpen, chevron);
   const [saved,setSaved] = useState(readDownloadSources);
   const [draft,setDraft] = useState(saved);
   const [error,setError] = useState("");
@@ -607,6 +624,7 @@ function DownloadSources({ message, children }: { message: MessageFn; children: 
     setError("");
   }), []);
   const prefix = draft.mirror.trim();
+  const priority = prefix ? draft.priority : "official";
   const changed = prefix !== saved.mirror || draft.priority !== saved.priority;
   const save = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -629,22 +647,56 @@ function DownloadSources({ message, children }: { message: MessageFn; children: 
     setError("");
     message(t("下载设置已保存。"), "ok");
   };
-  return <details className="source-settings" onToggle={e=>setOpen(e.currentTarget.open)}>
-    <summary><Globe size={17}/><strong>{t("下载源设置")}</strong><span>{t(!saved.mirror ? "GitHub 直连" : saved.priority==="official" ? "GitHub 优先" : "镜像优先")}</span><ChevronDown size={16}/></summary>
-    <form onSubmit={save} noValidate>
-      <label className="source-address"><span>{t("自定义下载镜像前缀")}</span>
-        <input type="url" className="text-field" value={draft.mirror} placeholder="https://mirror.example/" aria-invalid={!!error}
-          aria-describedby={error ? "mirror-input-error" : undefined}
-          onChange={e=>{setDraft({...draft,mirror:e.target.value});setError("");}}/></label>
-      {error && <p className="error" id="mirror-input-error" role="alert">{error}</p>}
-      <fieldset className="source-options" disabled={!prefix}><legend>{t("下载源优先级")}</legend>
-        {([["official","GitHub 优先","失败时使用镜像"],["mirror","镜像优先","失败时使用 GitHub"]] as const).map(([id,title,hint])=>
-          <label key={id}><input type="radio" name="download-source" value={id} checked={(prefix ? draft.priority : "official")===id}
-            onChange={()=>setDraft({...draft,priority:id})}/><span><strong>{t(title)}</strong><small>{t(hint)}</small></span></label>)}
-      </fieldset>
-      <footer><small><GitBranch size={14}/>{t(prefix ? "文件指纹来自官方元数据" : "未配置镜像，使用 GitHub 直连。")}</small>
-        <button type="submit" className="primary" disabled={!changed}>{t("保存下载设置")}</button></footer>
-    </form>
-    {open && children}
+  return <details className="source-settings" onToggle={e=>detail.toggle(e.currentTarget.open)}>
+    <summary>
+      <Globe size={17} aria-hidden="true"/>
+      <strong>{t("下载源设置")}</strong>
+      <span className="source-status-pill" data-active={saved.mirror ? "mirror" : "direct"}>
+        {t(!saved.mirror ? "GitHub 直连" : saved.priority==="official" ? "GitHub 优先" : "镜像优先")}
+      </span>
+      <ChevronDown ref={chevron} size={16} aria-hidden="true"/>
+    </summary>
+    <div className="source-settings-body" {...detail.body}>
+      <form onSubmit={save} noValidate>
+        <div className="source-address">
+          <label htmlFor={mirrorId}>{t("自定义下载镜像前缀")}</label>
+          <GlassInput
+            id={mirrorId}
+            size="md"
+            type="url"
+            start={<Link2 size={14} aria-hidden="true" />}
+            clearable
+            clearLabel={t("清除")}
+            shake={false}
+            value={draft.mirror}
+            placeholder="https://mirror.example/"
+            aria-invalid={!!error}
+            aria-describedby={error ? "mirror-input-error" : undefined}
+            className="w-full"
+            onValueChange={next=>{setDraft(curr=>({...curr,mirror:next}));setError("");}}
+          />
+          {error && <p className="error" id="mirror-input-error" role="alert">{error}</p>}
+        </div>
+        <fieldset className="source-options" disabled={!prefix}>
+          <legend>{t("下载源优先级")}</legend>
+          <div className="source-track relative isolate rounded-3xl" data-glass-host=""
+            role="radiogroup" aria-label={t("下载源优先级")} aria-disabled={!prefix} onKeyDown={navigateRadioGroup}>
+            <GlassNavTrack value={priority} disabled={!prefix}>
+              {highlight => ([["official","GitHub 优先","失败时使用镜像"],["mirror","镜像优先","失败时使用 GitHub"]] as const)
+                .map(([id, title, hint], index) => (
+                  <button key={id} type="button" role="radio" disabled={!prefix} aria-checked={priority === id}
+                    tabIndex={priority === id ? 0 : -1} onClick={() => setDraft({...draft, priority: id})}>
+                    {highlight(index, priority === id) && <NavHighlight />}
+                    <span className="source-label"><strong>{t(title)}</strong><small>{t(hint)}</small></span>
+                  </button>
+                ))}
+            </GlassNavTrack>
+          </div>
+        </fieldset>
+        <footer><small><GitBranch size={14} aria-hidden="true"/>{t(prefix ? "文件指纹来自官方元数据" : "未配置镜像，使用 GitHub 直连。")}</small>
+          <GlassButton size="sm" type="submit" variant="tinted" disabled={!changed}>{t("保存下载设置")}</GlassButton></footer>
+      </form>
+      {(open || detail.closing) && children}
+    </div>
   </details>;
 }

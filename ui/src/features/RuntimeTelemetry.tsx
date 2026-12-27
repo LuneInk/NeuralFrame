@@ -1,3 +1,4 @@
+import { GlassButton } from "../components/GlassControls";
 import { Check, ChevronRight, Copy, Layers } from "lucide-react";
 import { t } from "../i18n";
 import type { Runtime, Status } from "../types";
@@ -182,15 +183,15 @@ export function RuntimeTelemetry({
             </summary>
             <div className="runtime-evidence-body">
               <pre>{data.evidence}</pre>
-              <button
+              <GlassButton size="sm"
                 type="button"
-                className="runtime-copy-btn"
+                className="runtime-copy-btn px-2! text-xs!"
+                icon={evidenceCopied ? <Check className="action-confirmed" size={12} /> : <Copy size={12} />}
                 data-copied={evidenceCopied || undefined}
                 onClick={() => copySnippet(`ev:${keyId}`, data.evidence!, t("已复制判断依据"))}
               >
-                {evidenceCopied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
                 {t(evidenceCopied ? "已复制" : "复制依据")}
-              </button>
+              </GlassButton>
             </div>
           </details>
         )}

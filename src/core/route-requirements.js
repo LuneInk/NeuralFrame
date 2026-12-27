@@ -4,16 +4,10 @@
 // Never mutates state, never triggers system probes, never hard-blocks on unknown data.
 const path = require('node:path');
 const { inspectVCRuntime } = require('./runtime-components');
-const { gpuModelSupported, driverSupported } = require('./install-guards');
+const { gpuModelSupported, driverSupported, parseDriverNumber } = require('./install-guards');
 const {parseResolution, isHighResolution, isHighResLowVram, LOW_VRAM_THRESHOLD_MB} = require('../shared/display-budget');
 
 const MIN_DLSSG_WINDOWS_BUILD = 19041;
-
-function parseDriverNumber(driverVersion) {
-  const match = /^(\d{3,4})\.(\d{1,2})$/.exec(String(driverVersion || '').trim());
-  if (!match) return null;
-  return Number(match[1]) * 100 + Number(match[2].padEnd(2, '0'));
-}
 
 function evaluateRequirements(context = {}, environment = null, deps = {}) {
   if (!context || typeof context !== 'object') return [];

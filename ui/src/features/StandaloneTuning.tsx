@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Checkbox, Select } from "../components";
-import { RangeSlider } from "../liquid-glass/controls";
+import { Checkbox, RangeSlider } from "../components/GlassFields";
+import { Select } from "../Select";
+import { GlassButton } from "../components/GlassControls";
 import { t } from "../i18n";
 import { workingResolution } from "./TechnicalFacts";
 import { PendingFieldFeedback } from "./PendingFieldFeedback";
@@ -197,9 +198,9 @@ export function StandaloneTuning({
             />
           )}
         </div>
-        <button type="button" disabled={!enabled || resetPending} onClick={onReset}>
+        <GlassButton size="sm" disabled={!enabled || resetPending} onClick={onReset}>
           {t(resetPending ? "重置待应用" : "重置神经渲染调校")}
-        </button>
+        </GlassButton>
         {resetPending && <p className="footnote">{t("应用时恢复默认的神经渲染调校参数。")}</p>}
       </div>
     </section>

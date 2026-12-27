@@ -1,5 +1,6 @@
 'use strict';
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
+let droppedFolder;
 
 function subscribe(channel, callback) {
   const listener = (_event, value) => callback(value);
@@ -31,6 +32,7 @@ contextBridge.exposeInMainWorld('lab', {
   setLang: (lang) => ipcRenderer.invoke('set-lang', lang),
   setTheme: (theme) => ipcRenderer.invoke('set-theme', theme),
   window: (action) => ipcRenderer.invoke('window', action),
+  onMotionPower: (fn) => subscribe('motion-power', fn),
   onWindowFocus: (fn) => subscribe('window-focus', fn),
   onWindowVisibility: (fn) => subscribe('window-visibility', fn),
   onWindowMaximized: (fn) => subscribe('window-maximized', fn),
@@ -62,8 +64,6 @@ contextBridge.exposeInMainWorld('lab', {
   setRememberWindow: (enabled) => ipcRenderer.invoke('set-remember-window', enabled),
   restoreScanRoot: (dir) => ipcRenderer.invoke('restore-scan-root', dir),
   resetLibrary: () => ipcRenderer.invoke('reset-library'),
-  setSkin: (skin) => ipcRenderer.invoke('set-skin', skin),
-  setRail: (rail) => ipcRenderer.invoke('set-rail', rail),
   launchGame: (dir) => ipcRenderer.invoke('launch-game', dir),
   launchGameExe: (dir, exePath) => ipcRenderer.invoke('launch-game', dir, exePath),
   toggleFavorite: (dir, on) => ipcRenderer.invoke('toggle-favorite', dir, on),
@@ -75,14 +75,17 @@ contextBridge.exposeInMainWorld('lab', {
   driverNeuralFault: () => ipcRenderer.invoke('driver-neural-fault'),
   optiscalerBuilds: (dir) => ipcRenderer.invoke('optiscaler-builds', dir),
   setOptiscalerBuild: (dir, version) => ipcRenderer.invoke('set-optiscaler-build', dir, version),
-  acknowledgeDriver: (names) => ipcRenderer.invoke('acknowledge-driver', names),
   setTrayLabels: (labels) => ipcRenderer.invoke('set-tray-labels', labels),
   setAutoScanDrives: (enabled) => ipcRenderer.invoke('set-auto-scan-drives', enabled),
   addFolder: () => ipcRenderer.invoke('add-folder'),
   removeFolder: (dir) => ipcRenderer.invoke('remove-folder', dir),
   excludeRoot: (dir) => ipcRenderer.invoke('exclude-root', dir),
   addGame: () => ipcRenderer.invoke('add-game'),
-  addGameByPath: (dir) => ipcRenderer.invoke('add-game-path', dir),
+  addGameByPath: (dir) => {
+    if (!droppedFolder || dir !== droppedFolder) return Promise.resolve(null);
+    droppedFolder = undefined;
+    return ipcRenderer.invoke('add-game-path', dir);
+  },
   setPoster: (dir) => ipcRenderer.invoke('set-poster', dir),
   hide: (dir) => ipcRenderer.invoke('hide', dir),
   reset: () => ipcRenderer.invoke('reset'),
@@ -94,7 +97,6 @@ contextBridge.exposeInMainWorld('lab', {
   openProject: (destination) => ipcRenderer.invoke('open-project', destination),
   setApiOverride: (dir, exePath, value) => ipcRenderer.invoke('set-api-override', dir, exePath, value),
   setReshadeProxy: (dir, exePath, value) => ipcRenderer.invoke('set-reshade-proxy', dir, exePath, value),
-  artStatus: () => ipcRenderer.invoke('art-status'),
   artFetch: (dir, name, appid, kind, options) => ipcRenderer.invoke('art-fetch', dir, name, appid, kind, options),
   touch: (dir) => ipcRenderer.invoke('touch', dir),
   recents: () => ipcRenderer.invoke('recents'),
@@ -131,15 +133,16 @@ contextBridge.exposeInMainWorld('lab', {
   addonRemove: (file) => ipcRenderer.invoke('addon-remove', file),
   restoreGame: (dir, token) => ipcRenderer.invoke('restore', dir, token),
   onJob: (handler) => subscribe('job', handler),
-  pathForFile: (file) => { try { return webUtils.getPathForFile(file); } catch { return null; } },
+  pathForFile: (file) => {
+    droppedFolder = undefined;
+    try { return droppedFolder = webUtils.getPathForFile(file); } catch { return null; }
+  },
   // ---- Enhanced Modules (DLSS 5 Neural Rendering + RTX 40/50 MFG + Diagnostics) ----
   enhancedHardware: (forceRefresh, includeDisplay) => ipcRenderer.invoke('enhanced-hardware', forceRefresh, includeDisplay),
   getEnvironment: options => ipcRenderer.invoke('get-environment', options?.forceRefresh === true),
   gamePreflight: (id, selection) => ipcRenderer.invoke('game-preflight', id, selection),
   openGraphicsSettings: target => ipcRenderer.invoke('open-graphics-settings', target),
   checkBackgroundOverlays: () => ipcRenderer.invoke('check-background-overlays'),
-  enhancedModels: (profileId) => ipcRenderer.invoke('enhanced-models', profileId),
-  enhancedImportModel: (filePath, meta) => ipcRenderer.invoke('enhanced-import-model', filePath, meta),
   enhancedStatus: (dir, profileId, priority) => ipcRenderer.invoke('enhanced-status', dir, profileId, priority),
   enhancedApply: (dir, config, token) => ipcRenderer.invoke('enhanced-apply', dir, config, token)
 });

@@ -1,3 +1,4 @@
+@layer legacy {
 .graphics-modules { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin:16px 0 12px; }
 .graphics-module {
   min-width:0;
@@ -182,14 +183,13 @@
   display:grid;
   grid-auto-flow:column;
   grid-auto-columns:minmax(0,1fr);
-  gap:3px;
-  padding:3px;
+  gap:4px;
+  padding:4px;
   background:color-mix(in srgb, var(--bg) 52%, transparent);
   border:1px solid var(--border);
-  border-radius:calc(var(--control-round, 15px) + 3px);
+  border-radius:18px;
   box-shadow:inset 0 1px 2px var(--inset-edge);
 }
-.module-modes .sliding-pill { border-radius:var(--control-round, 15px); }
 .module-modes button {
   position:relative;
   z-index:1;
@@ -199,19 +199,18 @@
   min-height:44px;
   padding:5px 6px;
   border:1px solid transparent;
-  border-radius:var(--control-round, 15px);
+  border-radius:14px;
   background:transparent;
   box-shadow:none;
   white-space:normal;
   overflow-wrap:anywhere;
-  transition:background-color 140ms var(--ease-fluid), border-color 140ms var(--ease-fluid), color 140ms var(--ease-fluid);
+  transition:color 140ms var(--ease-fluid);
 }
 @media (hover: hover) {
-  .module-modes:not([data-dragging]) button:hover:enabled:not([aria-checked="true"]) {
+  .module-modes:not([data-glass-moving]) button:hover:enabled:not([aria-checked="true"]) {
     background: var(--track-hover);
     border-color: transparent;
-    box-shadow: var(--track-hover-rim);
-    color: var(--text);
+    box-shadow: none;
   }
 }
 .module-modes button strong { font-size:var(--text-md); line-height:1.3; font-weight:600; }
@@ -229,13 +228,6 @@
   text-wrap:balance;
 }
 .module-modes button[aria-checked="true"] {
-  border-color:color-mix(in srgb, var(--action-ink, var(--accent)) 42%, transparent);
-  background:color-mix(in srgb, var(--action-ink, var(--accent)) 14%, var(--surface));
-  color:var(--action-ink, var(--accent-text));
-  box-shadow:var(--glass-rim);
-}
-.module-modes[data-pill-ready="true"] button[aria-checked="true"] {
-  transition-property:color;
   border-color:transparent;
   background:transparent;
   box-shadow:none;
@@ -327,4 +319,5 @@
 @container game-editor (max-width:420px) {
   .graphics-module { padding:14px; }
   .module-field::before { inset-inline-start:-7px; }
+}
 }

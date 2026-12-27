@@ -1,4 +1,5 @@
-import { Select } from "../components";
+import { Select } from "../Select";
+import { GlassButton } from "../components/GlassControls";
 import { t } from "../i18n";
 import { passOptions, passState, resolutionOptions, type OptiValues, type PassField,
   type PassOption, type ResolutionOption } from "../../../src/shared/optiscaler-controls.js";
@@ -58,30 +59,30 @@ function Pass({n,values,draft,merge,nativeVulkan}:Props & {n:2|3}) {
   function field(suffix:PassOption,name:string) {
     const value=get(suffix);
     const options=value==="custom" ? ["custom",...passOptions[suffix]] : passOptions[suffix];
-    return <label className="setup-field">
+    return <div className="setup-field">
       <span>{t(name)}{draft[key(suffix)] && <small className="opti-pending">{t("待应用")}</small>}</span>
       <Select label={label(name)} value={value} onChange={next=>merge({[key(suffix)]:next})}
         disabled={disabled && Object.hasOwn(resolutionOptions,suffix)}
         disabledValues={suffix==="Transfer" && nativeVulkan ? ["2","4"] :
           suffix==="WorkingScale" && compressed ? ["0.25"] : suffix==="SpatialCompression" && quarter ? ["true"] : []}
         options={options.map(item=>[item,display(suffix,item)])}/>
-    </label>;
+    </div>;
   }
   return <section className="opti-pass" aria-label={title}>
     <div className="opti-controls-title">
       <strong>{title}{Object.keys(draft).some(k=>k.startsWith("Pass"+n)) &&
         <small className="opti-pending">{t("待应用")}</small>}</strong>
-      {!repeat && ownSize && <button type="button" onClick={()=>merge(reset(resolutions))}>{t("恢复首轮分辨率与缩放")}</button>}
+      {!repeat && ownSize && <GlassButton size="sm" onClick={()=>merge(reset(resolutions))}>{t("恢复首轮分辨率与缩放")}</GlassButton>}
     </div>
     <div className="setup-fields">
-      <label className="setup-field">
+      <div className="setup-field">
         <span>{t("计算方式")}</span>
         <Select label={label("计算方式")} value={mode} onChange={setMode}
           disabledValues={independent || nativeVulkan ? ["transformer",...levels] : []}
           options={[["full",t("完整计算")],["transformer",t("复用首轮 Transformer")],
             ...levels.map(x=>[x,t("复用 1/{0} 及以下",[x])]),["repeat",t("重复上一轮改动")],
             ...(mode==="custom" ? [["custom",t("保留游戏内自定义值")]] : [])]}/>
-      </label>
+      </div>
       {!repeat && field("Intensity","渲染强度")}
       {!repeat && field("WorkingScale","工作分辨率")}
       {!repeat && field("Style","画面风格")}
@@ -98,12 +99,12 @@ function Pass({n,values,draft,merge,nativeVulkan}:Props & {n:2|3}) {
           {field("SkinStructure","皮肤结构")}{field("ScalingDownscaler","缩小滤镜")}
           {field("Transfer","放大方式")}{field("PrivateUpscaler","独立超分")}
           {field("SpatialCompression","外围压缩")}
-          <label className="setup-field">
+          <div className="setup-field">
             <span>{t("压缩布局")}</span>
             <Select label={label("压缩布局")} disabled={disabled} value={layout()} onChange={setLayout}
               options={[["auto",t("沿用首轮")],...layouts.map(([c,w])=>[String(c),t("中心 {0}% · 工作区 {1}%",[c,w])]),
                 ...(layout()==="custom" ? [["custom",t("保留游戏内自定义值")]] : [])]}/>
-          </label>
+          </div>
         </div>
         <p>{t("分辨率低于 100% 时使用放大方式，高于 100% 时使用缩小滤镜。压缩布局按水平和垂直两轴居中设置。")}</p>
       </details>}

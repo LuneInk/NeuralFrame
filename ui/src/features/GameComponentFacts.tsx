@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { t } from "../i18n";
+import { GlassButton } from "../components/GlassControls";
 import type { Library } from "../types";
 import { componentSpec } from "./componentSpecs";
 import { matchingBuilds, type ComponentReference } from "./componentReferences";
@@ -46,6 +47,6 @@ export default function GameComponentFacts({ game, reference, library }: {
       ["支持范围与测试记录", evidence && (evidence.checkedAt || evidence.records.length || evidence.sources.length)
         ? t(evidence.summary) : undefined],
     ]}/>
-    {read.error && <p className="error">{read.error} <button onClick={read.retry}>{t("重试")}</button></p>}
+    {read.error && <p className="error">{read.error} <GlassButton size="sm" onClick={read.retry}>{t("重试")}</GlassButton></p>}
   </>;
 }

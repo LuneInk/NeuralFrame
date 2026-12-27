@@ -14,7 +14,9 @@ const {optionalRepository,modelRepo,endpoint,validateIndex,indexUrl,MAX_BYTES,MA
 const {activeProviders,activeRepositories:providersByRepo,indexV3Url,parseIndexV3}=require('./component-index-v3');
 const {metadataFetcher,quotaOf}=require('./component-access');
 const MB=1024*1024;
-const SOURCES_VERSION = 9;
+// 2.0.0 adds a second asset to an already tracked GitHub release.
+// Refresh prior ETags once so the standalone file is not hidden by a 304.
+const SOURCES_VERSION = 10;
 const CHECK_INTERVAL_MS = 5 * 60 * 1000;
 // A cold connection to raw GitHub can exceed ten seconds. Give the shared
 // feed time to finish before falling back to a request per upstream project.
@@ -318,8 +320,9 @@ function previousAdditionHistory(index) {
     if (retired.has(provider)) continue;
     const rows = index.candidates.filter(item=>item.provider === provider);
     const previouslyChecked = index.sourcesVersion === SOURCES_VERSION ||
-      (index.sourcesVersion===8 && !PROVIDERS[provider].versionedTag) ||
-      (provider!=='rhi-streamline' && (index.sourcesVersion===7 || index.sourcesVersion===6 && provider!=='optiscaler-presr'));
+      (provider!=='mfg-standalone' && (index.sourcesVersion===9 ||
+        (index.sourcesVersion===8 && !PROVIDERS[provider].versionedTag) ||
+        (provider!=='rhi-streamline' && (index.sourcesVersion===7 || index.sourcesVersion===6 && provider!=='optiscaler-presr'))));
     const full = !!index.checkedAt && !index.errors.some(error=>error.provider === provider) && (previouslyChecked || rows.length > 0);
     if (full || rows.length) history[provider] = {full,latest:false,seen:rows.map(additionFor).filter(Boolean).map(entry=>entry.key)};
   }
@@ -546,7 +549,11 @@ class ComponentUpdates{
           path.basename(file.path).toLowerCase() === f.rel.toLowerCase() && file.sha256 === f.sha256)))
       ));
       const checking=archiveOnly || compatibility.patchCheck && ['verify','unsupported'].includes(compatibility.assessment);
+      const check = publicIndex.repositoryChecks?.[c.repo];
+      const latestFromPage = !c.publishedAt && check?.coverage === 'latest' && check.source === 'published' &&
+        additionHistory?.[c.provider]?.latestTag === c.tag;
       const metadata = {cachedPackageId:cached?.id, ...((publicIndex.indexUnavailable || expiredRepos.has(PROVIDERS[c.provider]?.repo || c.repo)) && {stale:true}),
+        ...(latestFromPage && {latestFromPage:true}),
         ...(requiresArchiveDownload && {requiresArchiveDownload:true}),
         compatibility, engine, pairedPackId:checking ? undefined : paired?.id};
       if (c.component !== 'dlss-nr') return {...c, ...metadata};

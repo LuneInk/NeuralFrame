@@ -1,5 +1,5 @@
 import type { Game } from "./types";
-import { gamePathKey } from "./domain.ts";
+import { gamePathKey } from "./gameIdentity.ts";
 
 export type ArtworkKind = "cover" | "tile" | "hero";
 export type ArtworkOptions = { retry?: boolean; invalidUrl?: string };

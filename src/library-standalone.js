@@ -4,7 +4,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
-const container = /^(?:starward|hoyoplay|hoyo games|mihoyo|kuro(?: games)?|games?|wuthering waves(?: game)?|honkai[: ]*star rail(?: games?)?|star rail(?: games?)?|hkrpg_[a-z0-9_]+|鸣潮|崩坏[：:]?星穹铁道|米哈游|silver\s*palace(?:launcher(?:global)?)?|azur\s*promilia(?:launcher)?|白银之城|蓝色星原(?:[：:]旅谣)?)$/i;
+const { embeddedUnity } = require('./core/unity-client');
+const container = /^(?:starward|hoyoplay|hoyo games|genshin impact(?: game)?|yuanshen(?: game)?|原神(?:游戏)?|mihoyo|kuro(?: games)?|games?|wuthering waves(?: game)?|honkai[: ]*star rail(?: games?)?|star rail(?: games?)?|hkrpg_[a-z0-9_]+|鸣潮|崩坏[：:]?星穹铁道|米哈游|silver\s*palace(?:launcher(?:global)?)?|azur\s*promilia(?:launcher)?|白银之城|蓝色星原(?:[：:]旅谣)?)$/i;
 const knownRegistration=/Wuthering|Star.?Rail|Honkai|hkrpg|HoYoPlay|Starward|鸣潮|星穹|Silver\s*Palace|Azur\s*Promilia|白银之城|蓝色星原/i;
 const file = p => { try { return fs.statSync(p).isFile(); } catch { return false; } };
 function verifiedClient(dir,relative,companion) {
@@ -20,7 +21,7 @@ function namedClient(dir,launcher,name) {
   const searchAliases=require('./core/game-search-aliases').verifiedTitle(name);
   return {launcher:launcher || 'Standalone',id:null,name,searchAliases,dir:path.resolve(dir),poster:null};
 }
-function recognize(dir, launcher) {
+function recognize(dir, launcher, entries) {
   if (file(path.join(dir, 'StarRail.exe')) && file(path.join(dir, 'UnityPlayer.dll')))
     return {launcher:launcher || 'HoYoPlay / Starward', id:null, name:'崩坏：星穹铁道', searchAliases:['Honkai: Star Rail','星穹铁道'], dir:path.resolve(dir), poster:null};
   const client = path.join('Client', 'Binaries', 'Win64', 'Client-Win64-Shipping.exe');
@@ -39,7 +40,8 @@ function recognize(dir, launcher) {
   if ((direct || verifiedClient(dir,project,'Engine')) &&
       require('./shared/sm86-modes').silverPalaceClient(path.join(dir,project)))
     return namedClient(dir,launcher,'Silver Palace');
-  return null;
+  const unity = embeddedUnity(dir, entries);
+  return unity ? namedClient(dir, launcher, unity.title) : null;
 }
 function fromRoots(roots) {
   const found = [], visited = new Set();

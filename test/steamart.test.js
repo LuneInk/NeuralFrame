@@ -14,7 +14,7 @@ function controlledStore(fetcher) {
   const module = {exports:{}};
   const flush = async () => { for(let i=0;i<30;i++) await Promise.resolve(); };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/steamart.js'),'utf8'), {
-    require, module, Buffer, AbortSignal, fetch:(...args)=>fetcher(now,...args), Date:{now:()=>now},
+    require, module, Buffer, AbortSignal, process:{versions:{}}, fetch:(...args)=>fetcher(now,...args), Date:{now:()=>now},
     setTimeout:(fn,delay)=>timers.push({fn,at:now+delay}),
   },{filename:'steamart-controlled.js'});
   return {art:module.exports,flush,async advance(delta) {

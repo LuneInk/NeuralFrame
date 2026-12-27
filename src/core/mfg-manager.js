@@ -26,6 +26,7 @@ function assertMfgGpu(nvidiaPresent) {
 }
 
 // 经过验证的开源 MFG 解锁组件指纹表 (MIT License)
+const {addon:renoAddon2, addonNotice} = require('./renodx-mfg-release');
 const MFG_UNLOCKERS = Object.freeze({
   renodxAddon: Object.freeze({
     id: 'renodx-mfgunlock-1.5.5',
@@ -477,6 +478,8 @@ function readCurrentMfgConfiguration(exeDir) {
   const optiIni = path.join(exeDir, 'OptiScaler.ini');
 
   if (fs.existsSync(addonFile)) {
+    const release = require('./xemfg-optiscaler').matches(addonFile, renoAddon2, !require('./preview-fs').active())
+      ? renoAddon2 : MFG_UNLOCKERS.renodxAddon;
     const iniText = feederConfig.readText(reshadeIni);
     const enabled = feederConfig.getIni(iniText, 'RenoDX.MFGUnlock', 'Enabled');
     const forceMult = Number(feederConfig.getIni(iniText, 'RenoDX.MFGUnlock', 'ForceMultiplier') || 0);
@@ -485,14 +488,14 @@ function readCurrentMfgConfiguration(exeDir) {
     const runtimeSelection = Number(feederConfig.getIni(iniText, 'RenoDX.MFGUnlock', 'RuntimeSelectionMode') || 0);
     const adaptiveProfile = Number(feederConfig.getIni(iniText, 'RenoDX.MFGUnlock', 'AdaptiveQualityProfile') || 0);
     const isOff = /^(false|0)$/i.test(enabled);
-    const mult = isOff ? 1 : ([2, 3, 4].includes(forceMult) ? forceMult : 3);
+    const mult = isOff ? 1 : ((release === renoAddon2 ? [2,3,4,5,6] : [2,3,4]).includes(forceMult) ? forceMult : 3);
     // Disabled Ada fixes do not establish the physical GPU architecture.
     const mfgStrategy = !temporalFix ? 'native_controls' : (adaptiveProfile === 2 ? 'ada_desktop_ultra' : 'ada_laptop_safe');
     return {
       installed: !isOff,
       backend: 'renodx-mfgunlock',
-      ...installedEngineInfo(addonFile, MFG_UNLOCKERS.renodxAddon),
-      backendName: MFG_UNLOCKERS.renodxAddon.name,
+      ...installedEngineInfo(addonFile, release),
+      backendName: release.name,
       mode: isOff ? 'off' : `x${mult}`,
       multiplier: mult,
       mfgStrategy,
@@ -752,6 +755,7 @@ async function applyMfgConfiguration(gameDir, options = {}, onLog = () => {}) {
     }
 
     // 检查是否存在严重冲突（如 dlssg-to-fsr3）
+    require('./renodx-mfg-release').assertNoStandalone(exePath);
     const conflicts = detectMfgInjectorConflicts(gameDir, exeDir, scan);
     const fatalConflict = conflicts.find((c) => c.severity === 'error');
     if (fatalConflict) {
@@ -829,13 +833,15 @@ async function applyMfgConfiguration(gameDir, options = {}, onLog = () => {}) {
 
     // 2. 根据所选后端与硬件档位部署 MFG 解锁器与配置文件
     if (selectedBackend === 'renodx-mfgunlock') {
-      const srcAddon = effectivePayloadDir ? path.join(effectivePayloadDir, MFG_UNLOCKERS.renodxAddon.relPath) : null;
+      const srcAddon = componentDeploy.selectedRenoAddon(gameDir) || (effectivePayloadDir && componentDeploy.resolveSource(gameDir,
+        path.join(effectivePayloadDir, MFG_UNLOCKERS.renodxAddon.relPath), addonDest));
       if (!srcAddon || !fs.existsSync(srcAddon)) {
         throw Object.assign(new Error('未找到内置 renodx-mfgunlock.addon64 组件载荷'), { code: 'errMfgPayloadMissing' });
       }
       // 校验 SHA-256 指纹
       const actualHash = crypto.createHash('sha256').update(fs.readFileSync(srcAddon)).digest('hex');
-      if (actualHash !== MFG_UNLOCKERS.renodxAddon.sha256) {
+      const selectedAddon = [MFG_UNLOCKERS.renodxAddon, renoAddon2].find(build => build.sha256 === actualHash);
+      if (!selectedAddon) {
         throw Object.assign(new Error('renodx-mfgunlock.addon64 SHA-256 校验不匹配'), { code: 'errMfgHashMismatch' });
       }
 
@@ -851,9 +857,13 @@ async function applyMfgConfiguration(gameDir, options = {}, onLog = () => {}) {
       },onLog);
       await mfgFiles.install(gameDir, manifest, files, srcAddon, addonDest, {
         kind: 'addon',
-        newVersion: MFG_UNLOCKERS.renodxAddon.version
+        newVersion: selectedAddon.version
       });
-      const licenseSrc = effectivePayloadDir ? path.join(effectivePayloadDir, 'enhanced', 'mfg', 'licenses', 'MFGAdaUnlock-RenoDx-LICENSE.txt') : null;
+      const licenseSrc = selectedAddon === renoAddon2 ? addonNotice.path :
+        effectivePayloadDir && path.join(effectivePayloadDir, 'enhanced', 'mfg', 'licenses', 'MFGAdaUnlock-RenoDx-LICENSE.txt');
+      if (selectedAddon === renoAddon2 && await componentDeploy.digest(licenseSrc) !== addonNotice.sha256) {
+        throw Object.assign(new Error('RenoDX MFG Unlock 许可文件校验失败'), {code:'errMfgHashMismatch'});
+      }
       if (licenseSrc && fs.existsSync(licenseSrc)) {
         await apply.copyTracked(manifest, gameDir, licenseSrc, path.join(exeDir, 'MFGAdaUnlock-RenoDx-LICENSE.txt'), { kind: 'license' });
       }
@@ -940,6 +950,8 @@ async function applyMfgConfiguration(gameDir, options = {}, onLog = () => {}) {
         ];
       }
 
+      // In 2.0.0 dynamic frame generation overrides a fixed multiplier.
+      if (selectedAddon === renoAddon2) settingsPairs.push(['RenoDX.MFGUnlock','DynamicMFG','0']);
       for (const [sec, key, val] of settingsPairs) {
         if (key === 'UiLanguage' && feederConfig.getIni(iniText, sec, key)) continue;
         iniText = feederConfig.setIni(iniText, sec, key, val);

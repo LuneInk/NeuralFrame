@@ -51,7 +51,8 @@ function legacyFiles(dir, manifest) {
   const build = renodx ? MFG_UNLOCKERS.renodxAddon : MFG_UNLOCKERS.asiPlugin;
   const exe = journal.safePath(dir, manifest.game.exe);
   const plugin = path.relative(dir, path.join(path.dirname(exe), renodx ? build.fileName : 'OptiScaler/plugins/MFGUnlocker.asi'));
-  legacyFile(dir, manifest, files, plugin, [build.sha256, build.previousSha256], renodx ? 'addon' : 'optiscaler-plugin',
+  legacyFile(dir, manifest, files, plugin, [build.sha256, build.previousSha256,
+    ...(renodx ? [require('./renodx-mfg-release').addon.sha256] : [])], renodx ? 'addon' : 'optiscaler-plugin',
     latestComponentWrite(manifest, plugin));
   // Combined routes and pre-existing component deployments can own their own
   // FG provider. A classic MFG-only install has no other provider owner.

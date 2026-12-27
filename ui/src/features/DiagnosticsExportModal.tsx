@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefO
 import { ChevronDown, ChevronRight, FileText, RefreshCw, ShieldCheck, TriangleAlert } from "lucide-react";
 import { getBridge } from "../bridge";
 import { Loading, Modal } from "../components";
-import { errorText } from "../domain";
-import { t } from "../i18n";
+import { GlassButton } from "../components/GlassControls";
+import { errorText } from "../gameIdentity";
+import { t, tWithLiterals } from "../i18n";
 import {
   acceptDiagnosticsPreview,
   buildDiagnosticsPreviewArgs,
@@ -188,14 +189,14 @@ export function DiagnosticsExportModal({
       returnFocus={returnFocus}
       closeDisabled={saving}
       onClose={handleClose}
-      footer={
+      footer={dismiss =>
         <>
-          <button type="button" disabled={saving} onClick={handleClose}>
+          <GlassButton size="sm" disabled={saving} onClick={dismiss}>
             {t("取消")}
-          </button>
-          <button
-            type="button"
-            className="primary"
+          </GlassButton>
+          <GlassButton
+            size="sm"
+            variant="tinted"
             disabled={!canSubmit}
             onClick={() => void submit()}
           >
@@ -204,12 +205,12 @@ export function DiagnosticsExportModal({
               : mode === "share"
                 ? t("保存精简副本…")
                 : t("保存完整报告…")}
-          </button>
+          </GlassButton>
         </>
       }
     >
       <p className="diagnostics-export-lead">
-        {t("为 {0} 导出故障排查文件。默认生成适合公开分享的精简副本，如需原始日志可主动切换并确认来源后预览。", [gameName])}
+        {tWithLiterals("为 {0} 导出故障排查文件。默认生成适合公开分享的精简副本，如需原始日志可主动切换并确认来源后预览。", [gameName])}
       </p>
       <div
         className="diagnostics-mode-group"
@@ -264,26 +265,23 @@ export function DiagnosticsExportModal({
           <div className="diagnostics-preview-head">
             <strong>{t("精简分享内容预览")}</strong>
             <div className="diagnostics-preview-actions">
-              <button
-                type="button"
-                disabled={saving || currentPreview.status === "loading"}
+              <GlassButton
+                size="sm"
+                loading={currentPreview.status === "loading"}
+                disabled={saving}
+                icon={<RefreshCw size={13} />}
                 onClick={() => void loadPreview("share")}
               >
-                <RefreshCw
-                  size={13}
-                  className={currentPreview.status === "loading" ? "refresh-spinning" : undefined}
-                  aria-hidden="true"
-                />
                 {t("刷新预览")}
-              </button>
-              <button
-                type="button"
+              </GlassButton>
+              <GlassButton
+                size="sm"
+                icon={previewExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                 aria-expanded={previewExpanded}
                 onClick={() => setPreviewExpanded(open => !open)}
               >
-                {previewExpanded ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
                 {t(previewExpanded ? "收起内容" : "查看内容")}
-              </button>
+              </GlassButton>
             </div>
           </div>
           {previewExpanded && (
@@ -315,22 +313,22 @@ export function DiagnosticsExportModal({
               <div className="diagnostics-preview-head">
                 <strong>{t("完整诊断内容预览")}</strong>
                 <div className="diagnostics-preview-actions">
-                  <button
-                    type="button"
+                  <GlassButton
+                    size="sm"
+                    icon={<RefreshCw size={13} />}
                     disabled={saving}
                     onClick={() => void loadPreview("full")}
                   >
-                    <RefreshCw size={13} aria-hidden="true" />
                     {t("重新确认并预览")}
-                  </button>
-                  <button
-                    type="button"
+                  </GlassButton>
+                  <GlassButton
+                    size="sm"
+                    icon={previewExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                     aria-expanded={previewExpanded}
                     onClick={() => setPreviewExpanded(open => !open)}
                   >
-                    {previewExpanded ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
                     {t(previewExpanded ? "收起内容" : "查看内容")}
-                  </button>
+                  </GlassButton>
                 </div>
               </div>
               {previewExpanded && (
@@ -351,14 +349,14 @@ export function DiagnosticsExportModal({
                     : t("当前会话暂无额外活动记录；确认来源后将读取检测到的游戏与插件日志并在此预览。")}
                 </small>
               </div>
-              <button
-                type="button"
-                className="primary"
+              <GlassButton
+                size="sm"
+                variant="tinted"
                 disabled={saving || currentPreview.status === "loading"}
                 onClick={() => void loadPreview("full")}
               >
                 {currentPreview.status === "loading" ? t("正在确认并读取…") : t("确认来源并预览")}
-              </button>
+              </GlassButton>
             </div>
           )}
           {currentPreview.status === "loading" && (

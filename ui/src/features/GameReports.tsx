@@ -11,6 +11,7 @@ import {
   SunMedium,
 } from "lucide-react";
 import { t } from "../i18n";
+import { GlassButton } from "../components/GlassControls";
 import { motionEnabled } from "../motion";
 import { type diagnosticSummary, type graphicsBlockers, vramMeter } from "../diagnostics";
 import { formatForeignInstall } from "./GameSetup";
@@ -180,12 +181,12 @@ export function DiagnosticsPanel({
         </div>
         <div className="inline-actions">
           {!!(conflicts || errors) && (
-            <button type="button" className="diagnostic-jump" data-blocking={blockingConflict || undefined}
+            <GlassButton size="sm" variant={blockingConflict ? "danger" : "clear"} className="diagnostic-jump" data-blocking={blockingConflict || undefined}
+              icon={<ShieldAlert size={14} />}
               onClick={() => scrollToEvidence(blockingConflict)}>
-              <ShieldAlert size={14} aria-hidden="true"/>
               {blockers ? t("定位首个阻断冲突（{0} 项）", [blockers]) : t("查看 {0} 项冲突与异常", [conflicts + errors])}
               <ArrowRight size={13} aria-hidden="true"/>
-            </button>
+            </GlassButton>
           )}
           {(diagnostics.combinedBadge || blockingConflict || hasPreflightBlock || incompatible || awaitingEnvironment || failedEnvironment) && (
             <span className={`module-badge ${combinedTone}`}>
@@ -193,10 +194,9 @@ export function DiagnosticsPanel({
             </span>
           )}
           {onRefresh && (
-            <button type="button" disabled={busy} onClick={onRefresh}>
-              <RefreshCw size={15} className={busy ? "refresh-spinning" : undefined} />
+            <GlassButton size="sm" loading={busy} icon={<RefreshCw size={15} />} onClick={onRefresh}>
               {t("重新检查")}
-            </button>
+            </GlassButton>
           )}
         </div>
       </div>
@@ -301,9 +301,9 @@ export function DiagnosticsPanel({
             </p>
           </div>
           {onFixEarlyLoad && (
-            <button type="button" className="primary" disabled={busy} onClick={onFixEarlyLoad}>
+            <GlassButton size="sm" variant="tinted" disabled={busy} onClick={onFixEarlyLoad}>
               {t("提前加载插件")}
-            </button>
+            </GlassButton>
           )}
         </div>
       )}
@@ -383,10 +383,10 @@ export function DiagnosticsPanel({
               )}
               {check.message !== "尚无检查数据" && <small>{t(check.message)}</small>}
               {action && (
-                <button type="button" className="check-action-btn" onClick={action.onClick}>
+                <GlassButton size="sm" className="check-action-btn h-7! px-3! text-xs!" onClick={action.onClick}>
                   {action.label}
                   <ArrowRight size={12} aria-hidden="true" />
-                </button>
+                </GlassButton>
               )}
             </div>
           );

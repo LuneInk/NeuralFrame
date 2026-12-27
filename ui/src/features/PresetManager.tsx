@@ -1,11 +1,15 @@
+import { TextField } from "../TextFields";
 import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {Download,Save,Trash2,Upload} from "lucide-react";
 import {Empty, Modal} from "../components";
+import {GlassButton} from "../components/GlassControls";
 import {getBridge} from "../bridge";
 import {dateTime,t,tWithLiterals} from "../i18n";
-import {errorText,gameRouteLabels} from "../domain";
+import { errorText, gameRouteLabels, sameExecutable } from "../gameIdentity";
+import {pluginPreset, type PluginSource} from "./pluginPreset";
+import {PluginSettingsDetails} from "./PluginSettingsDetails";
 import {readPresets, savePresets} from "../presetStorage";
-import type {GamePreset, Library, MessageFn} from "../types";
+import type {GamePreset, GraphicsRouteSettings, Library, MessageFn} from "../types";
 import {createPreset,parsePreset,presetMatches,type PresetBuild} from "../../../src/core/preset-contract.js";
 import {comparePreset,describeBuilds,type BuildDifference} from "../../../src/core/preset-builds.js";
 import {CANDIDATE_PREFIX,LATEST_OPTION_VALUE,PACK_PREFIX} from "../../../src/shared/game-version-policy.js";
@@ -40,9 +44,12 @@ function BuildCell({build}:{build?:PresetBuild}) {
 }
 
 function PresetReview({preset,rows,library}:{preset:GamePreset;rows:BuildDifference[];library?:Library}) {
+  const graphics = preset.settings.graphics as GraphicsRouteSettings | undefined;
   return <section className="preset-review">
     <h3>{preset.name}</h3>
     <p>{t(gameRouteLabels[preset.route]||preset.route)} · {dateTime(preset.createdAt)}</p>
+    {graphics?.pluginSettings && <PluginSettingsDetails values={graphics.pluginSettings}
+      entry={graphics.hostEntry} title="预设中的插件设置"/>}
     {rows.length ? <>
       <table>
         <thead><tr><th scope="col">{t("组件")}</th><th scope="col">{t("预设指定")}</th>
@@ -60,9 +67,9 @@ function PresetReview({preset,rows,library}:{preset:GamePreset;rows:BuildDiffere
   </section>;
 }
 
-export function PresetManager({dir,gameName,route,current,gameManaged,library,catalogError,retryCatalog,onApply,onUndoComponents,onClose,message}:{
+export function PresetManager({dir,gameName,route,current,gameManaged,pluginSource,library,catalogError,retryCatalog,onApply,onUndoComponents,onClose,message}:{
   dir:string;gameName:string;route:string;current:Record<string,unknown>;
-  gameManaged:boolean;
+  gameManaged:boolean;pluginSource?:PluginSource;
   library?:Library;catalogError?:string;retryCatalog:()=>void;
   onApply:(settings:Record<string,unknown>,name:string,pinnedModelPackage?:string)=>void;onUndoComponents:(id:string)=>void;onClose:()=>void;message:MessageFn;
 }){
@@ -119,14 +126,26 @@ export function PresetManager({dir,gameName,route,current,gameManaged,library,ca
   };
   const hasPendingVersion = Object.values((current.components || {}) as Record<string,string>).some(value =>
     value === LATEST_OPTION_VALUE || value.startsWith(CANDIDATE_PREFIX) || value.startsWith(PACK_PREFIX));
-  const save=()=>{
+  const save=async()=>{
+    if (!selected || busy || !name.trim() || hasPendingVersion) return;
+    setBusy(true);
     try{
-      if (!selected || busy || !name.trim() || hasPendingVersion) return;
+      const settings = {...current};
+      if (pluginSource) {
+        const {installed,draft} = pluginSource;
+        const fresh = await getBridge().enhancedStatus(dir);
+        const actual = fresh.graphicsRoute;
+        if (!fresh.ok || !actual?.filesPresent || actual.error || !actual.pluginSettings ||
+            actual.route !== installed.route || !sameExecutable(actual.exePath,installed.exePath) ||
+            actual.providerVersion !== installed.providerVersion || actual.useOptiScaler !== installed.useOptiScaler)
+          throw Error(t(actual?.error || "无法确认游戏内设置，请退出游戏并重新读取。"));
+        settings.graphics = pluginPreset(actual,draft,actual.route === "mfg-scene-feed");
+      }
       const components=Object.fromEntries(Object.entries({...selected,...current.components as Record<string,string>}).filter(([,value])=>value));
-      const preset=describeBuilds(createPreset({name,gameName,route,settings:{...current,components,componentsComplete:true}}),library);
+      const preset=describeBuilds(createPreset({name,gameName,route,settings:{...settings,components,componentsComplete:true}}),library);
       if (!hasSettings(preset.settings)) throw Error(t("此路线当前没有可保存的桌面参数"));
       store(previous=>[{...preset,id:crypto.randomUUID()},...previous]);setName("");message(t("预设已保存"), "ok");
-    }catch(error){message(errorText(error), "error");}
+    }catch(error){message(errorText(error), "error");}finally{setBusy(false);}
   };
   const apply=(preset:GamePreset)=>{
     if (!presetMatches(preset,route,gameName) || !hasSettings(preset.settings)) return;
@@ -180,42 +199,43 @@ export function PresetManager({dir,gameName,route,current,gameManaged,library,ca
       } catch (error) {setImportError(errorText(error));}
     };
     return <Modal title={t(importing?"导入前核对":"载入草稿前核对")} onClose={cancel} className="preset-review-dialog"
-      footer={<>
-        <button type="button" ref={reviewCancel} onClick={cancel}>{t("取消")}</button>
-        <button type="button" className="primary" disabled={blocked} onClick={confirm}>
+      footer={dismiss => <>
+        <GlassButton size="sm" ref={reviewCancel} onClick={dismiss}>{t("取消")}</GlassButton>
+        <GlassButton size="sm" variant="tinted" disabled={blocked} onClick={confirm}>
           {t(importing?"仅导入预设":"载入草稿")}
-        </button>
+        </GlassButton>
       </>}>
       <PresetReview preset={review.preset} rows={rows} library={library}/>
       {blocked && <p className="error" role="alert">{t("同一包的文件指纹已变化，请先核对本机组件。")}</p>}
       {importError && <p className="error" role="alert">{t(importError)}</p>}
       {!library && !!rows.length && <p className="footnote" role="status">
-        {catalogError || t("正在读取组件…")} {catalogError && <button type="button" onClick={retryCatalog}>{t("重试")}</button>}
+        {catalogError || t("正在读取组件…")} {catalogError && <GlassButton size="sm" onClick={retryCatalog}>{t("重试")}</GlassButton>}
       </p>}
       <p className="footnote">{t(importing?"导入只保存到本地预设列表，不会修改草稿。":"载入后仍需检查变更预览，确认后才会写入游戏。")}</p>
     </Modal>;
   }
   return <Modal title={t("本地配置预设")} onClose={onClose} closeDisabled={busy}
-    onCancel={confirmingId !== null ? cancelConfirm : () => { if (!busy) onClose(); }} footer={<>
-    <button type="button" ref={importButton} disabled={busy} onClick={()=>void importPreset()}><Upload size={14} aria-hidden="true"/>{t("导入预设")}</button>
-    <button type="button" disabled={busy} onClick={onClose}>{t("关闭")}</button>
+    onCancel={confirmingId !== null ? cancelConfirm : undefined} footer={dismiss => <>
+    <GlassButton size="sm" ref={importButton} icon={<Upload size={14} />} disabled={busy} onClick={()=>void importPreset()}>{t("导入预设")}</GlassButton>
+    <GlassButton size="sm" disabled={busy} onClick={dismiss}>{t("关闭")}</GlassButton>
   </>}>
     <form className="preset-create" onSubmit={event=>{event.preventDefault();save();}}>
       <label>
         <span>{t("预设名称")}</span>
-        <input ref={nameInput} className="text-field" value={name} maxLength={80} placeholder={t("例如：画质优先、低延迟")} onChange={event=>setName(event.target.value)}/>
+        <TextField ref={nameInput} value={name} maxLength={80} placeholder={t("例如：画质优先、低延迟")} onValueChange={setName}/>
       </label>
-      <button type="submit" className="primary" disabled={!name.trim()||busy||!selected||hasPendingVersion}><Save size={14} aria-hidden="true"/>{t("保存当前配置")}</button>
+      <GlassButton size="sm" type="submit" variant="tinted" icon={<Save size={14} />} disabled={!name.trim()||busy||!selected||hasPendingVersion}>{t("保存当前配置")}</GlassButton>
     </form>
     {hasPendingVersion&&<p className="footnote">{t("预设会记录具体的组件版本。请先应用当前版本选择，或改选已缓存的固定版本再保存预设。")}</p>}
     {importError&&<p className="error preset-import-error" role="alert">{t(importError)}</p>}
     {importRoute&&<p className="footnote">{t("导入的预设属于「{0}」，当前路线为「{1}」。",[t(gameRouteLabels[importRoute]||importRoute),t(gameRouteLabels[route]||route)])}</p>}
     <p className="footnote">{t("应用预设只修改未提交的草稿，仍需经过变更预览。导出不包含游戏路径、令牌或本机诊断开关。")}</p>
-    {gameManaged&&<p className="footnote">{t("当前补帧模式由游戏菜单管理。预设仅保存可在桌面应用的参数和组件选择。")}</p>}
-    {loadError&&<p className="error" role="alert">{t(loadError)} <button type="button" onClick={()=>setLoadRev(v=>v+1)}>{t("重试")}</button></p>}
+    {pluginSource?<p className="footnote">{t("保存时会重新读取游戏内设置并合并当前草稿。菜单语言、热键和自定义路径仅保留在本机。")}</p>
+      :gameManaged&&<p className="footnote">{t("当前补帧模式由游戏菜单管理。预设仅保存可在桌面应用的参数和组件选择。")}</p>}
+    {loadError&&<p className="error" role="alert">{t(loadError)} <GlassButton size="sm" onClick={()=>setLoadRev(v=>v+1)}>{t("重试")}</GlassButton></p>}
     {rollback && <div className="preset-row preset-rollback">
       <div><strong>{t("上次预设的组件变更")}</strong><small>{tWithLiterals("{0} · 已替换 {1} 个组件文件",[rollback.name,rollback.files])}</small></div>
-      <button type="button" disabled={busy} onClick={()=>onUndoComponents(rollback.id)}>{t("预览撤销组件变更")}</button>
+      <GlassButton size="sm" disabled={busy} onClick={()=>onUndoComponents(rollback.id)}>{t("预览撤销组件变更")}</GlassButton>
     </div>}
     {presets.length?<div className="preset-list">{presets.map(preset=>{
       const compatible=presetMatches(preset,route,gameName);
@@ -224,26 +244,26 @@ export function PresetManager({dir,gameName,route,current,gameManaged,library,ca
       <div><strong>{preset.name}</strong><small>{dateTime(preset.createdAt)} · {t(gameRouteLabels[preset.route]||preset.route)}</small>{reason&&<small className="preset-reason">{t(reason)}</small>}</div>
       <div className="inline-actions">
         {confirmingId===preset.id ? <>
-          <button type="button" className="danger" disabled={busy} onClick={()=>{try{store(previous=>previous.filter(row=>row?.id!==preset.id));setConfirmingId(null);message(t("预设已删除"), "ok");nameInput.current?.focus();}catch(error){message(errorText(error), "error");}}}>{t("确认删除")}</button>
-          <button ref={cancelButton} type="button" disabled={busy} onClick={cancelConfirm}>{t("取消")}</button>
+          <GlassButton size="sm" variant="danger" disabled={busy} onClick={()=>{try{store(previous=>previous.filter(row=>row?.id!==preset.id));setConfirmingId(null);message(t("预设已删除"), "ok");nameInput.current?.focus();}catch(error){message(errorText(error), "error");}}}>{t("确认删除")}</GlassButton>
+          <GlassButton size="sm" ref={cancelButton} disabled={busy} onClick={cancelConfirm}>{t("取消")}</GlassButton>
         </> : <>
-          <button type="button" ref={button=>{
+          <GlassButton size="sm" ref={button=>{
             if(button && returnToApply.current===preset.id) {
               returnToApply.current=null;
               button.focus();
             }
           }} disabled={busy||!!reason||(!!preset.settings.componentsComplete&&!selected)}
             onClick={()=>{setImportError("");setConfirmingId(null);
-              if (comparePreset(preset,library,effective).length) setReview({mode:"apply",preset});
+              if ((preset.settings.graphics as GraphicsRouteSettings | undefined)?.pluginSettings || comparePreset(preset,library,effective).length) setReview({mode:"apply",preset});
               else apply(preset);
-            }}>{t("应用")}</button>
-          <button type="button" className="icon-button" disabled={busy} data-tooltip={t("安全导出")} aria-label={tWithLiterals("导出预设 {0}",[preset.name])} onClick={()=>void exportPreset(preset)}><Download size={14} aria-hidden="true"/></button>
-          <button ref={button=>{
+            }}>{t("应用")}</GlassButton>
+          <GlassButton size="sm" className="w-8! px-0!" disabled={busy} data-tooltip={t("安全导出")} aria-label={tWithLiterals("导出预设 {0}",[preset.name])} onClick={()=>void exportPreset(preset)}><Download size={14} aria-hidden="true"/></GlassButton>
+          <GlassButton size="sm" variant="danger" className="w-8! px-0!" ref={button=>{
             if (button && returnFocusId.current===preset.id) {
               returnFocusId.current=null;
               button.focus();
             }
-          }} type="button" className="icon-button danger" disabled={busy} data-tooltip={t("删除")} aria-label={tWithLiterals("删除预设 {0}",[preset.name])} onClick={()=>setConfirmingId(preset.id)}><Trash2 size={14} aria-hidden="true"/></button>
+          }} disabled={busy} data-tooltip={t("删除")} aria-label={tWithLiterals("删除预设 {0}",[preset.name])} onClick={()=>setConfirmingId(preset.id)}><Trash2 size={14} aria-hidden="true"/></GlassButton>
         </>}
       </div>
     </article>;})}</div>:<Empty>{t("当前游戏还没有本地预设。")}</Empty>}

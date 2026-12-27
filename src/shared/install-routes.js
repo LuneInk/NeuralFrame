@@ -55,10 +55,16 @@
     if (target.hasXeMfgDlssSrDx12 || target.hasXeMfgDlssRrDx12 || target.hasXeMfgDlssFgDx12 || target.hasXeMfgDx12Upscaler) return null;
     return '独立 XeMFG 需要游戏提供 DLSS-G、DLSS 超分或光线重建、XeSS 超分或 FSR 3.1 及更新版本的超分输入。';
   }
+  function hasVulkanHostEntry(target) {
+    return target.xeMfgOptiHost === 'dx12-vulkan' || (target.sceneFeedHost && target.xeMfgVulkanUpgrade);
+  }
   function xemfgOptiReason(target) {
     const issue = xeMfgTargetIssue(target);
     if (issue) return issue;
-    if (!target.xeMfgOptiHost || (target.api === 'vulkan' && target.xeMfgOptiHost !== 'dx12-vulkan'))
+    // A clean target can receive the matched host on explicit plugin selection.
+    // A partial or unrecognized install is never treated as an empty directory.
+    const clean = !target.xeMfgOptiHost && target.hasOptiScalerConfig === false && !target.optiFgHost;
+    if (!clean && (!target.xeMfgOptiHost || (target.api === 'vulkan' && !hasVulkanHostEntry(target))))
       return 'XeMFG 插件需要与当前图形 API 兼容的 OptiScaler 10 宿主及 Intel 配套运行库。';
     if (target.api === 'vulkan' ? target.hasXeMfgDlssSrVk || target.hasXeMfgVkUpscaler
       : target.hasXeMfgDlssSrDx12 || target.hasXeMfgDx12Upscaler) return null;
@@ -147,29 +153,44 @@
   }
   function sceneFeedReason(target) {
     if (target?.antiCheatWarning || target?.launcherProtected) return 'MFG 场景输入不支持带反作弊或启动器保护的游戏。';
-    if (!target || target.bitness !== 64 || target.emulator || target.api !== 'dxgi' ||
-        !['DirectX 11', 'DirectX 12'].includes(target.apiLabel))
-      return 'MFG 场景输入仅支持 64 位 DirectX 11 或 DirectX 12 游戏。';
-    if (target.hasNativeDlss !== false || target.hasNativeDlssFg !== false || target.hasGameStreamlineFg !== false)
-      return target.hasNativeDlss || target.hasNativeDlssFg || target.hasGameStreamlineFg
+    const vulkan = target?.api === 'vulkan';
+    if (!target || target.bitness !== 64 || target.emulator ||
+        !(vulkan || (target.api === 'dxgi' && ['DirectX 11', 'DirectX 12'].includes(target.apiLabel))))
+      return 'MFG 场景输入仅支持 64 位 DirectX 11、DirectX 12 或 Vulkan 游戏。';
+    // Vulkan keeps the game's upscaler. Only the native frame generator precludes the feed.
+    if ((target.hasNativeDlss !== false && !(vulkan && target.hasNativeDlss === true)) ||
+        target.hasNativeDlssFg !== false || target.hasGameStreamlineFg !== false)
+      return (!vulkan && target.hasNativeDlss) || target.hasNativeDlssFg || target.hasGameStreamlineFg
         ? '已检测到原生 DLSS / DLSS-G，不需要场景输入；请使用常规路线。'
         : 'DLSS 文件检查尚未完成，无法启用场景输入。';
-    if (target.hasOptiScalerConfig || target.optiFgHost || target.xeMfgOptiHost)
+    if (vulkan && target.sceneFeedHost && target.xeMfgOptiHost && !hasVulkanHostEntry(target))
+      return '当前 Vulkan 程序没有可核验的 OptiScaler 加载入口，请先在原工具中核对宿主位置。';
+    if ((target.hasOptiScalerConfig || target.optiFgHost || target.xeMfgOptiHost) && !target.sceneFeedHost)
       return '游戏已有 OptiScaler 宿主或配置，与独立场景输入冲突。';
     return null;
   }
-  const componentRoutes = ['anr', 'anr-addon', 'sm86', 'sm86-delta', 'xemfg', 'xemfg-optiscaler', 'optifg', 'mfg-scene-feed'];
-  const optInOnlyRoutes = new Set(['mfg-scene-feed']);
+  function renoMfgReason(target) {
+    if (target?.antiCheatWarning || target?.launcherProtected) return 'RenoDX 独立版不支持带反作弊或启动器保护的游戏。';
+    if (!target || target.emulator || target.bitness !== 64 ||
+        !(target.api === 'vulkan' || (target.api === 'dxgi' && ['DirectX 11','DirectX 12'].includes(target.apiLabel))))
+      return 'RenoDX 独立版仅支持 64 位 DirectX 11、DirectX 12 或 Vulkan 游戏。';
+    if (target.hasOptiScalerConfig || target.optiFgHost || target.xeMfgOptiHost)
+      return 'RenoDX 独立版与 OptiScaler 冲突，请先卸载现有宿主。';
+    return null;
+  }
+  const componentRoutes = ['anr', 'anr-addon', 'sm86', 'sm86-delta', 'xemfg', 'xemfg-optiscaler', 'optifg', 'mfg-scene-feed', 'mfg-renodx-standalone'];
+  const optInOnlyRoutes = new Set(['mfg-scene-feed','mfg-renodx-standalone']);
   function overlayRoutes(target) {
     return target?.bitness === 64 && target.api === 'dxgi' && target.apiLabel !== 'DirectX 10' ? ['native', 'feeder'] : [];
   }
   function preferredAvailableRoute(routes, preferred) {
     const autoSelectable = routes.filter(route => !optInOnlyRoutes.has(route));
     if (preferred && autoSelectable.includes(preferred)) return preferred;
-    return ['xemfg-optiscaler', 'optifg', 'xemfg', 'anr'].find(route => autoSelectable.includes(route)) || autoSelectable[0] || '';
+    // When both are offered there is no installed host. Keep standalone first.
+    return ['xemfg', 'xemfg-optiscaler', 'optifg', 'anr'].find(route => autoSelectable.includes(route)) || autoSelectable[0] || '';
   }
   const fallbackReasons = {
-    'xemfg-optiscaler':'已识别 OptiScaler 10 宿主和可用的超分输入。',
+    'xemfg-optiscaler':'检测到可用的超分输入，可使用配套 OptiScaler 宿主。',
     optifg:'已识别 OptiScaler 宿主、FSR 帧生成运行库和可用的超分输入。',
     xemfg:'当前渲染 API 和游戏输入满足独立 XeMFG 的要求。',
     anr:'已检测到原生 DLSS 帧生成输入，可用于 ANR FG。'
@@ -180,14 +201,14 @@
     return {route,reason:(route === preferred && reason) || fallbackReasons[route] || '此方案可用于当前程序和渲染 API。'};
   }
   function platformAllowsRoute(linux, api, route) {
-    return !linux || api !== 'vulkan' || route === 'xemfg' || route === 'xemfg-optiscaler';
+    return !linux || api !== 'vulkan' || route === 'xemfg' || route === 'xemfg-optiscaler' || route === 'mfg-scene-feed' || route === 'mfg-renodx-standalone';
   }
   function vulkanSwitchIssue(installedApi, target) {
     return installedApi && target?.api && !target.launcherProtected && installedApi !== target.api &&
       (installedApi === 'vulkan' || target.api === 'vulkan')
       ? '请先在更多操作中卸载并恢复原始文件，再切换 Vulkan 渲染 API。' : null;
   }
-  function sceneFeedGpuPlan(gpu) {
+  function sceneFeedGpuPlan(gpu, {vulkan = false, hosted = false} = {}) {
     const rawName = String(gpu?.name || '').replace(/\((?:TM|R)\)|[™®]/gi, ' ').replace(/\s+/g, ' ').trim();
     const nvidiaPresent = gpu?.nvidiaPresent;
     if (!rawName) {
@@ -230,6 +251,8 @@
       if (nvidiaPresent !== false) {
         return { vendor: null, reason: '未能确认非 NVIDIA 显卡检测状态，请先完成硬件检测后再应用 XeMFG 场景输入。' };
       }
+      // 1.8.1 supports Arc via the OptiScaler provider, not the standalone Vulkan swapchain.
+      if (vulkan && isIntelName && !hosted) return {vendor:'xemfg',reason:'Intel Arc 的 Vulkan 场景输入需要勾选「使用 OptiScaler 插件模式」。此路径为实验性功能。'};
       return { vendor: 'xemfg', reason: null };
     }
     return { vendor: null, reason: '未能确认此显卡是否支持 MFG 场景输入（需 NVIDIA RTX 20–50、AMD Radeon 或 Intel Arc 显卡）。' };
@@ -237,6 +260,8 @@
   function routeGpuReason(route, gpu) {
     if (!gpu) return null;
     if (route === 'mfg-scene-feed') return sceneFeedGpuPlan(gpu).reason;
+    if (route === 'mfg-renodx-standalone' && (gpu.nvidiaPresent === false || !/\bRTX\s*(?:20|30|40|50)\d{2}/i.test(gpu.name || '')))
+      return 'RenoDX 独立版需要 NVIDIA GeForce RTX 20–50 系列显卡。';
     if (route === 'anr' || route === 'anr-addon') return anrGpuReason(gpu?.name);
     if (route === 'encore' && (gpu.nvidiaPresent === false || !/\bRTX\s*(?:20|30|40|50)\d{2}(?:\b|(?=Ti\b|Super\b|D\b))/i.test(gpu.name || '')))
       return 'Encore 首批适配需要识别到 NVIDIA RTX 20 / 30 / 40 / 50 显卡。';
@@ -307,10 +332,11 @@
         available.push('sm86-delta');
     }
     if (!sceneFeedReason(target)) available.push('mfg-scene-feed');
+    if (!renoMfgReason(target)) available.push('mfg-renodx-standalone');
     return available;
   }
-  const graphicsRouteReasons = Object.freeze({xemfg:xemfgReason, 'xemfg-optiscaler':xemfgOptiReason, optifg:optiFgReason, 'mfg-scene-feed':sceneFeedReason});
-  const api = { routesFor, recommendedRoute, routeRecommendation, preferredAvailableRoute, availableRecommendation, overlayRoutes, sceneFeedGpuPlan, routeGpuReason, platformAllowsRoute, vulkanSwitchIssue, nativeDlssPresent, nativeUpscalerPresent, nativeXeMfgDx12UpscalerPresent, nativeXeMfgVkUpscalerPresent, nativeFgPresent, encoreReason, optiReason, xemfgReason, xemfgOptiReason, optiFgReason, sceneFeedReason, graphicsRouteReasons, anrGpuReason, anrNeuralReason, afmfDriverMode, componentRoutes, componentRoutesFor, supportsPerformanceMonitor, supportsMfg, standaloneTargetIssue };
+  const graphicsRouteReasons = Object.freeze({xemfg:xemfgReason, 'xemfg-optiscaler':xemfgOptiReason, optifg:optiFgReason, 'mfg-scene-feed':sceneFeedReason, 'mfg-renodx-standalone':renoMfgReason});
+  const api = { routesFor, recommendedRoute, routeRecommendation, preferredAvailableRoute, availableRecommendation, overlayRoutes, sceneFeedGpuPlan, routeGpuReason, platformAllowsRoute, vulkanSwitchIssue, nativeDlssPresent, nativeUpscalerPresent, nativeXeMfgDx12UpscalerPresent, nativeXeMfgVkUpscalerPresent, nativeFgPresent, encoreReason, optiReason, xemfgReason, xemfgOptiReason, optiFgReason, sceneFeedReason, renoMfgReason, graphicsRouteReasons, anrGpuReason, anrNeuralReason, afmfDriverMode, componentRoutes, componentRoutesFor, supportsPerformanceMonitor, supportsMfg, standaloneTargetIssue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.installRoutes = api;
 })(typeof window !== 'undefined' ? window : globalThis);

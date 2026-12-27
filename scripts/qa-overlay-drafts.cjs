@@ -52,7 +52,10 @@ async function verifyNativeSurface() {
  for(const scenario of selected.length ? selected : scenarios){
   const navigation=scenario==='installation navigation and English tabs';
   const previewUx=scenario==='preview jump, 1:1 layout and theme feedback';
-  const { app, close } = await launchFixture(navigation ? {env:{NEURALFRAME_QA_PAUSE_LIBRARY:'1'}} : {});
+  const { app, close } = await launchFixture({env:{
+    ...(navigation && {NEURALFRAME_QA_PAUSE_LIBRARY:'1'}),
+    ...((navigation || previewUx) && {NEURALFRAME_QA_SANDBOXED_PREVIEW:'1'}),
+  }});
   try{
    const page=await app.firstWindow();page.setDefaultTimeout(12000);
    await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].show());
@@ -60,10 +63,10 @@ async function verifyNativeSurface() {
    const nav=page.getByRole('navigation');
    if (scenario==='repair damaged preferences') {
     await page.evaluate(()=>window.qa.damageOverlayPreferences());
-    await nav.getByRole('button',{name:'叠加层',exact:true}).click();
+    await nav.getByRole('tab',{name:'叠加层',exact:true}).click();
     await expect(page.getByText('叠加层设置文件已损坏。')).toBeVisible();
     await page.getByRole('button',{name:'恢复默认设置',exact:true}).click();
-    await expect(page.getByRole('button',{name:'蔚蓝',exact:true})).toBeEnabled();
+    await expect(page.getByRole('radio',{name:'蔚蓝',exact:true})).toBeEnabled();
     await expect(page.getByRole('button',{name:'恢复默认设置',exact:true})).toHaveCount(0);
     assert.deepEqual((await page.evaluate(()=>window.qa.audit())).overlaySaves,[{}]);
     console.log('PASS:',scenario);continue;
@@ -77,10 +80,10 @@ async function verifyNativeSurface() {
       directory,id:'overlay-'+i,name:'F8',overlayId:'builtin',architecture:64,sha256:'a'.repeat(64),file:directory+'/overlay.addon64'})));
      window.qa.finishLibrary();
     });
-    await nav.getByRole('button',{name:'设置',exact:true}).click();
+    await nav.getByRole('tab',{name:'设置',exact:true}).click();
     await page.getByRole('combobox',{name:'语言',exact:true}).click();
     await page.getByRole('option',{name:'English',exact:true}).click();
-    const open=()=>nav.getByRole('button',{name:'Overlay',exact:true}).click();
+    const open=()=>nav.getByRole('tab',{name:'Overlay',exact:true}).click();
     await open();
     await page.getByRole('button',{name:'Interactive preview',exact:true}).click();
     const frame=page.frameLocator('iframe[src$="overlay-preview.html"]');
@@ -111,14 +114,14 @@ async function verifyNativeSurface() {
     await open();await jump(2).click();await expect(page.locator('.game-identity h1')).toHaveText('Parent game');
     console.log('PASS:',scenario);continue;
    }
-   await nav.getByRole('button',{name:'叠加层',exact:true}).click();
-   const panel=page.locator('.overlay-page'),themes=panel.getByRole('group',{name:'主题配色'});
-   const blue=themes.getByRole('button',{name:'蔚蓝',exact:true});
-   const teal=themes.getByRole('button',{name:'青碧',exact:true});
+   await nav.getByRole('tab',{name:'叠加层',exact:true}).click();
+   const panel=page.locator('.overlay-page'),themes=panel.getByRole('radiogroup',{name:'主题配色'});
+   const blue=themes.getByRole('radio',{name:'蔚蓝',exact:true});
+   const teal=themes.getByRole('radio',{name:'青碧',exact:true});
    await blue.waitFor();
    const revisit=async()=>{
-    await nav.getByRole('button',{name:'设置',exact:true}).click();
-    await nav.getByRole('button',{name:'叠加层',exact:true}).click();
+    await nav.getByRole('tab',{name:'设置',exact:true}).click();
+    await nav.getByRole('tab',{name:'叠加层',exact:true}).click();
    };
    if(previewUx){
     await expect(panel.locator('.overlay-jump-preview')).toHaveCount(0);
@@ -127,10 +130,12 @@ async function verifyNativeSurface() {
     const switchesBefore=await panel.evaluate(root=>Array.from(root.querySelectorAll('[role="switch"]')).map(el=>el.getAttribute('aria-checked')));
     await openPreviewBtn.click();
     const modal=page.locator('.overlay-preview-modal');
-    const modalThemes=modal.getByRole('group',{name:'预览主题配色'});
+    const modalThemes=modal.getByRole('radiogroup',{name:'预览主题配色'});
     const iframeEl=modal.locator('iframe[src$="overlay-preview.html"]');
     const frame=page.frameLocator('iframe[src$="overlay-preview.html"]');
     await frame.locator('#panel').waitFor();
+    await expect(iframeEl).toHaveAttribute('sandbox','allow-scripts');
+    assert.deepEqual(await frame.locator('#panel').evaluate(()=>[window.origin,typeof window.lab]),['null','undefined']);
     await expect(modal.locator('.overlay-preview-note')).toHaveText('修改仅在预览内生效');
     await expect(frame.locator('.ol-prototype')).toBeHidden();
     await expect(frame.locator('.ol-status-strip')).toBeHidden();
@@ -214,7 +219,7 @@ async function verifyNativeSurface() {
     assert.ok(wide.headerHeight>=50&&wide.headerHeight<=54,'in-game 52px header height must stay intact');
     assert.ok(wide.rangeWidth>=100&&wide.numWidth>=48,'1100x760 slider and numeric input must stay usable');
     if(output) await modal.screenshot({path:path.join(output,'overlay-appearance-1100.png')});
-    await modalThemes.getByRole('button',{name:'蔚蓝',exact:true}).click();
+    await modalThemes.getByRole('radio',{name:'蔚蓝',exact:true}).click();
     await expect(frame.locator('#panel')).toHaveAttribute('data-overlay-theme','blue');
     await resize(960,700);
     const narrow=await inspectFrame();
@@ -250,7 +255,7 @@ async function verifyNativeSurface() {
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();
     for (const [name,theme] of [['青碧','teal'],['紫晶','purple'],['自定义','custom']]) {
-     await modalThemes.getByRole('button',{name,exact:true}).click();
+     await modalThemes.getByRole('radio',{name,exact:true}).click();
      await expect(frame.locator('#panel')).toHaveAttribute('data-overlay-theme',theme);
      const accent=theme==='purple'?'#a78bfa':theme==='teal'?'#4fd1c5':await modal.getByLabel('强调色',{exact:true}).inputValue();
      const rgb='rgb('+[1,3,5].map(i=>parseInt(accent.slice(i,i+2),16)).join(', ')+')';
@@ -262,7 +267,7 @@ async function verifyNativeSurface() {
      await last.press('Escape');
      await expect(trigger).toBeFocused();
     }
-    await modalThemes.getByRole('button',{name:'青碧',exact:true}).click();
+    await modalThemes.getByRole('radio',{name:'青碧',exact:true}).click();
     assert.equal((await page.evaluate(()=>window.qa.audit())).overlaySaves?.length||0,0,'Previewing themes must not write appearance settings');
     await page.evaluate(()=>{document.documentElement.dataset.safeGraphics='true';});
     await expect(frame.locator('html')).toHaveAttribute('data-safe-graphics','true');
@@ -284,13 +289,13 @@ async function verifyNativeSurface() {
     await page.keyboard.press('Escape');
     await modal.getByRole('button',{name:'关闭预览',exact:true}).click();
     await expect(modal).toHaveCount(0);
-    assert.equal(await teal.getAttribute('aria-pressed'),'true','Closing preview modal must preserve unsaved appearance draft');
+    assert.equal(await teal.getAttribute('aria-checked'),'true','Closing preview modal must preserve unsaved appearance draft');
     assert.equal(await panel.getByRole('button',{name:'应用外观',exact:true}).isEnabled(),true,'Closing preview modal must keep apply enabled for unsaved draft');
     const switchesAfter=await panel.evaluate(root=>Array.from(root.querySelectorAll('[role="switch"]')).map(el=>el.getAttribute('aria-checked')));
     assert.deepEqual(switchesAfter,switchesBefore,'Previewing must not alter F7 monitor switches');
     console.log('METRICS:',JSON.stringify({wide,narrow,blueHover,blueSelected,safeMotion,desktopSafeMotion}));
    }else if(scenario==='partial save and reconnect'){
-    await themes.getByRole('button',{name:'自定义',exact:true}).click();
+    await themes.getByRole('radio',{name:'自定义',exact:true}).click();
     const name=panel.getByRole('textbox',{name:'主题名称',exact:true});
     await name.fill('Local draft');
     await panel.locator('.overlay-hotkey-trigger').click();
@@ -330,24 +335,24 @@ async function verifyNativeSurface() {
      await select();
      await page.evaluate(()=>window.qa.setOverlayPreferences({theme:'purple'}));
      await revisit();
-     await page.waitForFunction(()=>document.querySelector('.overlay-theme-options button[aria-pressed="true"]')?.textContent==='紫晶');
+     await expect(themes.getByRole('radio',{name:'紫晶',exact:true})).toBeChecked();
      assert.equal(await panel.getByRole('button',{name:'应用外观',exact:true}).isEnabled(),false,'A clean selection must not become an artificial draft');
      assert.equal((await page.evaluate(()=>window.qa.audit())).overlaySaves?.length||0,0,'Refreshing external preferences never writes them back');
      await page.evaluate(()=>window.qa.setOverlayPreferences({theme:'blue'}));await revisit();
-     await page.waitForFunction(()=>document.querySelector('.overlay-theme-options button[aria-pressed="true"]')?.textContent==='蔚蓝');
+     await expect(themes.getByRole('radio',{name:'蔚蓝',exact:true})).toBeChecked();
     }
     await teal.click();
     await page.evaluate(()=>window.qa.setOverlayPreferences({theme:'purple'}));await revisit();
-    assert.equal(await teal.getAttribute('aria-pressed'),'true','A real unsaved draft survives an external change');
+    assert.equal(await teal.getAttribute('aria-checked'),'true','A real unsaved draft survives an external change');
     await page.evaluate(()=>window.qa.setOverlayPreferences({theme:'teal'}));await revisit();
-    await page.waitForFunction(()=>document.querySelector('.overlay-theme-options button[aria-pressed="true"]')?.textContent==='青碧');
+    await expect(themes.getByRole('radio',{name:'青碧',exact:true})).toBeChecked();
     await page.evaluate(()=>window.qa.setOverlayPreferences({theme:'purple'}));await revisit();
-    await page.waitForFunction(()=>document.querySelector('.overlay-theme-options button[aria-pressed="true"]')?.textContent==='紫晶');
+    await expect(themes.getByRole('radio',{name:'紫晶',exact:true})).toBeChecked();
     assert.equal(await panel.getByRole('button',{name:'应用外观',exact:true}).isEnabled(),false,'A draft matching externally saved settings must release its snapshot');
    }else{
     const saved=scenario==='invalid custom switch'?{name:'Saved custom',accent:'#ab7733'}:null;
     await page.evaluate(custom=>window.qa.setOverlayPreferences({theme:custom?'custom':'blue',custom}),saved);await revisit();
-    if(!saved)await themes.getByRole('button',{name:'自定义',exact:true}).click();
+    if(!saved)await themes.getByRole('radio',{name:'自定义',exact:true}).click();
     const name=panel.getByRole('textbox',{name:'主题名称',exact:true});await name.fill(' ');
     await teal.click();
     await panel.getByRole('button',{name:'应用外观',exact:true}).click();

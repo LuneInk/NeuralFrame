@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChevronRight, ExternalLink, ShieldAlert } from "lucide-react";
 import { getBridge } from "../bridge";
+import { GlassButton } from "../components/GlassControls";
 import type { graphicsBlockers } from "../diagnostics";
 import { t } from "../i18n";
 import type { PreflightCheck } from "../types";
@@ -49,15 +50,15 @@ export function GraphicsBlockerNotice({issues,busy,onDetails}: {
       {guidance && <p>{guidance}</p>}
     </div>
     <div className="inline-actions">
-      {action && <button type="button" disabled={busy || opening} onClick={async () => {
+      {action && <GlassButton size="sm" disabled={busy || opening} onClick={async () => {
         setOpening(true);
         const result = await openGraphicsSettingsAction(action);
         setGuidance(result.guidance);
         setOpening(false);
-      }}>{t(ACTION_LABELS[action])}<ExternalLink size={13} aria-hidden="true"/></button>}
-      {onDetails && <button type="button" disabled={busy} onClick={onDetails}>
+      }}>{t(ACTION_LABELS[action])}<ExternalLink size={13} aria-hidden="true"/></GlassButton>}
+      {onDetails && <GlassButton size="sm" disabled={busy} onClick={onDetails}>
         {t("兼容与显存")}<ChevronRight size={14} aria-hidden="true"/>
-      </button>}
+      </GlassButton>}
     </div>
   </div>;
 }

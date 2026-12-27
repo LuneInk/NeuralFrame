@@ -132,7 +132,7 @@ test('real MFGUnlocker-v1.8.0.zip verifies every file, imports cleanly, upgrades
 for (const [version, filename, size, digest] of [
   ['1.8.0','OptiScaler.dll',30161408,'faf0047d4cb4f420da9688aef240f3bf6d9c94524c80eeccdb0f85c456eac4c6'],
   ['1.8.1','181-OptiScaler.dll',30163968,'4851a6933f039a6048ff4adc04fc360782848dc2b15f94636aa23f09ffa13484'],
-]) test(`real dashdogy OptiScaler mfgunlocker-v${version} host is recognized as DX12-only and refuses Vulkan XeFG and downgrade`,
+]) test(`real dashdogy OptiScaler mfgunlocker-v${version} recognizes the correct Vulkan capability and refuses an implicit downgrade`,
   { skip: !archivesDir || !fs.existsSync(path.join(archivesDir, filename)) || !fs.existsSync(path.join(archivesDir, 'XeSS_SDK_3.0.2.zip')) }, async t => {
     const root = temp(t, 'nf-host-real-');
     const hostFile = path.join(archivesDir, filename);
@@ -154,12 +154,12 @@ for (const [version, filename, size, digest] of [
     const info = xemfgOpti.hostFile(exePath, false);
     assert.ok(info, 'reviewed host should be recognized');
     assert.equal(info.hostVersion, 'mfgunlocker-v' + version);
-    assert.equal(info.support, 'dx12', 'host must NOT advertise Vulkan FGOutput=XeFG support');
+    assert.equal(info.support, version === '1.8.1' ? 'dx12-vulkan' : 'dx12');
     assert.equal(info.paired, false);
     assert.equal(info.pluginFgInput, true);
     assert.equal(info.legacyDynamicDlssg, false);
 
-    // Vulkan FGOutput=XeFG must be refused cleanly.
+    // A stale DX-only target cannot be used to install the Vulkan route.
     await assert.rejects(backends.install({
       gameDir, exePath, payloadDir: payload.root, userDataDir: path.join(root, 'profile'),
       gpuName: 'AMD Radeon RX 6800', route: 'xemfg-optiscaler', bitness: 64, api: 'vulkan', apiLabel: 'Vulkan',

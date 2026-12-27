@@ -1,4 +1,6 @@
-const {_electron:electron}=require('@playwright/test');
+const {_electron:electron,expect}=require('@playwright/test');
+const {projectEvidence}=require('../src/shared/component-evidence');
+const { horizontalOverflow }=require('../test/fixtures/launch-electron.cjs');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..');
 const out=process.env.NEURALFRAME_QA_OUT || fs.mkdtempSync(path.join(os.tmpdir(),'neuralframe-ui-'));
@@ -34,6 +36,9 @@ const env={...process.env,NEURALFRAME_USER_DATA:profile,DLSS5_LIGHTWEIGHT:'1'};d
     page.setDefaultTimeout(60000);await page.waitForLoadState('domcontentloaded');
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     const nav=page.getByRole('navigation');
+    // The first run of a fresh profile can spend over a minute compiling glass shaders.
+    // Keep application start-up separate from the measured game-tab transition.
+    await nav.waitFor({timeout:120000});
     async function checkOverlayPreview() {
       await page.getByRole('button',{name:'交互预览',exact:true}).click();
       const dialog=page.getByRole('dialog',{name:'外观预览',exact:true});
@@ -42,7 +47,7 @@ const env={...process.env,NEURALFRAME_USER_DATA:profile,DLSS5_LIGHTWEIGHT:'1'};d
       await dialog.getByRole('button',{name:'关闭预览',exact:true}).click();
       await dialog.waitFor({state:'detached'});
     }
-    const started=performance.now();await nav.getByRole('button',{name:'游戏',exact:true}).click();
+    const started=performance.now();await nav.getByRole('tab',{name:'游戏',exact:true}).click();
     const graphicsReady = page.locator('.game-tab-content > fieldset, .game-tab-content > [role="alert"]').first();
     await graphicsReady.waitFor();
     const initialReadyMs=Math.round(performance.now()-started);
@@ -62,12 +67,12 @@ const env={...process.env,NEURALFRAME_USER_DATA:profile,DLSS5_LIGHTWEIGHT:'1'};d
     const initial = draftAvailable ? await selected.innerText() : '';
     const edited = draftAvailable ? await alternative.innerText() : '';
     if (draftAvailable) await alternative.click();
-    await nav.getByRole('button',{name:'设置',exact:true}).click();
-    await page.getByRole('tab',{name:'硬件信息',exact:true}).click();
-    await page.getByRole('region',{name:'硬件信息',exact:true}).locator('.hardware-information').waitFor();
+    await nav.getByRole('tab',{name:'设置',exact:true}).click();
+    await page.getByRole('tab',{name:'界面外观',exact:true}).waitFor();
+    assert.equal(await page.getByRole('tab',{name:'硬件信息',exact:true}).count(),0);
     assert.equal(await page.getByRole('combobox',{name:'默认硬件档位',exact:true}).count(),0);
-    assert.equal(await nav.getByRole('button',{name:'档位',exact:true}).count(),0);
-    await nav.getByRole('button',{name:'游戏',exact:true}).click();
+    assert.equal(await nav.getByRole('tab',{name:'档位',exact:true}).count(),0);
+    await nav.getByRole('tab',{name:'游戏',exact:true}).click();
     if (draftAvailable) {
       assert.equal(await selected.innerText(),edited,'Navigation preserves the draft');
       await page.locator('.game-detail .apply-bar').getByRole('button',{name:'撤销',exact:true}).click();
@@ -87,7 +92,7 @@ const env={...process.env,NEURALFRAME_USER_DATA:profile,DLSS5_LIGHTWEIGHT:'1'};d
       await page.getByRole('tab',{name:'兼容与显存',exact:true}).click();
       const checks=page.getByRole('tabpanel',{name:'兼容与显存',exact:true});
       await checks.getByRole('heading',{name:'兼容性与诊断',exact:true}).waitFor();
-      assert.ok(await checks.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Compatibility checks fit the panel');
+      assert.deepEqual(await checks.evaluate(horizontalOverflow),[],'Compatibility checks fit the panel');
       await page.getByRole('tab',{name:'画质与补帧',exact:true}).click();
     }
     await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().includes('ui-dist/index')).setContentSize(960,700));
@@ -95,15 +100,30 @@ const env={...process.env,NEURALFRAME_USER_DATA:profile,DLSS5_LIGHTWEIGHT:'1'};d
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().includes('ui-dist/index')).setContentSize(1280,900));
     for(const name of ['组件','叠加层','历史','设置']){
-      await nav.getByRole('button',{name,exact:true}).click();
+      await nav.getByRole('tab',{name,exact:true}).click();
       await page.locator('.page-slot:not([hidden])').waitFor();
       if(name==='组件'){
         await page.locator('.library-page [data-component]').first().waitFor();
         const row=page.locator('.library-page [data-component="mfg-renodx"] [data-version-id]').first();
+        const version=await row.locator('.component-version-label strong').innerText();
+        const evidence=projectEvidence('mfg-renodx',version);
         await row.locator('.component-status').click();
         const drawer=page.locator('.component-drawer');
         await drawer.getByRole('heading',{name:'支持范围与测试记录',exact:true}).waitFor();
-        assert.ok((await drawer.locator('.component-project-records').innerText()).includes('RTX 4070 SUPER'));
+        // The collapsed row follows upstream publication order. Its records
+        // must belong to that version, including releases without test notes.
+        const evidencePanel=drawer.locator('.component-project-evidence');
+        const records=evidencePanel.locator('.component-project-records > div');
+        await expect(records).toHaveCount(evidence.records.length);
+        for (const [index,record] of evidence.records.entries()) {
+          await expect(records.nth(index).locator('dt')).toHaveText(record.scope);
+          await expect(records.nth(index).locator('dd')).toContainText(record.status);
+          if (record.detail) await expect(records.nth(index)).toContainText(record.detail);
+        }
+        const documented=evidence.checkedAt || evidence.records.length || evidence.sources.length;
+        await expect(evidencePanel.locator('.component-section-heading .muted')).toHaveText(
+          documented ? evidence.label : '暂未收录该构建的测试记录');
+        if (!documented) await expect(evidencePanel).toContainText('同一版本号可能对应不同发行构建');
         assert.ok(!(await drawer.locator('.component-source-detail').allTextContents()).some(text=>text.includes('lxl2000927/NeuralFrame')));
         await drawer.getByRole('heading',{name:'配套依赖与适用路线',exact:true}).waitFor();
         await drawer.getByRole('heading',{name:'发布与入库记录',exact:true}).waitFor();
@@ -112,16 +132,18 @@ const env={...process.env,NEURALFRAME_USER_DATA:profile,DLSS5_LIGHTWEIGHT:'1'};d
         await drawer.waitFor({state:'detached'});
       }
       if(name==='叠加层')await checkOverlayPreview();
-      if(name==='设置')await page.getByRole('region',{name:'硬件信息',exact:true}).locator('.hardware-information').waitFor();
+      if(name==='设置')await page.getByRole('heading',{name:'界面外观',exact:true}).waitFor();
       await page.screenshot({path:path.join(out,'page-'+name+'.png')});
     }
     for(const theme of ['浅色','深色']){
       await page.getByRole('tab',{name:'界面外观',exact:true}).click();
       await page.getByRole('combobox',{name:'主题',exact:true}).click();
       await page.getByRole('option',{name:theme,exact:true}).click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme',theme==='浅色'?'light':'dark');
+      await expect(page.getByRole('combobox',{name:'主题',exact:true})).toHaveAttribute('aria-expanded','false');
       await page.screenshot({path:path.join(out,'settings-'+theme+'.png'),animations:'disabled'});
       for(const name of ['组件','叠加层']){
-        await nav.getByRole('button',{name,exact:true}).click();
+        await nav.getByRole('tab',{name,exact:true}).click();
         if(name==='叠加层')await checkOverlayPreview();
         await page.screenshot({path:path.join(out,name+'-'+theme+'.png'),animations:'disabled'});
         await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().includes('ui-dist/index')).setContentSize(960,700));
@@ -129,10 +151,12 @@ const env={...process.env,NEURALFRAME_USER_DATA:profile,DLSS5_LIGHTWEIGHT:'1'};d
         await page.screenshot({path:path.join(out,name+'-'+theme+'-960.png'),animations:'disabled'});
         await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().includes('ui-dist/index')).setContentSize(1280,900));
       }
-      await nav.getByRole('button',{name:'设置',exact:true}).click();
+      await nav.getByRole('tab',{name:'设置',exact:true}).click();
     }
     assert.deepEqual(errors,[]);
-    fs.writeFileSync(path.join(out,'ui-result.json'),JSON.stringify({initialReadyMs,testedGames,errors,checks:['real game reads',...(draftAvailable?['draft preservation','undo']:[]),'runtime and inventory','navigation','960px layout','light/dark']},null,2));
+    const checks=['game detail',...(draftAvailable?['draft preservation','undo']:[]),
+      ...(testedGames.length?['runtime and inventory']:[]),'component evidence','overlay preview','navigation','960px layout','light/dark'];
+    fs.writeFileSync(path.join(out,'ui-result.json'),JSON.stringify({initialReadyMs,testedGames,errors,checks},null,2));
     console.log('Real-library UI checks passed:',out);
   }finally{await app.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

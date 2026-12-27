@@ -17,7 +17,17 @@ module.exports = function atomicJsonSync(fs, file, value, {mode, space, flush = 
       fs.writeFileSync(fd, json, 'utf8');
       if (flush) fs.fsyncSync(fd);
     } finally { fs.closeSync(fd); }
-    fs.renameSync(temp, file);
+    // Windows scanners may briefly hold the destination. Keep the original
+    // intact, retry only the rename, and cap the synchronous wait at 35 ms.
+    for (let attempt = 0; ; ++attempt) {
+      try {
+        fs.renameSync(temp, file);
+        break;
+      } catch (error) {
+        if (process.platform !== 'win32' || attempt >= 3 || !['EBUSY', 'EPERM'].includes(error.code)) throw error;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5 * (2 ** attempt));
+      }
+    }
   } catch (error) {
     try { fs.unlinkSync(temp); } catch {}
     throw error;

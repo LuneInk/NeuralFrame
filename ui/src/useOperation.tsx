@@ -1,300 +1,26 @@
-import { ProgressBar } from "./ProgressBar";
-import { locale, t } from "./i18n";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { t, tWithLiterals } from "./i18n";
+import { useStableEvent } from "./useStableEvent";
+import { lazy, Suspense, useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import { ShieldAlert } from "lucide-react";
 import { Modal } from "./components";
-import { DownloadContext } from "./features/DownloadAction";
+import { GlassButton } from "./components/GlassControls";
+import { DownloadContext } from "./features/downloadContext";
 import { createTransferProgress, type Transfer, type DownloadKind, type QueueItem } from "./transferProgress";
 import { getBridge } from "./bridge";
-import { readDownloadSources } from "./downloadSources.ts";
-import { errorText, size } from "./domain";
-import { groupImpactEntries, locateRows, shortenedGroup, toggleImpactLocation } from "./features/previewImpact";
-import type { ImpactLocation } from "./features/previewImpact";
-import { DeploymentIssuesPanel, PreflightCheckList } from "./features/PreflightChecks";
-import { libraryDownloadNotice } from "./features/componentVerification";
-import type { DownloadCancelOptions, NoticeTone, Preview, PreviewImpact, Result } from "./types";
-function FileChanges({ rows }: { rows: Preview["rows"] }) {
-  const actions: Record<string, string> = {
-    add: "新增",
-    replace: "替换",
-    remove: "删除",
-    keep: "保留",
-  };
-  const version = (file: Preview["rows"][number]["before"]) =>
-    file?.version || (file?.sha256 ? file.sha256.slice(0, 12) : "—");
-  return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{t("文件")}</th>
-            <th>{t("操作")}</th>
-            <th>{t("版本 / 指纹")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.rel}>
-              <td className="path">
-                {row.rel}
-                {row.purpose && <small> · {t({reuse:"复用游戏原件",optional:"选装运行库",required:"方案必需"}[row.purpose])}</small>}
-                {(row.source || row.backup) && (
-                  <details>
-                    <summary>{t("路径与来源")}</summary>
-                    {row.source && (
-                      <small className="block">{t(row.source)}</small>
-                    )}
-                    {row.backup && (
-                      <small className="block">
-                        {t(
-                          row.backup.create
-                            ? "应用时备份原始文件"
-                            : "已有原始备份",
-                        )}{" "}
-                        · {row.backup.version || t("无版本信息")}
-                      </small>
-                    )}
-                  </details>
-                )}
-              </td>
-              <td>
-                <span className="file-action-badge" data-action={row.action}>
-                  {t(actions[row.action] || row.action)}
-                </span>
-              </td>
-            <td>
-              <span title={row.before?.sha256} data-copyable={!!row.before}>{version(row.before)}</span> →{" "}
-              <span title={row.after?.sha256} data-copyable={!!row.after}>{version(row.after)}</span>
-              {(row.after?.size || row.before?.size) ? (
-                <small className="preview-row-size"> · {size(row.after?.size || row.before?.size || 0)}</small>
-              ) : null}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
-  );
-}
-// The reviewed plan already explains every write in file terms; this block
-// states what those writes change for the game: image input, the model, the
-// frame generation provider and the runtime libraries, kept apart from files
-// the plan only reuses. Confirmation re-checks the same summary.
-const IMPACT_ROLES: Record<PreviewImpact["entries"][number]["role"], string> = {
-  model: "神经渲染模型",
-  "frame-generation": "补帧提供方",
-  runtime: "运行库",
-  loader: "加载器",
-  motion: "运动矢量光流",
-  input: "画面输入",
-  plugin: "插件",
-  config: "配置",
-  shader: "着色器 / 资源",
-  record: "管理器记录",
-};
-const IMPACT_ACTIONS: Record<PreviewImpact["entries"][number]["action"], string> = {
-  write: "写入",
-  restore: "还原",
-  remove: "移除",
-  reuse: "复用",
-  keep: "保留",
-};
-const IMPACT_BADGES: Record<PreviewImpact["entries"][number]["action"], string> = {
-  write: "add",
-  restore: "replace",
-  remove: "remove",
-  reuse: "keep",
-  keep: "keep",
-};
-// A summary group is one line; clicking it narrows the file table to that
-// group, and clicking it again (or the clear button) restores the full table.
-function ImpactSummary({ impact, changed, located, onLocate }: {
-  impact: PreviewImpact;
-  changed: Preview["rows"];
-  located: ImpactLocation | null;
-  onLocate: (group: ImpactLocation) => void;
-}) {
-  const groups = groupImpactEntries(impact.entries);
-  const game = impact.counts.game;
-  const gameWrites = game.write + game.restore + game.remove;
-  // Reuse is only worth stating when the plan really writes nothing anywhere:
-  // an unclassified write outside the game still belongs to this preview.
-  const reuseOnly = gameWrites === 0 && impact.sharedChanges === 0 && impact.unclassified === 0 && game.reuse > 0;
-  const separator = locale() === "en-US" ? ", " : "、";
-  if (!groups.length && !reuseOnly && impact.sharedChanges === 0 && impact.unclassified === 0) return null;
-  return (
-    <>
-      {impact.unclassified > 0 && (
-        <div className="inline-actions preview-unclassified">
-          <span>{t("其余 {0} 个变更文件未归入已识别的功能分类，无法判断其功能影响。", [impact.unclassified])}</span>
-          <button type="button" aria-pressed={located?.key === "unclassified"} onClick={() => {
-            const known = new Set(impact.entries.map(entry => entry.path));
-            onLocate({key:"unclassified", files:changed.map(row => row.rel).filter(rel => !known.has(rel))});
-          }}>{t("查看未归类文件")}</button>
-        </div>
-      )}
-      {impact.sharedChanges > 0 && (
-        <p className="muted">{t("跨游戏共享资源变更后，使用同一共享组件的其他游戏也会受影响。")}</p>
-      )}
-      {groups.length > 0 && (
-        <div className="preview-summary" role="group" aria-label={t("功能影响")}>
-          <strong>{t("功能影响")}</strong>
-          {groups.map(group => {
-            const { shown, hidden } = shortenedGroup(group);
-            return <button
-              key={group.key}
-              type="button"
-              aria-pressed={located?.key === group.key}
-              title={`${t("定位到对应文件")}\n${group.items.join(separator)}`}
-              onClick={() => onLocate(group)}
-              className="preview-impact-filter"
-            >
-              <span className="file-action-badge" data-action={IMPACT_BADGES[group.action as keyof typeof IMPACT_BADGES]}>
-                {t(IMPACT_ACTIONS[group.action as keyof typeof IMPACT_ACTIONS])}
-              </span>{" "}
-              {t(IMPACT_ROLES[group.role as keyof typeof IMPACT_ROLES])}
-              {group.provider ? ` · ${group.provider}` : ""}
-              {group.scope === "shared" && group.action !== "reuse" ? ` · ${t("跨游戏共享")}` : ""}
-              {"："}{shown.join(separator)}
-              {hidden > 0 && ` · ${t("另有 {0} 项", [hidden])}`}
-            </button>;
-          })}
-        </div>
-      )}
-      {reuseOnly && <p className="muted">{t("本次不会写入新文件，只复用游戏已有组件。")}</p>}
-    </>
-  );
-}
-// Impact summary plus the file tables it locates. The plan still owns every
-// write/reuse/cross-game line and the confirmation signature; this component
-// only narrows what is shown.
-function PreviewFiles({ plan, changed, kept }: {
-  plan: Preview; changed: Preview["rows"]; kept: Preview["rows"];
-}) {
-  const [located, setLocated] = useState<ImpactLocation | null>(null);
-  const locate = (group: ImpactLocation) => setLocated(current => toggleImpactLocation(current, group));
-  const changedShown = locateRows(changed, located), keptShown = locateRows(kept, located);
-  const added = changed.filter(row => row.action === "add");
-  const replaced = changed.filter(row => row.action === "replace");
-  const removed = changed.filter(row => row.action === "remove");
-  const writeBytes = changed
-    .filter(row => row.action === "add" || row.action === "replace")
-    .reduce((sum, row) => sum + (row.after?.size || 0), 0);
-  const backupBytes = plan.backupBytes ?? changed
-    .filter(row => row.action === "replace" && row.backup?.create)
-    .reduce((sum, row) => sum + (row.before?.size || 0), 0);
-  const hasBlockingCheck = Boolean(plan.checks?.some(check => check.level === "block"));
-  const opti = plan.installRisk?.opti;
-  return <div className="deployment-preview-files">
-    {!!plan.checks?.length && (
-      <PreflightCheckList
-        checks={plan.checks}
-        title={t(hasBlockingCheck ? "前置环境检查未通过，已阻止本次应用。" : "环境与兼容性提示")}
-      />
-    )}
-    {plan.conflicts.length > 0 && (
-      <div className="error" role="alert">
-        {t("版本锁定或文件冲突阻止了此次操作。")}
-        <ul>
-          {plan.conflicts.map((reason) => (
-            <li key={reason} className="path">{t(reason)}</li>
-          ))}
-        </ul>
-      </div>
-    )}
-    {plan.antiCheat && (
-      <div className="warning-banner" role="note">
-        <ShieldAlert size={16} aria-hidden="true" />
-        <div>
-          <strong>
-            {plan.antiCheat.components.length
-              ? t("检测到反作弊组件：{0}。", [
-                  plan.antiCheat.components.join(locale() === "en-US" ? ", " : "、"),
-                ])
-              : t("此游戏有反作弊提示。")}
-          </strong>{" "}
-          {t("安装第三方 DLL 或叠加层前，请确认该游戏允许使用这些组件。")}
-        </div>
-      </div>
-    )}
-    {opti && (
-      <section className="install-risk-details" aria-label={t("OptiScaler 安装条件")}>
-        <strong>OptiScaler DLSS-NR · {opti.version}</strong>
-        {opti.devices.map((device, index) => <p key={index}>{device}</p>)}
-        {opti.warnings.map(warning => <p key={warning} className="warning-banner">{warning}</p>)}
-        <details>
-          <summary>{t("查看兼容性与安装说明")}</summary>
-          {opti.notes.map(note => <p key={note}>{note}</p>)}
-        </details>
-      </section>
-    )}
-    {(plan.installRisk?.opti || (plan.installRisk && plan.antiCheat)) && !hasBlockingCheck && !plan.conflicts.length && (
-      <p className="footnote">{t("下一步会弹出风险确认窗口。取消后不会写入游戏目录。")}</p>
-    )}
-    {changed.length > 0 && (
-      <div className="preview-summary preview-counts">
-        <strong>{t("共 {0} 项文件变更", [changed.length])}</strong>
-        {replaced.length > 0 && (
-          <button className="file-action-badge" data-action="replace" type="button"
-            aria-pressed={located?.key === "replace"} data-tooltip={t("定位到对应文件")}
-            onClick={() => locate({key:"replace", files:replaced.map(row => row.rel)})}>
-            {t("替换")} {replaced.length}
-          </button>
-        )}
-        {removed.length > 0 && (
-          <button className="file-action-badge" data-action="remove" type="button"
-            aria-pressed={located?.key === "remove"} data-tooltip={t("定位到对应文件")}
-            onClick={() => locate({key:"remove", files:removed.map(row => row.rel)})}>
-            {t("删除")} {removed.length}
-          </button>
-        )}
-        {added.length > 0 && (
-          <button className="file-action-badge" data-action="add" type="button"
-            aria-pressed={located?.key === "add"} data-tooltip={t("定位到对应文件")}
-            onClick={() => locate({key:"add", files:added.map(row => row.rel)})}>
-            {t("新增")} {added.length}
-          </button>
-        )}
-        {(writeBytes > 0 || backupBytes > 0) && (
-          <span className="preview-size-meta">
-            {writeBytes > 0 ? t("预计写入 {0}", [size(writeBytes)]) : ""}
-            {writeBytes > 0 && backupBytes > 0 ? " · " : ""}
-            {backupBytes > 0 ? t("新增备份 {0}", [size(backupBytes)]) : ""}
-          </span>
-        )}
-      </div>
-    )}
-    {plan.impact && <ImpactSummary impact={plan.impact} changed={changed} located={located} onLocate={locate} />}
-    {located && (
-      <div className="inline-actions">
-        <span className="muted">{t("仅显示该组的 {0} 个文件。", [located.files.length])}</span>
-        <button type="button" onClick={() => setLocated(null)}>{t("显示全部文件")}</button>
-      </div>
-    )}
-    {located ? (
-      <>
-        {changedShown.length > 0 && <FileChanges rows={changedShown} />}
-        {keptShown.length > 0 && <FileChanges rows={keptShown} />}
-        {!changedShown.length && !keptShown.length && <p className="muted">{t("没有找到该组对应的文件。")}</p>}
-      </>
-    ) : (
-      <>
-        {changed.length ? (
-          <FileChanges rows={changed} />
-        ) : (
-          <p>{t("没有需要修改的文件。")}</p>
-        )}
-        {!!kept.length && (
-          <details className="advanced">
-            <summary>{t("保留的文件（{0}）", [kept.length])}</summary>
-            <FileChanges rows={kept} />
-          </details>
-        )}
-      </>
-    )}
-  </div>;
-}
+import { errorText, size } from "./gameIdentity";
+import type { DownloadCancelOptions, NoticeTone, Result } from "./types";
+
+let operationDialogsModule: Promise<typeof import("./features/OperationDialogs")> | undefined;
+const loadOperationDialogs = () =>
+  (operationDialogsModule ||= import("./features/OperationDialogs").catch((error) => {
+    operationDialogsModule = undefined;
+    throw error;
+  }));
+
+const LazyPreparationDialog = lazy(async () => ({
+  default: (await loadOperationDialogs()).PreparationDialog,
+}));
+
 type Prompt = {
   id: number;
   title: string;
@@ -305,17 +31,7 @@ type Prompt = {
   dismissOnly?: boolean;
   resolve: (v: boolean) => void;
 };
-const percentOf = (t: Transfer) =>
-  t.total > 0 ? Math.max(0, Math.min(100, (t.loaded / t.total) * 100)) : 0;
-const speedText = (bytes: number) => (bytes > 0 ? `${size(bytes)}/s` : "");
-function remainingText(seconds: number) {
-  if (!Number.isFinite(seconds) || seconds <= 0) return "";
-  seconds = Math.max(1, Math.round(seconds));
-  if (seconds < 60) return t("剩余约 {0} 秒", [seconds]);
-  const minutes = Math.floor(seconds / 60);
-  const rest = seconds % 60;
-  return t("剩余约 {0} 分 {1} 秒", [minutes, rest]);
-}
+
 export function useOperation(
   onMessage: (s: string, tone?: NoticeTone) => void,
   onInventoryChanged?: () => void,
@@ -324,9 +40,9 @@ export function useOperation(
   const transferSession = useRef(0);
   const transferTail = useRef<Promise<boolean>>(Promise.resolve(true));
   const queued = useRef(new Map<string, QueueItem>());
-  const [queueItems,setQueueItems] = useState<QueueItem[]>([]);
+  const [queueItems, setQueueItems] = useState<QueueItem[]>([]);
   const nextPromptId = useRef(0);
-  const cancelMode = useRef<"pause"|"discard"|"cancel">("cancel");
+  const cancelMode = useRef<"pause" | "discard" | "cancel">("cancel");
   const rate = useRef({ key: "", at: 0, bytes: 0, speed: 0 });
   const lastPaint = useRef(0);
   const [busy, setBusy] = useState(false),
@@ -367,7 +83,19 @@ export function useOperation(
     setPrompts(queue => queue.filter(item => item !== prompt));
     prompt.resolve(ok);
   };
-  async function run(operation: (token?: string) => Promise<Result>) {
+  const sourceOptions = async () => (await import("./downloadSources.ts")).readDownloadSources();
+  // Storage reset has its own preview, progress and result. Share the same
+  // lock with installs without adding a generic completion toast.
+  const runExclusive = useCallback(async (work: () => Promise<void>) => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    try { await work(); }
+    finally { running.current = false; setBusy(false); }
+  }, []);
+  async function run(operation: (token?: string) => Promise<Result & {
+    completionNotice?: { text: string; tone: NoticeTone };
+  }>) {
     if (running.current) return false;
     running.current = true;
     setBusy(true);
@@ -376,6 +104,7 @@ export function useOperation(
         const sessionId = ++transferSession.current;
         rate.current = { key: "", at: 0, bytes: 0, speed: 0 };
         setCancelling(false);
+        void loadOperationDialogs().catch(() => {});
         absorb({ sessionId, kind: "prepare", name: t("组件"), stage: "queued", loaded: 0, total: 0, note: t("检查本地缓存…") });
         const dispose = getBridge().onComponentProgress((p) =>
           absorb({
@@ -390,7 +119,9 @@ export function useOperation(
             count: p.count,
             overallLoaded: p.overallLoaded,
             overallTotal: p.overallTotal,
-            source: p.source, sourceReason:p.sourceReason, connections:p.connections,
+            source: p.source,
+            sourceReason: p.sourceReason,
+            connections: p.connections,
             note: p.stage === "verify" ? t("正在校验下载内容，请稍候。")
               : p.stage === "ready" ? t("已就绪，正在写入缓存…") : undefined,
           }),
@@ -398,7 +129,7 @@ export function useOperation(
         try {
           const prepared = await getBridge().componentPrepare(
             dependencies,
-            sourceOptions(),
+            await sourceOptions(),
           );
           if (prepared.cancelled) return false;
           if (!prepared.ok)
@@ -441,6 +172,7 @@ export function useOperation(
         }
         const plan = result.preview;
         if (!plan) break;
+        const { PreviewFiles } = await loadOperationDialogs();
         const offerLumenite = plan.optionalDependencies?.includes("lumenite");
         let prepareOptional = false;
         const changed = plan.rows.filter((row) => row.action !== "keep");
@@ -454,7 +186,7 @@ export function useOperation(
               <p className="path">{plan.dir}</p>
               {plan.notices?.map(note => <p key={note}>{t(note)}</p>)}
               {plan.kind === "restore" && plan.lock && <p>{t("恢复原始文件将同时解除此游戏的版本锁定。")}</p>}
-              {!!plan.clearedSelections && <p>{t("恢复后，此游戏的 {0} 项自定义组件版本选择将清除。",[plan.clearedSelections])}</p>}
+              {!!plan.clearedSelections && <p>{t("恢复后，此游戏的 {0} 项自定义组件版本选择将清除。", [plan.clearedSelections])}</p>}
               {offerLumenite && <p>{t("此预览使用内置 vort_Motion 光流，可离线应用。")}</p>}
               <PreviewFiles plan={plan} changed={changed} kept={kept} />
               {plan.externalSteps?.map((s, i) => (
@@ -469,7 +201,7 @@ export function useOperation(
             </>,
             t("确认应用"),
             previewBlocked,
-            offerLumenite && !attemptedOptional ? {label:t("准备 LumeniteFX 并重新预览"), select:() => {prepareOptional = true;}} : undefined,
+            offerLumenite && !attemptedOptional ? { label: t("准备 LumeniteFX 并重新预览"), select: () => { prepareOptional = true; } } : undefined,
           ))
         ) {
           if (!prepareOptional) return false;
@@ -488,6 +220,7 @@ export function useOperation(
       if (result.cancelled) return false;
       if (!result.ok && (result.issues?.length || result.outcome || result.checks?.length)) {
         if (result.outcome === "changedAfterCommit" || result.outcome === "recoveryPending") onInventoryChanged?.();
+        const { DeploymentFailureBody } = await loadOperationDialogs();
         const failureTitle = result.outcome === "changedAfterCommit"
           ? t("写入后复查发现文件变化")
           : result.outcome === "recoveryPending"
@@ -499,13 +232,12 @@ export function useOperation(
                 : t("前置检查或部署未通过");
         await ask(
           failureTitle,
-          <div className="deployment-preview-files">
-            <DeploymentIssuesPanel outcome={result.outcome} issues={result.issues}
-              message={result.checks?.some(c => c.reason === result.message) ? undefined : result.message} />
-            {!!result.checks?.length && (
-              <PreflightCheckList checks={result.checks} title={t("前置环境检查结果")} />
-            )}
-          </div>,
+          <DeploymentFailureBody
+            outcome={result.outcome}
+            issues={result.issues}
+            message={result.message}
+            checks={result.checks}
+          />,
           t("关闭"),
           false,
           undefined,
@@ -523,8 +255,10 @@ export function useOperation(
         ? t("神经渲染配置已处理，当前游戏的 API 或位数不支持多帧生成。")
         : t("操作完成。");
       if (result.recordWarning) onMessage(result.recordWarning, "info");
+      else if (result.completionNotice) onMessage(result.completionNotice.text, result.completionNotice.tone);
       else if (result.package && result.componentName && result.compatibility) {
         const label = t(result.componentName) + " " + (result.componentVersion || result.package.version);
+        const { libraryDownloadNotice } = await import("./features/componentVerification");
         const notice = libraryDownloadNotice(result.package.component, result.compatibility);
         const args = notice.includeReason ? [label, t(result.compatibility.reason)] : [label];
         onMessage(t(notice.template, args), notice.tone);
@@ -540,22 +274,26 @@ export function useOperation(
       setBusy(false);
     }
   }
-  const sourceOptions = () => readDownloadSources();
   const executeTransfer = (kind: DownloadKind, id: string, cached: boolean) => run(async () => {
     const bridge = getBridge();
     const sessionId = ++transferSession.current;
-    cancelMode.current="cancel";
+    cancelMode.current = "cancel";
     rate.current = { key: "", at: 0, bytes: 0, speed: 0 };
     setCancelling(false);
     const subscribe = kind === "library" ? bridge.onLibraryProgress : bridge.onComponentProgress;
     const dispose = subscribe(p => {
       absorb({
-        sessionId, kind, id, discardToken:p.discardToken,
+        sessionId,
+        kind,
+        id,
+        discardToken: p.discardToken,
         name: p.name || id,
         stage: p.stage || "download",
         loaded: p.loaded || 0,
         total: p.total || 0,
-        source: p.source, sourceReason:p.sourceReason, connections:p.connections,
+        source: p.source,
+        sourceReason: p.sourceReason,
+        connections: p.connections,
         index: p.index,
         count: p.count,
         overallLoaded: p.overallLoaded,
@@ -565,10 +303,11 @@ export function useOperation(
     });
     absorb({ sessionId, kind, id, name: id, stage: cached ? "checking" : "queued", loaded: 0, total: 0 });
     try {
-      const result=kind === "library" ? await bridge.libraryDownload(id, sourceOptions()) : await bridge.componentPrepare(["runtime:" + id], sourceOptions());
-      if(result.cancelled){
-        const mode=cancelMode.current as "pause"|"discard"|"cancel";
-        onMessage(t(result.discarded?"已取消下载并清理临时分段。":mode==="pause"?"已暂停下载，已保留可续传数据。":"已取消下载。"), "info");
+      const options = await sourceOptions();
+      const result = kind === "library" ? await bridge.libraryDownload(id, options) : await bridge.componentPrepare(["runtime:" + id], options);
+      if (result.cancelled) {
+        const mode = cancelMode.current as "pause" | "discard" | "cancel";
+        onMessage(t(result.discarded ? "已取消下载并清理临时分段。" : mode === "pause" ? "已暂停下载，已保留可续传数据。" : "已取消下载。"), "info");
       }
       return result;
     } finally {
@@ -580,7 +319,7 @@ export function useOperation(
   const runTransfer = (kind: DownloadKind, id: string, cached: boolean) => {
     const key = `${kind}:${id}`;
     if (queued.current.has(key)) return Promise.resolve(true);
-    const item = {key, id};
+    const item = { key, id };
     queued.current.set(key, item);
     setQueueItems([...queued.current.values()]);
     const execute = async () => {
@@ -599,17 +338,17 @@ export function useOperation(
     const progress = transferProgress.getSnapshot();
     if (!progress || cancelling || (progress.stage === "queued" && progress.kind !== "library") ||
       (discardToken !== undefined && (progress.stage !== "download" || progress.discardToken !== discardToken))) {
-      return {ok:false, code:"transferChanged"};
+      return { ok: false, code: "transferChanged" };
     }
-    const options: DownloadCancelOptions = discardToken !== undefined ? {discard:true, discardToken} : {discard:false};
-    cancelMode.current=options.discard?"discard":progress.stage==="download"?"pause":"cancel";
+    const options: DownloadCancelOptions = discardToken !== undefined ? { discard: true, discardToken } : { discard: false };
+    cancelMode.current = options.discard ? "discard" : progress.stage === "download" ? "pause" : "cancel";
     setCancelling(true);
     let result: Result;
     try {
       const bridge = getBridge();
       result = await (progress.kind === "library" ? bridge.libraryCancel(options) : bridge.componentCancelPrepare(options));
     } catch (error) {
-      result = {ok:false, message:errorText(error)};
+      result = { ok: false, message: errorText(error) };
     }
     if (!result.ok) {
       if (transferProgress.getSnapshot()?.sessionId === progress.sessionId) {
@@ -625,22 +364,23 @@ export function useOperation(
       key={prompt.id}
       title={prompt.title}
       onClose={() => finish(false)}
-      footer={
+      footer={dismiss =>
         prompt.dismissOnly ? (
-          <button className="primary" onClick={() => finish(false)}>
+          <GlassButton size="sm" variant="tinted" onClick={dismiss}>
             {prompt.confirm}
-          </button>
+          </GlassButton>
         ) : (
           <>
-            <button onClick={() => finish(false)}>{t("取消")}</button>
-            {prompt.alternative && <button onClick={() => { prompt.alternative?.select(); finish(false); }}>{prompt.alternative.label}</button>}
-            <button
-              className="primary"
+            <GlassButton size="sm" onClick={dismiss}>{t("取消")}</GlassButton>
+            {prompt.alternative && <GlassButton size="sm" onClick={() => { prompt.alternative?.select(); finish(false); }}>{prompt.alternative.label}</GlassButton>}
+            <GlassButton
+              size="sm"
+              variant="tinted"
               disabled={prompt.blocked}
               onClick={() => finish(true)}
             >
               {prompt.confirm}
-            </button>
+            </GlassButton>
           </>
         )
       }
@@ -648,16 +388,29 @@ export function useOperation(
       {prompt.body}
     </Modal>
   );
-  const removeQueued = (key:string) => {
-    const item=queued.current.get(key);
-    if(!item)return;
+  const removeQueued = (key: string) => {
+    const item = queued.current.get(key);
+    if (!item) return;
     queued.current.delete(key);
     setQueueItems([...queued.current.values()]);
-    onMessage(t("已移出队列：{0}",[item.id]), "info");
+    onMessage(t("已移出队列：{0}", [item.id]), "info");
   };
-  return { run, ask, busy, dialog, downloadVersion, feedback: {
-    transferProgress, cancelling, cancelProgress, downloadRuntime, queueItems, removeQueued,
-  } };
+  const stableCancel = useStableEvent(cancelProgress);
+  const stableRuntime = useStableEvent(downloadRuntime);
+  const stableRemove = useStableEvent(removeQueued);
+  const feedback = useMemo(() => ({
+    transferProgress, cancelling, queueItems,
+    cancelProgress: stableCancel, downloadRuntime: stableRuntime, removeQueued: stableRemove,
+  }), [transferProgress, cancelling, queueItems, stableCancel, stableRuntime, stableRemove]);
+  return {
+    run: useStableEvent(run),
+    runExclusive,
+    ask: useStableEvent(ask),
+    busy,
+    dialog,
+    downloadVersion: useStableEvent(downloadVersion),
+    feedback,
+  };
 }
 
 type DiscardConfirmation = {
@@ -666,104 +419,53 @@ type DiscardConfirmation = {
   feedback?: string;
 };
 
-export function TransferFeedback({feedback, children}: {
+export function TransferFeedback({ feedback, children }: {
   feedback: ReturnType<typeof useOperation>["feedback"]; children: ReactNode;
 }) {
-  const {transferProgress, cancelling, cancelProgress, ...downloads} = feedback;
+  const { transferProgress, cancelling, cancelProgress, downloadRuntime, removeQueued, queueItems } = feedback;
   const target = useSyncExternalStore(transferProgress.subscribe, transferProgress.getTarget);
   const progress = typeof target === "string" ? null : target;
   const [discardConfirm, setDiscardConfirm] = useState<DiscardConfirmation | null>(null);
-  const requestDiscard = (target: Transfer) => {
+  const requestDiscard = useCallback((target: Transfer) => {
     if (!target.discardToken) return;
     const name = target.name && target.name !== t("组件") ? t(target.name) : target.id || t("组件");
     setDiscardConfirm({ token: target.discardToken, name });
-  };
+  }, []);
   const confirmDiscard = async () => {
     if (!discardConfirm) return;
     const result = await cancelProgress(discardConfirm.token);
     setDiscardConfirm(current => {
       if (current !== discardConfirm) return current;
       if (result.ok) return null;
-      return {...current, feedback:result.code === "transferChanged" ? t("当前任务已变化，未执行清理。") : result.message || t("操作未完成")};
+      return { ...current, feedback: result.code === "transferChanged" ? t("当前任务已变化，未执行清理。") : result.message || t("操作未完成") };
     });
   };
-  return <DownloadContext.Provider value={{
-    ...downloads, transferProgress, activeKey: typeof target === "string" ? target : null,
-    cancelling, cancel: () => void cancelProgress(), requestDiscard,
-  }}>
+  const activeKey = typeof target === "string" ? target : null;
+  const context = useMemo(() => ({
+    transferProgress, activeKey, cancelling, downloadRuntime, removeQueued, queueItems,
+    cancel: () => void cancelProgress(), requestDiscard,
+  }), [transferProgress, activeKey, cancelling, downloadRuntime, removeQueued, queueItems, cancelProgress, requestDiscard]);
+  return <DownloadContext.Provider value={context}>
     {children}
-    {progress?.kind === "prepare" && <PreparationDialog progress={progress} cancelling={cancelling} cancelProgress={cancelProgress} onRequestDiscard={()=>requestDiscard(progress)} />}
-    {discardConfirm && <Modal title={t("取消并清理下载")} onClose={()=>setDiscardConfirm(null)} footer={discardConfirm.feedback
-      ? <button key="dismiss" autoFocus onClick={()=>setDiscardConfirm(null)}>{t("关闭")}</button> : <>
-      <button onClick={()=>setDiscardConfirm(null)}>{t("保留下载")}</button>
-      <button className="danger" disabled={cancelling} onClick={()=>void confirmDiscard()}>{t("确认取消并清理")}</button>
+    {progress?.kind === "prepare" && (
+      <Suspense fallback={null}>
+        <LazyPreparationDialog
+          progress={progress}
+          cancelling={cancelling}
+          cancelProgress={cancelProgress}
+          onRequestDiscard={() => requestDiscard(progress)}
+        />
+      </Suspense>
+    )}
+    {discardConfirm && <Modal title={t("取消并清理下载")} onClose={() => setDiscardConfirm(null)} footer={dismiss => discardConfirm.feedback
+      ? <GlassButton key="dismiss" size="sm" autoFocus onClick={dismiss}>{t("关闭")}</GlassButton> : <>
+      <GlassButton size="sm" onClick={dismiss}>{t("保留下载")}</GlassButton>
+      <GlassButton size="sm" variant="danger" disabled={cancelling} onClick={() => void confirmDiscard()}>{t("确认取消并清理")}</GlassButton>
     </>}>
       {discardConfirm.feedback ? <p role="status">{discardConfirm.feedback}</p> : <>
-      <p>{t("将停止 {0}，删除本次下载的临时分段；已入库组件和其他任务不受影响。",[discardConfirm.name])}</p>
+      <p>{tWithLiterals("将停止 {0}，删除本次下载的临时分段；已入库组件和其他任务不受影响。", [discardConfirm.name])}</p>
       <p className="muted">{t("普通暂停会保留可续传数据；只有确认清理才会删除临时分段。")}</p>
       </>}
     </Modal>}
   </DownloadContext.Provider>;
-}
-
-function PreparationDialog({progress, cancelling, cancelProgress, onRequestDiscard}: {
-  progress: Transfer; cancelling: boolean; cancelProgress: () => void; onRequestDiscard: () => void;
-}) {
-  const percent = percentOf(progress);
-  const downloading = progress.stage === "download";
-  const stageLabel = progress.stage === "verify" ? t("校验文件")
-    : progress.stage === "ready" ? t("已就绪")
-      : downloading ? t("下载中") : t("准备中");
-  const eta = downloading && progress.speed > 0 && progress.total > progress.loaded
-    ? remainingText((progress.total - progress.loaded) / progress.speed)
-    : "";
-  return (
-    <Modal
-      title={t("准备组件")}
-      onClose={()=>cancelProgress()}
-      closeDisabled={cancelling || progress.stage === "queued"}
-      footer={
-        <>
-          <button onClick={()=>cancelProgress()} disabled={cancelling || progress.stage === "queued"}>
-            {t(cancelling ? (downloading ? "正在暂停…" : "正在取消…") : (downloading ? "暂停下载" : "取消下载"))}
-          </button>
-          {downloading && progress.discardToken && <button className="danger" onClick={onRequestDiscard} disabled={cancelling}>{t("取消并清理")}</button>}
-        </>
-      }
-    >
-      <div className="transfer">
-        <p className="transfer-head" role="status">
-          <span className="transfer-name">
-            {progress.count && progress.count > 1 && progress.index
-              ? `${progress.index}/${progress.count} · `
-              : ""}
-            {t(progress.name)}
-          </span>
-          <span className="transfer-stage">{stageLabel}</span>
-        </p>
-        <ProgressBar
-          max={100}
-          value={downloading && progress.total > 0 ? percent : progress.stage === "ready" ? 100 : undefined}
-          aria-label={t("下载进度")}
-        />
-        {!!progress.count && progress.count > 1 && !!progress.overallTotal && (
-          <div className="transfer-overall">
-            <small>{t("整体进度")}</small>
-            <ProgressBar max={100} value={Math.min(100, (progress.overallLoaded || 0) / progress.overallTotal * 100)} aria-label={t("整体下载进度")} />
-            <small>{size(progress.overallLoaded || 0)} / {size(progress.overallTotal)}</small>
-          </div>
-        )}
-        <p className="transfer-meta">
-          {downloading && progress.total > 0 && (
-            <span>{size(progress.loaded)} / {size(progress.total)} · {percent.toFixed(0)}%</span>
-          )}
-          {downloading && progress.speed > 0 && <span>{speedText(progress.speed)}</span>}
-          {downloading && !!progress.connections && <span>{t("{0} 连接",[progress.connections])}</span>}
-          {progress.source && <span title={progress.sourceReason}>{progress.source}</span>}
-          {eta && <span>{eta}</span>}
-          {progress.note && <span>{progress.note}</span>}
-        </p>
-      </div>
-    </Modal>
-  );
 }

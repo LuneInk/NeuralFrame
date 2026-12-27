@@ -1,13 +1,38 @@
-export { Checkbox, Switch } from "./liquid-glass/controls";
+import { GlassButton } from "./components/GlassControls";
 import { t } from "./i18n";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Gamepad2, X, LoaderCircle } from "lucide-react";
 import type { Game } from "./types";
 import { useExitTransition } from "./menuFocus";
 import { motionEnabled } from "./motion";
 import { useArtwork } from "./useArtwork";
-export { Select } from "./Select";
+
+// In wrapped tab/radio groups the last row can be shorter. Pick the
+// closest enabled column in the next visible row, even after a resize.
+export function navigateTrackRow(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return false;
+  if (!event.currentTarget.hasAttribute("data-nav-grid")) return false;
+  const options = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="tab"],button[role="radio"]')]
+    .filter(el => el.offsetWidth && !el.matches(':disabled, [aria-disabled="true"], [data-disabled]'));
+  const current = event.target as HTMLButtonElement;
+  if (!options.includes(current)) return false;
+  const rows = [...new Set(options.map(el => el.offsetTop))].sort((a, b) => a - b);
+  if (rows.length < 2) return false;
+  const step = event.key === "ArrowDown" ? 1 : -1;
+  const next = rows[(rows.indexOf(current.offsetTop) + step + rows.length) % rows.length];
+  const center = (el: HTMLButtonElement) => el.offsetLeft + el.offsetWidth / 2;
+  const x = center(current);
+  const target = options.filter(el => el.offsetTop === next)
+    .reduce((a, b) => Math.abs(center(a) - x) <= Math.abs(center(b) - x) ? a : b);
+  event.preventDefault();
+  target.focus();
+  target.click();
+  return true;
+}
+
 export function navigateRadioGroup(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  if (navigateTrackRow(event)) return;
   if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
   const radios = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="radio"]:enabled')];
   const current = radios.indexOf(event.target as HTMLButtonElement);
@@ -121,6 +146,7 @@ export function RecordSummary({ children, className }: { children: ReactNode; cl
 }
 
 export function Row({
+  id,
   label,
   hint,
   copyLabel,
@@ -129,12 +155,13 @@ export function Row({
 }: {
   label: string;
   hint?: string;
+  id?: string;
   copyLabel?: boolean;
   copyHint?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="setting-row">
+    <div id={id} className="setting-row">
       <div className="setting-label">
         <span data-copyable={copyLabel}>{t(label)}</span>
         {hint && <small data-copyable={copyHint}>{t(hint)}</small>}
@@ -227,34 +254,42 @@ export function Modal({
   dismissOnBackdrop = false,
   returnFocus,
   closeDisabled = false,
+  requestOnly = false,
 }: {
   title: string;
   children: ReactNode;
-  footer?: ReactNode;
+  // Pure dismissals use the same exit and focus restoration as Escape.
+  // Submit, apply, pause and other actions keep their immediate handlers.
+  footer?: ReactNode | ((dismiss: () => void) => ReactNode);
   onClose: () => void;
   onCancel?: () => void;
   className?: string;
   dismissOnBackdrop?: boolean;
   returnFocus?: RefObject<HTMLElement | null>;
   closeDisabled?: boolean;
+  /** The caller owns a pending cancellation. Keep the dialog visible until it resolves. */
+  requestOnly?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const backdropPress = useRef(false);
   const titleId = useId();
   const [closing, setClosing] = useState(false);
-  const finish = useCallback(() => {
+  useExitTransition(ref, closing, "opacity", () => {
     setClosing(false);
     if (!closeDisabled) onClose();
-  }, [closeDisabled, onClose]);
-  useExitTransition(ref, closing, "opacity", finish);
+  });
   function dismiss() {
     if (closing || closeDisabled) return;
-    if (motionEnabled()) setClosing(true);
+    if (!requestOnly && motionEnabled()) setClosing(true);
     else onClose();
   }
   useLayoutEffect(() => {
     const dialog = ref.current!;
     const previousFocus = returnFocus?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    // A menu item is removed when the SDK finishes closing its popup.
+    // Keep the trigger as the focus target for dialogs opened from a menu.
+    const triggerId = previousFocus?.closest('[role="menu"]')?.getAttribute("aria-labelledby");
+    const menuTrigger = triggerId ? document.getElementById(triggerId) : null;
     // Anchor to the invoking control without making a fixed-position popup
     // inside the dialog inherit an ongoing transform.
     if (previousFocus && previousFocus !== document.body && motionEnabled()) {
@@ -272,7 +307,7 @@ export function Modal({
       if (idx >= 0) openModals.splice(idx, 1);
       notifyModals();
       dialog.close();
-      const origin = returnFocus?.current ?? previousFocus;
+      const origin = returnFocus?.current ?? menuTrigger ?? previousFocus;
       if (origin?.isConnected && !origin.closest("[hidden], [inert]")) origin.focus({ preventScroll: true });
     };
   }, []);
@@ -296,24 +331,29 @@ export function Modal({
       onCancel={(e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (closeDisabled || closing) return;
         if (onCancel === onClose) dismiss();
-        else if (!closing) onCancel();
+        else onCancel();
       }}
     >
-      <header>
+      {/* The SDK only snapshots DOM nodes. Let popups sample the frosted
+          plane, keeping dialog text and controls out of their reflection. */}
+      <div aria-hidden="true" className="modal-veil" />
+      <div aria-hidden="true" className="modal-glass" />
+      <header data-glass-skip="">
         <h2 id={titleId}>{t(title)}</h2>
-        <button
-          type="button"
-          className="icon-button"
+        <GlassButton
+          size="sm"
+          className="w-8! px-0!"
           aria-label={t("关闭对话框")}
           disabled={closeDisabled}
           onClick={dismiss}
         >
-          <X aria-hidden="true" />
-        </button>
+          <X size={16} aria-hidden="true" />
+        </GlassButton>
       </header>
-      <div className="modal-body">{children}</div>
-      {footer && <footer>{footer}</footer>}
+      <div className="modal-body" data-glass-skip="">{children}</div>
+      {footer && <footer data-glass-skip="">{typeof footer === "function" ? footer(dismiss) : footer}</footer>}
     </dialog>
   );
 }

@@ -21,6 +21,7 @@ const proxyProducts = new Map([
   ['dxvk', 'DXVK'], ['dgvoodoo', 'dgVoodoo']
 ]);
 function proxyProduct(file) {
+  if (require('./renodx-mfg-release').isStandalone(file)) return 'RenoDX MFG Unlock';
   const name = require('./pe').productName(file);
   return name && proxyProducts.get(name.toLowerCase()) || null;
 }

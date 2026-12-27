@@ -76,22 +76,31 @@ function fingerprint(root,record) {
   assert.equal(content.length,record.size,'Unexpected size: '+record.path);
   assert.equal(sha(content),record.sha256,'SHA-256 mismatch: '+record.path);
 }
-function verifyNative(root,pkg,{rebuild=false}={}) {
+function verifyNative(root,pkg,{rebuild=false,repository=false}={}) {
   const {overlay,bootstrap}=json(path.join(root,'build/native-inputs.json'));
-  const catalog=json(path.join(root,'src/core/runtime-catalog.json'));
+  assert.equal(bootstrap.catalog,'src/core/runtime-catalog.json');
+  const catalog=json(path.join(root,bootstrap.catalog));
   assert.equal(bootstrap.release,catalog.release);
   assert.equal(catalog.repository,pkg.distribution.releaseRepository);
   const payload=path.join(root,'dist/runtime-bootstrap');
   const entries=catalog.packs.flatMap(p=>p.files.filter(f=>p.bundled || f.path.startsWith('licenses/')));
-  assert.deepEqual(files(payload).sort(),entries.map(f=>f.path).sort(),'Unexpected or missing bootstrap content');
-  for (const entry of entries) fingerprint(payload,entry);
   const source=overlay.sources.map(f=>[f,sha(regular(path.join(root,f)).toString('utf8').replace(/\r\n/g,'\n'))]);
   assert.equal(sha(JSON.stringify(source)),overlay.sourceSha256,'Rebuild and review native overlay inputs');
+  const profile=pkg.distribution.userDataDirectory;
+  assert.ok(overlay.profiles[profile], 'No reviewed overlay for this distribution');
+  assert.ok(entries.length && new Set(entries.map(f=>f.path.toLowerCase())).size===entries.length, 'Empty or duplicate bootstrap input');
+  for (const entry of [...entries,overlay.profiles[profile],...Object.values(overlay.notices)]) {
+    assert.match(entry.sha256,/^[0-9a-f]{64}$/);
+    assert.ok(Number.isSafeInteger(entry.size) && entry.size>0);
+  }
+  if (repository) return {bootstrap:catalog.release,bootstrapFiles:entries.length,overlayVersion:overlay.version,
+    profile,overlayBuild:'source-only'};
+  assert.deepEqual(files(payload).sort(),entries.map(f=>f.path).sort(),'Unexpected or missing bootstrap content');
+  for (const entry of entries) fingerprint(payload,entry);
   const dir=path.join(root,'dist/overlay');
   const included=files(dir).filter(f=>!f.includes('/') && (/\.(?:addon64|txt|md)$/i.test(f) || f==='LICENSE'));
   assert.deepEqual(included.sort(),[overlay.binary,...Object.keys(overlay.notices)].sort(),'Unexpected or missing F8 resources');
   for (const [name,value] of Object.entries(overlay.notices)) fingerprint(dir,{path:name,...value});
-  const profile=pkg.distribution.userDataDirectory;
   const binary=regular(path.join(dir,overlay.binary));
   const hash=sha(binary);
   const current=overlay.profiles[profile];
@@ -135,6 +144,13 @@ function verifyEntries(root) {
   const built=new Set(files(out));
   for (const page of ['index.html','overlay-panel.html','overlay-preview.html']) {
     const html=regular(path.join(out,page)).toString('utf8');
+    if (page==='overlay-preview.html') {
+      const script=html.match(/<script>([\s\S]+?)<\/script>/)?.[1];
+      const hash=script && crypto.createHash('sha256').update(script).digest('base64');
+      assert.ok(hash && html.includes(`script-src 'sha256-${hash}'`) && /<style>[^<]+/.test(html),
+        'Invalid sandboxed preview assets or script integrity policy');
+      continue;
+    }
     const links=[...html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)].map(m=>m[1]);
     assert.ok(links.some(f=>f.endsWith('.js')) && links.every(f=>built.has(f)),'Missing UI entry assets: '+page);
   }
@@ -146,6 +162,15 @@ if (require.main===module) {
   const root=path.resolve(__dirname,'..');
   const pkg=json(path.join(root,'package.json'));
   const preview=verifyConfig(pkg,json(path.join(root,'package-lock.json')));
-  const native=verifyNative(root,pkg,{rebuild:process.argv.includes('--rebuilt')});
+  const repository=process.argv.includes('--repository');
+  const rebuild=process.argv.includes('--rebuilt');
+  assert.ok(!repository || !rebuild, 'A rebuilt binary verification needs the native files');
+  const native=verifyNative(root,pkg,{rebuild,repository});
   console.log(JSON.stringify({version:pkg.version,preview,...native,...verifyEntries(root)}));
+  // A release build always validates the actual files and binary profile.
+  if (!repository) {
+    for (const script of ['verify-runtime-bootstrap.js','test-overlay-profile.js']) {
+      require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,script)],{stdio:'inherit'});
+    }
+  }
 }

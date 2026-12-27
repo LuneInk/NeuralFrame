@@ -213,3 +213,18 @@ test('EXE filename search matches cached exe and candidate exes without matching
   assert.equal(matchedExecutable({dir:'/games/A',cached:{dir:'/games/a',exe:'other.exe'}},'other'),undefined);
   assert.equal(matchedExecutable({dir:'D:\\Games\\Ａ',cached:{dir:'D:\\Games\\A',exe:'other.exe'}},'other'),undefined);
 });
+
+test('hidden visibility filter isolates hidden games from default view and composes with other filters', () => {
+  const active = game('Active DX12', { dlss: '3.10.2' });
+  const hidden = { ...game('Hidden DX12', { dlss: '3.10.2' }), hidden: true };
+  assert.equal(matches(active, {}), true);
+  assert.equal(matches(hidden, {}), false);
+  assert.equal(matches(active, { hidden: 'active' }), true);
+  assert.equal(matches(hidden, { hidden: 'active' }), false);
+  assert.equal(matches(active, { hidden: 'only' }), false);
+  assert.equal(matches(hidden, { hidden: 'only' }), true);
+  assert.equal(matches(hidden, { hidden: 'only', api: 'DirectX 12', query: 'Hidden' }), true);
+  assert.equal(matches(hidden, { hidden: 'only', api: 'DirectX 11' }), false);
+  assert.equal(matches(active, { hidden: 'all' }), true);
+  assert.equal(matches(hidden, { hidden: 'all' }), true);
+});

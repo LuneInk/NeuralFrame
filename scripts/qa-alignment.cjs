@@ -1,4 +1,4 @@
-const { launchFixture } = require('../test/fixtures/launch-electron.cjs');
+const { horizontalOverflow, launchFixture, clickGameAction } = require('../test/fixtures/launch-electron.cjs');
 const { expect } = require('@playwright/test');
 const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
 const output=process.env.NEURALFRAME_QA_OUT;if(output)fs.mkdirSync(output,{recursive:true});
@@ -22,8 +22,8 @@ async function verifyLargeType() {
       await page.evaluate(size=>localStorage.setItem('neuralframe.fontScale',String(size)),value);
       await page.reload();
       await expect.poll(appliedScale).toBe(value+'px');
-      await expect(nav).toHaveAttribute('data-pill-ready','true');
-      await nav.getByRole('button',{name:'Overlay',exact:true}).click();
+      await expect(nav.getByRole('tab',{selected:true})).toHaveAccessibleName('Home');
+      await nav.getByRole('tab',{name:'Overlay',exact:true}).click();
       const labels=[page.locator('.overlay-intro p'),page.locator('.overlay-connection-hint')];
       for(const label of labels)await expect(label).toBeVisible();
       const fontSize=label=>label.evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
@@ -43,7 +43,7 @@ async function verifyLargeType() {
       await window.lab.install(game, game+'\\game.exe', 'native', 'auto', 'route-plan');
       window.qa.setReceiptExe('game.exe');
     });
-    await nav.getByRole('button',{name:'Games',exact:true}).click();
+    await nav.getByRole('tab',{name:'Games',exact:true}).click();
     await page.getByRole('tab',{name:'Compatibility & VRAM',exact:true}).click();
     await page.getByRole('tabpanel').getByRole('button',{name:'Recheck',exact:true}).click();
     await page.getByRole('tab',{name:'Graphics & frame generation',exact:true}).click();
@@ -51,7 +51,7 @@ async function verifyLargeType() {
     const runtimeTab=page.getByRole('tab',{name:'Runtime diagnostics',exact:true});
     const outputLink=page.locator('.deployment-verification').getByRole('button',{name:/^Output/});
     // Full 18px English UI fits a 960px window. Exercise auto-reveal below that limit.
-    await expect.poll(()=>strip.evaluate(el=>el.scrollWidth-el.clientWidth)).toBe(0);
+    await expect.poll(()=>strip.evaluate(horizontalOverflow)).toEqual([]);
     await page.setViewportSize({width:600,height:700});
     const selectedTabInStrip=()=>runtimeTab.evaluate(el=>{
       const strip=el.parentElement, box=el.getBoundingClientRect(), viewport=strip.getBoundingClientRect();
@@ -68,11 +68,21 @@ async function verifyLargeType() {
       await expect.poll(selectedTabInStrip).toBe(true);
     }
     await page.setViewportSize({width:1440,height:850});
-    await expect.poll(()=>strip.evaluate(el=>el.scrollWidth-el.clientWidth)).toBe(0);
+    await expect.poll(()=>strip.evaluate(horizontalOverflow)).toEqual([]);
     await page.setViewportSize({width:600,height:700});
     await expect.poll(selectedTabInStrip).toBe(true);
+    // A very fast maximize/restore can coalesce into a single resize at
+    // the old width. Simulate the browser's scroll clamp in that frame.
+    await strip.evaluate(async el => {
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      el.scrollLeft = 0;
+      window.dispatchEvent(new Event('resize'));
+    });
+    await expect.poll(selectedTabInStrip).toBe(true);
+    await expect(page.locator('[data-verification-target="output"]')).toBeFocused();
     await page.setViewportSize({width:960,height:640});
-    await expect.poll(()=>strip.evaluate(el=>el.scrollWidth-el.clientWidth)).toBe(0);
+    await expect.poll(()=>strip.evaluate(horizontalOverflow)).toEqual([]);
     if(output)await page.screenshot({path:path.join(output,'game-verification-output-960.png'),animations:'disabled'});
     await runtimeTab.press('Home');
     await expect(page.getByRole('tab',{name:'Graphics & frame generation',exact:true})).toBeFocused();
@@ -94,7 +104,7 @@ async function verifyLargeType() {
     if(output)await page.screenshot({path:path.join(output,'game-en-18-draft-960.png'),animations:'disabled'});
     await expect(presets).toHaveCount(0);
     const more=footer.getByRole('button',{name:'More actions',exact:true});
-    await more.press('ArrowDown');await expect(presets).toBeFocused();
+    await more.press('ArrowDown');await expect(page.getByRole('menuitem',{name:'Configuration presets',exact:true})).toBeFocused();
     await page.keyboard.press('Enter');
     const presetDialog=page.getByRole('dialog',{name:'Local configuration presets'});
     await expect(presetDialog.getByRole('textbox',{name:'Preset name'})).toBeFocused();
@@ -108,15 +118,16 @@ async function verifyLargeType() {
 }
 
 async function verifySafeGraphics() {
-  const {app, close} = await launchFixture({env:{NEURALFRAME_QA_SAFE_GRAPHICS:'1'}});
+  const {app, close} = await launchFixture({env:{NEURALFRAME_QA_SAFE_GRAPHICS:'1', NEURALFRAME_QA_NO_WEBGL:'1'}});
   try {
     const page = await app.firstWindow();
     await page.addInitScript(() => {
-      window.qaGLRequests = 0;
+      window.qaGLContexts = 0;
       const getContext = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function(kind, ...args) {
-        if (kind === "webgl2" || kind === "webgl") window.qaGLRequests++;
-        return getContext.call(this, kind, ...args);
+        const context = getContext.call(this, kind, ...args);
+        if (context && /^(?:experimental-)?webgl2?$/.test(kind)) window.qaGLContexts++;
+        return context;
       };
     });
     await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].showInactive());
@@ -127,14 +138,28 @@ async function verifySafeGraphics() {
     await expect(root).toHaveAttribute('data-safe-graphics','true');
     const search = page.getByRole('searchbox',{name:'搜索游戏'});
     await search.fill('Workflow');
-    await expect(page.locator('.library-search')).toHaveCSS('backdrop-filter','none');
+    const field=page.locator('.library-search');
+    await expect(field).not.toHaveAttribute('data-glass-ready','');
+    await expect(field).toHaveCSS('backdrop-filter',/^blur\([1-9]\d*(?:\.\d+)?px\)$/);
     await search.press('Escape');
     await expect(search).toHaveValue('');
-    await expect(page.locator('.home-segments .segment-thumb')).toHaveCSS('transition-duration','0s');
+    await expect(page.locator('.home-segments [data-glass-highlight]')).toHaveCSS('transition-duration','0s');
     await search.click();
     await page.locator('.home-segments button').last().click();
-    await expect(page.locator('.liquid-canvas')).toHaveCount(0);
-    assert.equal(await page.evaluate(() => window.qaGLRequests), 0, "Compatibility mode never requests a GL context");
+    await expect(page.locator('.home-segments [role="radio"]').last()).toBeChecked();
+    await expect(page.locator('[data-glass-ready]')).toHaveCount(0);
+    await page.getByRole('navigation').getByRole('tab', { name:'设置', exact:true }).click();
+    const theme = page.getByRole('combobox', { name:'主题', exact:true });
+    await theme.click();
+    const popup = page.locator('[data-slot="select-content"]:popover-open');
+    await expect.poll(async () => {
+      const button = await theme.boundingBox(), box = await popup.boundingBox();
+      return !!button && !!box && box.width >= button.width - 1;
+    }, {message:'The fallback list must be at least as wide as its trigger'}).toBe(true);
+    await page.getByRole('option', { name:'浅色', exact:true }).click();
+    await expect(theme).toHaveText('浅色');
+    await expect(popup).toHaveCount(0);
+    assert.equal(await page.evaluate(() => window.qaGLContexts), 0, "Compatibility controls remain usable without a WebGL context");
   } finally { await close(); }
 }
 
@@ -152,10 +177,11 @@ async function verifyWideWindow() {
         const container=el.closest('.game-detail') || el.closest('.app-content');
         const outer=container.getBoundingClientRect(),box=el.getBoundingClientRect();
         const gutter=parseFloat(getComputedStyle(document.querySelector('.app-content')).getPropertyValue('--page-gutter')) || 24;
-        return [box.left-outer.left,outer.right-box.right,gutter,el.scrollWidth-el.clientWidth].map(Math.round);
+        return [box.left-outer.left,outer.right-box.right,gutter].map(Math.round);
       });
-      const [left,right,inset,overflow]=edges;
-      assert.ok(Math.abs(left-inset)<=1 && Math.abs(right-inset)<=1 && overflow<=1,
+      const [left,right,inset]=edges;
+      assert.deepEqual(await item.evaluate(horizontalOverflow),[], selector+' content must fit');
+      assert.ok(Math.abs(left-inset)<=1 && Math.abs(right-inset)<=1,
         selector+' must align with both header edges without horizontal scrolling: '+edges);
     }
     // The user's 2560px monitor at 150% scale, then an unscaled desktop.
@@ -165,7 +191,7 @@ async function verifyWideWindow() {
       ['设置',['.settings-tabs','.settings-panel:not([hidden]) .settings-table']],
       ['游戏',['.game-overview','.game-tab-content']],
     ]) {
-      await nav.getByRole('button',{name,exact:true}).click();
+      await nav.getByRole('tab',{name,exact:true}).click();
       for (const width of [1707,2560]) {
         await page.setViewportSize({width,height:1020});
         for (const selector of items) await aligned(selector);
@@ -205,7 +231,7 @@ async function verifyHomeCards() {
     const favorites = page.locator('.home-favorites');
     const recent = page.locator('.home-recent');
     const nav = page.getByRole('navigation');
-    const home = nav.getByRole('button', {name:'首页', exact:true});
+    const home = nav.getByRole('tab', {name:'首页', exact:true});
     const scroll = el => el.scrollTop;
     await page.setViewportSize({width:1440, height:640});
     await expect(favorites.getByRole('article')).toHaveCount(30);
@@ -218,12 +244,22 @@ async function verifyHomeCards() {
     await page.setViewportSize({width:960,height:640});
     const recentTab = page.getByRole('radio', {name:/最近配置/});
     const favoriteTab = page.getByRole('radio', {name:/收藏/});
+    // Reduced motion keeps direct selection and keyboard navigation. Lens
+    // dragging is available with regular motion and a live glass surface.
+    await favoriteTab.click();
+    await expect(favoriteTab).toBeChecked();
+    await favoriteTab.press('Home');
+    await expect(recentTab).toBeChecked();
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await expect(page.locator('.home-segments')).toHaveAttribute('data-glass-ready','');
     const from = await recentTab.boundingBox(), to = await favoriteTab.boundingBox();
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
     await page.mouse.down();
     await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {steps:12});
+    await expect(recentTab).toBeChecked();
     await page.mouse.up();
     await expect(favoriteTab).toBeChecked();
+    await page.emulateMedia({reducedMotion:'reduce'});
     await favorites.evaluate(el => { el.scrollTop = 104; });
     await favoriteTab.press('ArrowLeft');
     await expect(recentTab).toBeFocused();
@@ -232,7 +268,7 @@ async function verifyHomeCards() {
     assert.equal(await favorites.evaluate(scroll), 104);
     for (const width of [540,420]) {
       await page.setViewportSize({width,height:640});
-      assert.ok(await page.locator('.home-page').evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'Home fits at ' + width);
+      assert.deepEqual(await page.locator('.home-page').evaluate(horizontalOverflow), [], 'Home fits at ' + width);
       await expect(favoriteTab).toBeInViewport();
       await expect(page.getByRole('searchbox',{name:'搜索游戏'})).toBeInViewport();
     }
@@ -360,7 +396,7 @@ async function verifyGameFooter(page) {
           rect.left >= box.left - 1 && rect.right <= box.right + 1);
       });
     }), 'The count and game actions fit within their footer');
-    assert.ok(await footer.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'All footer actions fit');
+    assert.deepEqual(await footer.evaluate(horizontalOverflow), [], 'All footer actions fit');
   };
   await expect(count).toHaveText('显示 126 / 126');
   await aligned();
@@ -373,7 +409,7 @@ async function verifyGameFooter(page) {
   const wrapped = await footer.boundingBox();
   await page.getByRole('tab', {name:'组件与版本', exact:true}).click();
   await footer.getByRole('button',{name:'更多操作'}).click();
-  await expect(page.getByRole('button', {name:'导出诊断报告'})).toBeVisible();
+  await expect(page.getByRole('menuitem', {name:'导出诊断报告'})).toBeVisible();
   await page.keyboard.press('Escape');
   const afterTab = await footer.boundingBox();
   assert.ok(afterTab.height <= wrapped.height + 1,
@@ -383,8 +419,8 @@ async function verifyGameFooter(page) {
 
 async function verifyInstalledFilter(page) {
  const nav=page.getByRole('navigation');
- const home=nav.getByRole('button',{name:'首页',exact:true});
- const games=nav.getByRole('button',{name:'游戏',exact:true});
+ const home=nav.getByRole('tab',{name:'首页',exact:true});
+ const games=nav.getByRole('tab',{name:'游戏',exact:true});
  await home.click();
  await page.evaluate(async()=>{
   const [sample]=await window.lab.library();
@@ -419,7 +455,7 @@ async function verifyInstalledFilter(page) {
 async function verifyFilteredListKeyboard(page) {
   const nav = page.getByRole('navigation');
   await page.setViewportSize({width:1130, height:650});
-  await nav.getByRole('button', {name:'首页', exact:true}).click();
+  await nav.getByRole('tab', {name:'首页', exact:true}).click();
   await page.evaluate(async () => {
     const [sample] = await window.lab.library();
     window.qa.setLibraryGames(Array.from({length:48}, (_, i) => ({
@@ -429,7 +465,7 @@ async function verifyFilteredListKeyboard(page) {
     })));
   });
   await page.getByRole('button', {name:'扫描游戏库', exact:true}).click();
-  await nav.getByRole('button', {name:'游戏', exact:true}).click();
+  await nav.getByRole('tab', {name:'游戏', exact:true}).click();
   const list = page.locator('.game-list');
   await expect(list.locator('.game-row')).toHaveCount(48);
   const filter = list.getByRole('button', {name:'筛选游戏'});
@@ -501,21 +537,21 @@ async function verifyLinuxDownloadCancellation() {
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].show());
  const dir='D:\\QA\\Game';
  await p.evaluate(dir=>window.qa.setGraphicsEvidence(dir,{hasXeMfgDx12Upscaler:true,hasNativeDlss:true,hasNativeFg:true,hasNativeDlssFg:true}),dir);
- const nav=p.getByRole('navigation');await nav.getByRole('button',{name:'游戏',exact:true}).click();
- assert.equal(await nav.getByRole('button',{name:/折叠侧栏|展开侧栏/}).count(),0);
+ const nav=p.getByRole('navigation');await nav.getByRole('tab',{name:'游戏',exact:true}).click();
+ assert.equal(await nav.getByRole('tab',{name:/折叠侧栏|展开侧栏/}).count(),0);
  await expect(nav.getByText('游戏',{exact:true})).toBeVisible();
  const separator=p.getByRole('separator',{name:'调整游戏列表宽度'});await separator.focus();const before=Number(await separator.getAttribute('aria-valuenow'));
  await p.keyboard.press('ArrowRight');assert.equal(Number(await separator.getAttribute('aria-valuenow')),Math.min(520,before+16));
  assert.equal(await p.evaluate(()=>localStorage.getItem('neuralframe.gameListWidth')),String(Math.min(520,before+16)));
- await nav.getByRole('button',{name:'设置',exact:true}).click();const font=p.getByRole('slider',{name:'界面字体大小'});
+ await nav.getByRole('tab',{name:'设置',exact:true}).click();const font=p.getByRole('slider',{name:'界面字体大小'});
  const settings=p.locator('.settings-page');
  const tabs=settings.getByRole('tablist',{name:'设置分类'}), selected=settings.getByRole('tabpanel');
  const tab=name=>tabs.getByRole('tab',{name,exact:true});
  await expect(tab('界面外观')).toHaveAttribute('aria-selected','true');
- await expect(tabs.getByRole('tab')).toHaveCount(6);
+ await expect(tabs.getByRole('tab')).toHaveCount(5);
  await expect(p.getByRole('button',{name:'关于 NeuralFrame'})).toHaveCount(0);
  for(const [name,control] of [
-   ['窗口与启动','关闭窗口时保留托盘'],['游戏库与扫描','自动扫描其他磁盘'],['硬件信息','本机物理显卡'],
+   ['窗口与启动','关闭窗口时保留托盘'],['游戏库与扫描','自动扫描其他磁盘'],
    ['数据与缓存','重置软件设置'],['软件更新','检查更新'],['界面外观','主题'],
  ]){
    await tab(name).click();await expect(tab(name)).toHaveAttribute('aria-selected','true');
@@ -530,8 +566,8 @@ async function verifyLinuxDownloadCancellation() {
  await p.setViewportSize({width:1280,height:900});await tab('界面外观').click();
  await tab('界面外观').press('ArrowRight');await expect(tab('窗口与启动')).toBeFocused();
  await expect(selected).toHaveAccessibleName('窗口与启动');
- await nav.getByRole('button',{name:'首页',exact:true}).click();
- await nav.getByRole('button',{name:'设置',exact:true}).click();await expect(selected).toHaveAccessibleName('窗口与启动');
+ await nav.getByRole('tab',{name:'首页',exact:true}).click();
+ await nav.getByRole('tab',{name:'设置',exact:true}).click();await expect(selected).toHaveAccessibleName('窗口与启动');
  await p.getByRole('button',{name:'发现新版本 0.1.4'}).click();
  const release=p.getByRole('dialog',{name:'软件更新'});await expect(release).toContainText('v0.1.3');await expect(release).toContainText('QA release notes');
  await release.getByRole('button',{name:'下载更新'}).click();
@@ -540,8 +576,8 @@ async function verifyLinuxDownloadCancellation() {
  await release.getByRole('button',{name:'下载更新'}).click();
  await expect(release.getByRole('progressbar')).toHaveAttribute('value','1048576');
  await release.getByRole('button',{name:'稍后再说'}).click();await expect(release).toHaveCount(0);
- await expect(selected).toHaveAccessibleName('软件更新');await tab('硬件信息').click();
- await nav.getByRole('button',{name:'首页',exact:true}).click();await p.getByRole('button',{name:'发现新版本 0.1.4'}).click();
+ await expect(selected).toHaveAccessibleName('软件更新');await tab('界面外观').click();
+ await nav.getByRole('tab',{name:'首页',exact:true}).click();await p.getByRole('button',{name:'发现新版本 0.1.4'}).click();
  await expect(release.getByRole('progressbar')).toHaveAttribute('value','1048576');
  await p.evaluate(()=>window.qa.finishSoftwareDownload());await release.getByRole('button',{name:'打开安装程序'}).click();
  assert.equal(await p.evaluate(()=>window.qa.audit().openedSoftware),'NeuralFrame-0.1.4-Setup-x64.exe');
@@ -560,7 +596,7 @@ async function verifyLinuxDownloadCancellation() {
  await englishRelease.getByRole('button',{name:'Later'}).click();
  await p.getByRole('tab',{name:'Appearance',exact:true}).click();
  await p.getByRole('combobox',{name:'Language',exact:true}).click();
- await p.getByRole('option',{name:'简体中文',exact:true}).click();
+ await p.getByRole('option',{name:'Simplified Chinese',exact:true}).click();
  const radii=await p.evaluate(()=>['setup-unavailable-routes','managed-update-item'].map(name=>{
    const card=document.createElement('div'); card.className=name; document.body.append(card);
    const radius=getComputedStyle(card).borderTopLeftRadius; card.remove(); return radius;
@@ -586,7 +622,7 @@ async function verifyLinuxDownloadCancellation() {
    await expect(font).toHaveValue('16');
    const dimensions=await p.evaluate(()=>({client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));assert.ok(dimensions.scroll<=dimensions.client+1,JSON.stringify(dimensions));
    if(output)await p.screenshot({path:path.join(output,`alignment-settings-${width}.png`),animations:'disabled'});}
- await p.setViewportSize({width:1280,height:900});await nav.getByRole('button',{name:'游戏',exact:true}).click();
+ await p.setViewportSize({width:1280,height:900});await nav.getByRole('tab',{name:'游戏',exact:true}).click();
  const readsBeforePreset=await p.evaluate(()=>window.qa.audit().gameLibraryReads || 0);
  const presetButton=p.getByRole('button',{name:'配置预设',exact:true});await expect(presetButton).toBeEnabled();await presetButton.click();
  let dialog=p.getByRole('dialog',{name:'本地配置预设'});
@@ -600,7 +636,8 @@ async function verifyLinuxDownloadCancellation() {
      style.outlineColor!=='rgba(0, 0, 0, 0)' && parseFloat(style.outlineOffset)<=0;
  }),'The focused preset name has a visible inset outline');
  const inputBox=await presetName.boundingBox(), saveBox=await save.boundingBox();
- assert.ok(Math.abs(inputBox.height-saveBox.height)<=1,'Preset name and save button align');
+ assert.ok(inputBox.x+inputBox.width<saveBox.x &&
+   Math.abs(inputBox.y+inputBox.height-saveBox.y-saveBox.height)<=1,'Preset input and glass action align along the bottom');
  await presetName.fill('QA quality');await expect(save).toBeEnabled();await presetName.press('Enter');await expect(save).toBeDisabled();
  const qualityRow=dialog.locator('.preset-row').filter({hasText:'QA quality'});
  const deleteQuality=qualityRow.getByRole('button',{name:'删除预设 QA quality'});
@@ -647,7 +684,7 @@ async function verifyLinuxDownloadCancellation() {
  await importButton.click();await expect(importError).toHaveCount(0);
  await p.getByRole('button',{name:'仅导入预设',exact:true}).click();
  await dialog.locator('.preset-row').filter({hasText:'Legacy x3'}).getByRole('button',{name:'应用',exact:true}).click();
- await expect(p.getByRole('combobox',{name:'神经渲染模型',exact:true})).toHaveAttribute('data-value','310.8.SF-v2');
+ await expect(p.getByRole('combobox',{name:'神经渲染模型',exact:true})).toHaveText(/310\.8\.SF-v2.*NeuralFrame/);
  await expect(p.getByRole('radiogroup',{name:'神经渲染',exact:true}).getByRole('radio',{name:/^启用/})).toBeChecked();
  await p.setViewportSize({width:1280,height:900});
  await p.getByRole('button',{name:'仅应用补帧设置',exact:true}).click();
@@ -688,14 +725,14 @@ async function verifyLinuxDownloadCancellation() {
    const menu=dialog.getByRole('menu');const bounds=await menu.boundingBox(),frame=await dialog.boundingBox();
    assert.ok(bounds.x>=frame.x && bounds.x+bounds.width<=frame.x+frame.width,'export choices fit within the dialog');
    if(output)await p.screenshot({path:path.join(output,'export-menu-'+width+'.png')});
-   await menu.getByRole('menuitem',{name:'导出 CSV'}).click();assert.equal(await p.evaluate(()=>window.qa.audit().scanExported.format),'csv');
+   await menu.getByRole('menuitem',{name:/^CSV\b/}).click();assert.equal(await p.evaluate(()=>window.qa.audit().scanExported.format),'csv');
  }
  await p.setViewportSize({width:1280,height:900});
  const exportTrigger=dialog.getByRole('button',{name:'导出完整报告'});
- await exportTrigger.press('ArrowUp');await expect(dialog.getByRole('menuitem',{name:'导出 CSV'})).toBeFocused();
- await p.keyboard.press('Home');await expect(dialog.getByRole('menuitem',{name:'导出 JSON'})).toBeFocused();
+ await exportTrigger.press('ArrowUp');await expect(dialog.getByRole('menuitem',{name:/^CSV\b/})).toBeFocused();
+ await p.keyboard.press('Home');await expect(dialog.getByRole('menuitem',{name:/^JSON\b/})).toBeFocused();
  await p.keyboard.press('Escape');await expect(exportTrigger).toBeFocused();
- await dialog.getByRole('button',{name:'导出完整报告'}).click();await dialog.getByRole('menuitem',{name:'导出 JSON'}).click();const scan=await p.evaluate(()=>window.qa.audit().scanExported);assert.equal(scan.format,'json');assert.equal(scan.report.readOnly,true);assert.equal(JSON.stringify(scan.report).includes('D:\\QA'),false);
+ await dialog.getByRole('button',{name:'导出完整报告'}).click();await dialog.getByRole('menuitem',{name:/^JSON\b/}).click();const scan=await p.evaluate(()=>window.qa.audit().scanExported);assert.equal(scan.format,'json');assert.equal(scan.report.readOnly,true);assert.equal(JSON.stringify(scan.report).includes('D:\\QA'),false);
  await dialog.getByRole('button',{name:'关闭报告',exact:true}).click();
  await p.getByRole('radio',{name:/XeMFG 独立帧生成/}).click();
  const multiplier=p.getByRole('combobox',{name:'XeMFG 固定倍率'});
@@ -713,16 +750,16 @@ async function verifyLinuxDownloadCancellation() {
  await expect(p.locator('.apply-bar')).toContainText('配置已读取');
  await expect(gameDirty,'Loading the installed XeMFG preset creates no new draft').toHaveCount(0);
  await p.evaluate(dir=>{window.qa.setGraphicsOnDisk(dir,{multiplier:3});window.qa.setComponentSelection(dir,{'dlss-sr':'qa-sr'});},dir);
- await p.locator('.apply-bar').getByRole('button',{name:'更多操作'}).click();await p.getByRole('button',{name:'重新检测文件'}).click();
- await expect(multiplier).toHaveAttribute('data-value','3');
+ await clickGameAction(p,'重新检测文件');
+ await expect(multiplier).toHaveText('3×');
  await presetButton.click();await saved.getByRole('button',{name:'应用',exact:true}).click();
  // The new on-disk SR choice differs from the complete preset. The review
  // must leave both the game and the editor untouched until it is accepted.
  const presetReview=p.getByRole('dialog',{name:'载入草稿前核对'});
  await expect(presetReview).toContainText('恢复默认选择');
- await expect(p.locator('[aria-label="XeMFG 固定倍率"][data-value]')).toHaveAttribute('data-value','3');
+ await expect(p.getByRole('combobox',{name:'XeMFG 固定倍率',includeHidden:true})).toHaveText('3×');
  await presetReview.getByRole('button',{name:'载入草稿',exact:true}).click();
- await expect(multiplier).toHaveAttribute('data-value','5');
+ await expect(multiplier).toHaveText('5×');
  await preview.click();await p.getByRole('heading',{name:'应用前变更预览'}).waitFor();
  assert.deepEqual((await p.evaluate(()=>window.qa.audit().requests.at(-1).patch)).graphics,{multiplier:5});
  await p.getByRole('button',{name:'取消',exact:true}).click();
@@ -735,17 +772,17 @@ async function verifyLinuxDownloadCancellation() {
  await p.getByRole('tab',{name:'组件与版本'}).click();
  const toolbar=p.locator('[data-tab="components"] .section-toolbar').first();
  const more=toolbar.getByRole('button',{name:'更多操作'});await more.press('ArrowDown');
- const enabledMenuItems=toolbar.locator('.action-menu-items button:enabled');
+ const enabledMenuItems=p.getByRole('menu').getByRole('menuitem',{disabled:false});
  await expect(enabledMenuItems.first()).toBeFocused();await p.keyboard.press('End');await expect(enabledMenuItems.last()).toBeFocused();
  await p.keyboard.press('Escape');await expect(more).toBeFocused();await more.click();
- const rescan=toolbar.getByRole('button',{name:'重新检测文件'});
+ const rescan=p.getByRole('menuitem',{name:'重新检测文件'});
  const over=await rescan.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});
  assert.ok(over,'the component menu item can be clicked inside the scroll area');
  if(output)await p.screenshot({path:path.join(output,'component-menu.png')});
  const reads=await p.evaluate(()=>window.qa.audit().gameLibraryReads);await rescan.click();
  await p.waitForFunction(previous=>window.qa.audit().gameLibraryReads>previous,reads);
  await p.getByText('自定义组件版本',{exact:true}).click();
- await expect(p.getByRole('combobox',{name:'DLSS 超分辨率'})).toHaveAttribute('data-value','');
+ await expect(p.getByRole('combobox',{name:'DLSS 超分辨率'})).toHaveText('跟随推荐组合');
  await p.getByRole('combobox',{name:'DLSS 超分辨率'}).click();await p.getByRole('option',{name:'3.7.10 · example/sr-only',exact:true}).click();
  await p.getByRole('button',{name:'2 个文件位置'}).click();
  const x64=p.getByRole('row').filter({hasText:'Plugins/NVIDIA/nvngx_dlss.dll'});
@@ -763,7 +800,7 @@ async function verifyLinuxDownloadCancellation() {
  await expect(saved.getByRole('button',{name:'应用',exact:true})).toBeDisabled();
  await expect(saved.getByText('预设路线与当前游戏配置路线不一致')).toBeVisible();
  await dialog.getByRole('button',{name:'关闭',exact:true}).click();
- await nav.getByRole('button',{name:'设置',exact:true}).click();await tab('数据与缓存').click();
+ await nav.getByRole('tab',{name:'设置',exact:true}).click();await tab('数据与缓存').click();
  const openReset=selected.getByRole('button',{name:'查看重置选项'});
  await expect(selected.getByRole('button',{name:'清理缓存',exact:true})).toHaveCount(0);
  const reset=p.getByRole('dialog',{name:'清理缓存并恢复初始状态'});
@@ -775,9 +812,15 @@ async function verifyLinuxDownloadCancellation() {
  assert.deepEqual(await p.evaluate(()=>window.qa.audit().storageResets),['reviewed-games']);
  await reset.getByRole('button',{name:'关闭',exact:true}).click();
  await openReset.click();await reset.getByRole('button',{name:'清理并重置'}).click();
+ // The progress message and the impact summary both announce status until
+ // the reset finishes. Check the final, unique status once Close is available.
+ const closeReset=reset.getByRole('button',{name:'关闭',exact:true});
+ await expect(closeReset).toBeEnabled();
+ await expect(reset.getByRole('status')).toContainText('设置已重置');
  await expect(reset.getByRole('status')).toContainText('1 KB');
+ await expect(reset.getByRole('alert')).toHaveCount(0);
  assert.deepEqual(await p.evaluate(()=>window.qa.audit().storageResets),['reviewed-games',null]);
- await reset.getByRole('button',{name:'关闭',exact:true}).click();await tab('界面外观').click();await expect(font).toHaveValue('14');
+ await closeReset.click();await tab('界面外观').click();await expect(font).toHaveValue('14');
  await verifyInstalledFilter(p);
  await verifyFilteredListKeyboard(p);
  assert.deepEqual(errors,[]);console.log('Alignment UI passed: layout controls, installed frame preset restore, route isolation, background scan refresh and report exports.');

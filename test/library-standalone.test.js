@@ -123,3 +123,58 @@ test('install commands are only parsed as absolute executable paths',t=>{
  assert.equal(standalone.commandDirectory(`${exe} --uninstall`),root);
  assert.equal(standalone.commandDirectory('launcher.exe --uninstall'),null);
 });
+
+function embeddedGame(dir, stem, title, {data = stem, bitness = 64, incomplete = false} = {}) {
+  const exe = writePe(path.join(dir, stem + '.exe'), {bitness});
+  const assets = path.join(dir, data + '_DaTa');
+  fs.mkdirSync(assets, {recursive:true});
+  fs.writeFileSync(path.join(assets, 'app.info'), 'Studio\r\n' + title + '\r\n');
+  for (const name of ['boot.config', 'globalgamemanagers', 'globalgamemanagers.assets'])
+    fs.writeFileSync(path.join(assets, name), incomplete && name.endsWith('.assets') ? '' : 'asset');
+  return {exe, assets};
+}
+
+test('embedded Unity discovery on rescan keeps the product, exact EXE, store identity and anti-cheat', async t => {
+  const root = fixture(t), launcher = path.join(root, 'HoYoPlay', 'games'), dir = path.join(launcher, 'Renamed');
+  const {exe, assets} = embeddedGame(dir, 'Orchid', '兰花', {incomplete:true});
+  writePe(path.join(dir, 'OrchidLauncher.exe'), {text:'d3d12.dll'});
+  touch(path.join(dir, 'HoYoKProtect.sys'));
+  const rescan = () => library.standalone({platform:'win32', roots:[root, launcher, dir], registrations:[]});
+  assert.deepEqual(rescan(), []);
+  fs.writeFileSync(path.join(assets, 'globalgamemanagers.assets'), 'ready');
+  const found = rescan();
+  assert.deepEqual(found.map(g => [g.name, g.dir]), [['兰花',dir]]);
+  assert.equal(library.folder(launcher, 'My folders', true)[0].name, '兰花');
+  assert.deepEqual(library.folder(dir).map(g => g.dir), [dir]);
+  const scanned = await require('../src/core/scan').scanGame(dir);
+  assert.equal(scanned.chosen.path, exe);
+  assert.equal(scanned.chosen.api, null, 'Unity alone does not establish a graphics API');
+  assert.equal(require('../src/core/compatibility').hasAntiCheat(dir, exe), true);
+  assert.deepEqual(library.filterExcluded(found, [launcher]), []);
+  assert.deepEqual(library.dedupe([{...found[0], launcher:'Steam',id:'19'}, ...found]).map(g => g.id), ['19']);
+});
+
+test('unregistered Unity clients require a playable image, same-stem resources and safe product text', async t => {
+  const root = fixture(t);
+  const make = (stem, title = 'Orchid', options) => embeddedGame(path.join(root, stem), stem, title, options);
+  const good = make('Small', '小花', {bitness:32});
+  make('Other', 'Mismatch', {data:'Different'});
+  make('OrchidLauncher');
+  make('NoTitle', '  ');
+  make('Bidi', 'hidden\u202eexe');
+  make('Huge', 'x'.repeat(4096));
+  const invalid = make('Fake');
+  fs.writeFileSync(invalid.exe, 'not a game');
+  const noInfo = make('NoInfo');
+  fs.unlinkSync(path.join(noInfo.assets, 'app.info'));
+  const linked = make('Linked');
+  fs.renameSync(linked.assets, path.join(root,'extra'));
+  fs.symlinkSync(path.join(root,'extra'), linked.assets, process.platform==='win32'?'junction':'dir');
+  const deeper = path.join(root, 'Other App', 'Not a launcher');
+  embeddedGame(deeper,'OutOfScope','Ignored');
+  assert.deepEqual(standalone.fromRoots([root]).map(g => g.name), ['小花']);
+  const scan = await require('../src/core/scan').scanGame(path.dirname(good.exe));
+  assert.equal(scan.chosen?.path, good.exe);
+  assert.equal(scan.chosen.bitness, 32);
+  assert.equal(scan.chosen.api, null);
+});

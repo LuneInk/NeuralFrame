@@ -43,6 +43,19 @@ function available(scan) {
   return result;
 }
 
+// Miles ships both sides of this pair beside its own executable. Never
+// collect a second game's runtimes, or a private Streamline distribution.
+function milesPair(groups,exePath) {
+  const local = file => key(path.dirname(file.path)) === key(path.dirname(exePath));
+  const fg = groups.fg.filter(local), streamline = groups.streamline.filter(local);
+  const named = new Map(streamline.map(file=>[file.name.toLowerCase(),file]));
+  const interposer = named.get('sl.interposer.dll');
+  if (fg.length !== 1 || fg[0].xeMfgNgxDx12 !== 'fg' ||
+      named.get('sl.dlss_g.dll')?.xeMfgNgxDx12 !== 'fg' || !interposer ||
+      !pe.hasExports(interposer.path,['slInit'])) return null;
+  return {fg,streamline};
+}
+
 function externalOwners(gameDir,exePath,files) {
   const dirs=new Set([path.dirname(exePath)]);
   for (const file of files) {
@@ -105,8 +118,16 @@ async function update({gameDir,exePath,route,selection,manifest,files,checkedSou
   if (!kinds.length && !Object.keys(owned).length) return {nativeRuntimes:[],nativeFiles:{}};
   const scan=await require('./scan').scanGame(gameDir,exePath);
   if (!scan.chosen || path.relative(exePath,scan.chosen.path) !== '') throw Error('无法核实原生运行库所属的游戏程序。');
-  const groups=available(scan);
-  const miles=route==='sm86-delta' && isSteamMiles(exePath);
+  let groups=available(scan);
+  const reno=route===require('../shared/renodx-mfg').route;
+  const miles=(route==='sm86-delta' || reno) && isSteamMiles(exePath);
+  const reusedNative={};
+  if (reno && kinds.length) {
+    const pair=miles && milesPair(groups,exePath);
+    if (!pair || kinds.length!==2 || !kinds.includes('fg') || !kinds.includes('streamline'))
+      throw Error('无法核实 Steam 版迈尔斯的原生 DLSS-G 与 Streamline 配套文件。');
+    groups=pair;
+  }
   const foreign=externalOwners(gameDir,exePath,kinds.flatMap(kind=>groups[kind]));
   const plans=[];
   for (const kind of kinds) {
@@ -124,7 +145,12 @@ async function update({gameDir,exePath,route,selection,manifest,files,checkedSou
       const dest=journal.safePath(gameDir,file.rel), item=byName.get(file.name.toLowerCase());
       if (!item || (kind==='streamline' && parts(file.version)[0] !== 2)) throw Error('已有 Streamline 插件不在匹配组内：'+file.rel);
       const current=hash(dest);
-      if (current===item.sha256) continue;
+      const reused=reno && manifest.graphicsRoute?.reusedFiles?.[file.rel];
+      if (reused && reused!==current) throw Error('原生运行库已变化：'+file.rel);
+      if (current===item.sha256) {
+        if (reno && !owned[file.rel]) reusedNative[file.rel]=item.sha256;
+        continue;
+      }
       if (foreign.has(key(dest))) throw Error('运行库由 RTXManager 管理：'+file.rel);
       if (!owned[file.rel] && (files[file.rel] || manifest.replaced.some(r=>key(r.rel)===key(file.rel)))) throw Error('原生运行库已有其他部署记录：'+file.rel);
       const src=checkedSource(pack,item);
@@ -149,14 +175,15 @@ async function update({gameDir,exePath,route,selection,manifest,files,checkedSou
       await fs.promises.unlink(backup);
       manifest.replaced=manifest.replaced.filter(r=>key(r.rel)!==key(rel));
     }
+    apply.setInstalledHash(manifest,rel,null);
     delete files[rel]; delete owned[rel];
   }
   for (const {src,dest,item,kind,rel,current} of plans) {
     if (foreign.has(key(dest)) || (fs.existsSync(dest) ? hash(dest) : null)!==current) throw Error('原生运行库已变化，请重新预览：'+rel);
-    await copy(src,dest,item.sha256,true);
+    await copy(src,dest,item.sha256,true,current);
     if (hash(dest)!==item.sha256) throw Error('原生运行库与所选版本不一致：'+rel);
     owned[rel] ||= {kind,original:current};
   }
-  return {nativeRuntimes:kinds,nativeFiles:owned};
+  return {nativeRuntimes:kinds,nativeFiles:owned,...(reno && {reusedNative})};
 }
-module.exports={packIds,validate,available,update,externalOwners};
+module.exports={packIds,validate,available,milesPair,update,externalOwners};

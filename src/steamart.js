@@ -11,6 +11,15 @@
 // Known non-Steam games use public artwork linked from their official listing.
 const fs = require('fs');
 const path = require('path');
+const crypto = require('node:crypto');
+
+// Use Chromium's proxy settings in the desktop process. Node also imports
+// this module for the offline maintenance scripts.
+function request(url, options) {
+  if (process.versions?.electron && process.type === 'browser')
+    return require('electron').net.fetch(url, { ...options, credentials: 'omit' });
+  return fetch(url, options);
+}
 
 // library_hero is 1920x620, near enough to the 3.35:1 banner that almost
 // nothing is cropped. header is the fallback for the handful of older apps
@@ -121,7 +130,7 @@ function pick(rows, query) {
 
 async function getJson(url) {
   await throttle();
-  const res = await fetch(url, { headers: { 'Accept-Language': 'en' }, signal: AbortSignal.timeout(REQUEST_TIMEOUT) });
+  const res = await request(url, { headers: { 'Accept-Language': 'en' }, signal: AbortSignal.timeout(REQUEST_TIMEOUT) });
   if (!res.ok) throw new Error(`Steam replied ${res.status}`);
   return res.json();
 }
@@ -203,9 +212,9 @@ async function heroFallbackUrl(appid) {
   return (await detailsFor(appid))?.headerUrl || asset(appid, 'header.jpg');
 }
 
-async function download(url, dest) {
+async function download(url, dest, { fingerprint = false } = {}) {
   if (!url) throw new Error('artwork URL unavailable');
-  const res = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT) });
+  const res = await request(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT) });
   if (!res.ok) throw new Error(`download failed (${res.status})`);
   if (Number(res.headers.get('content-length')) > MAX_ART_BYTES) throw new Error('artwork too large');
   const chunks = [];
@@ -222,9 +231,9 @@ async function download(url, dest) {
     buf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ||
     (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP');
   if (!isImage) throw new Error('response is not supported artwork');
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.writeFileSync(dest, buf);
-  return dest;
+  await fs.promises.mkdir(path.dirname(dest), { recursive: true });
+  await fs.promises.writeFile(dest, buf, { flag: 'wx' });
+  return fingerprint ? { sha256: crypto.createHash('sha256').update(buf).digest('hex') } : dest;
 }
 
 // Nothing to configure, so it is always on.

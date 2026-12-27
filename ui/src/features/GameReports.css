@@ -1,3 +1,4 @@
+@layer legacy {
 .tabs .tab-dot[data-tone="danger"] {
   background: var(--danger-text);
 }
@@ -66,4 +67,5 @@
   .diagnostic-evidence li[data-first-blocker="true"] {
     transition: none;
   }
+}
 }

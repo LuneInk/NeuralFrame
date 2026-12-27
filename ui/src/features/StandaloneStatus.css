@@ -1,3 +1,4 @@
+@layer legacy {
 .standalone-diff-block {
   display: grid;
   gap: 8px;
@@ -166,16 +167,4 @@
   cursor: default;
   color: var(--muted);
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-safe-graphics="true"]) .standalone-parameters::details-content {
-    block-size: 0;
-    opacity: 0;
-    overflow: clip;
-    transition: block-size 220ms var(--ease-fluid), opacity 180ms var(--ease-fluid), content-visibility 220ms allow-discrete;
-  }
-  :root:not([data-safe-graphics="true"]) .standalone-parameters[open]::details-content {
-    block-size: auto;
-    opacity: 1;
-  }
 }

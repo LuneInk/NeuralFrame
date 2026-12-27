@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useMemo, useState } from "react";
 import { getBridge } from "../bridge";
-import { errorText } from "../domain";
+import { errorText } from "../gameIdentity";
 
 export function useRestoreStatus(
   dir: string,
@@ -8,46 +8,30 @@ export function useRestoreStatus(
   revision: number,
   refreshToken: number,
 ) {
+  // Each activation starts with restore disabled, even when revisiting the
+  // same folder. Invalidating the request never schedules a hidden render.
+  const request = useMemo(
+    () => active && dir ? { dir, revision, refreshToken } : null,
+    [dir, active, revision, refreshToken],
+  );
   const [result, setResult] = useState<{
-    dir: string;
-    revision: number;
-    refreshToken: number;
+    request: NonNullable<typeof request>;
     canRestore: boolean;
     error?: string;
   }>();
   useEffect(() => {
-    if (!active || !dir) {
-      setResult(undefined);
-      return;
-    }
+    if (!request) return;
     let current = true;
     const read = async () => {
       try {
-        const { canRestore } = await getBridge().restoreStatus(dir);
-        if (current) {
-          setResult({ dir, revision, refreshToken, canRestore });
-        }
+        const { canRestore } = await getBridge().restoreStatus(request.dir);
+        if (current) startTransition(() => setResult({ request, canRestore }));
       } catch (error) {
-        if (current) {
-          setResult({
-            dir,
-            revision,
-            refreshToken,
-            canRestore: false,
-            error: errorText(error),
-          });
-        }
+        if (current) setResult({ request, canRestore: false, error: errorText(error) });
       }
     };
     void read();
-    return () => {
-      current = false;
-    };
-  }, [dir, active, revision, refreshToken]);
-  if (
-    result?.dir === dir &&
-    result.revision === revision &&
-    result.refreshToken === refreshToken
-  )
-    return result;
+    return () => { current = false; };
+  }, [request]);
+  return result?.request === request ? result : undefined;
 }
