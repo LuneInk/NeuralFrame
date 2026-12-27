@@ -55,6 +55,14 @@ npm start
 
 配套源码包 `NeuralFrame-<版本>-Source.zip` 另带 `dist/runtime-bootstrap/` 和 `dist/overlay/`，用于中文适配、预加载器、F8 桥接及许可证。GitHub 自动生成的 Source code 归档只含仓库文件。使用 Git 克隆时，也可以从同版本程序的 `resources/payload/` 和 `resources/overlay/` 复制到上述两个目录。
 
+**在 Git 工作区复用 0.2.0 资源。** 从[正式版源码资源包](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Source.zip)取出上述两个目录，保留它们在 `dist/` 下的结构。仓库改名后，F8 随包说明里的链接已更新。请在仓库根目录用 PowerShell 同步这份说明，保留其余原生文件。直接构建原版源码包时可跳过这一步。
+
+~~~powershell
+Copy-Item -LiteralPath .\overlay\README.md -Destination .\dist\overlay\README.md
+~~~
+
+完成依赖安装和 `npm run build:ui` 后，运行 `npm run verify:inputs` 检查文件指纹和 F8 配置目录。
+
 从源码重建 Home 单遍面板和 F7 监控时，先运行 `npm run overlay:prepare`。如果修改了补充词典 `overlay/zh-cn-extra.json`，在编译前运行 `node scripts/generate-zh-extra.js` 重新生成 `overlay/zh-cn-extra.hpp`。
 
 运行 `powershell -ExecutionPolicy Bypass -File scripts/build-zh-cn-addon.ps1 -Stage` 编译 32 / 64 位插件。该命令将插件写入 bootstrap、更新清单指纹，并同步已有的开发载荷 `payload/`。打包前运行 `npm run verify:inputs`（或在仅核对启动文件时运行 `node scripts/verify-runtime-bootstrap.js`）校验文件。发行程序内置启动资源，大型运行库和插件按清单在使用时下载并校验 SHA-256。[组件来源与分发方式](README.md#组件来源与用途)
