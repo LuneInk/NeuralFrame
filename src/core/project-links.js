@@ -1,11 +1,13 @@
 'use strict';
 
 // Only these destinations may be opened by the renderer, never arbitrary URLs.
+const catalog = require('./runtime-catalog.json');
+const github = 'https://github.com/' + catalog.repository;
 const links = Object.freeze({
-  github: 'https://github.com/lxl2000927/NeuralFrame',
-  releases: 'https://github.com/lxl2000927/NeuralFrame/releases/latest',
+  github,
+  releases: github + '/releases/latest',
   'amd-afmf': 'https://www.amd.com/en/products/software/adrenalin/afmf.html',
-  f7Source: 'https://github.com/lxl2000927/NeuralFrame/blob/main/overlay/performance-panel.hpp'
+  f7Source: github + '/blob/main/overlay/performance-panel.hpp'
 });
 function projectUrl(key) {
   if (key && typeof key === 'object' && typeof key.componentSource === 'string') {
@@ -18,7 +20,6 @@ function projectUrl(key) {
       const repos = new Set(Object.values(require('./component-definitions').PROVIDERS).map(p => p.repo.toLowerCase()));
       // Some pinned routes have their own publisher without an optional-update
       // provider. Their built-in catalog links must remain usable in details.
-      const catalog = require('./runtime-catalog.json');
       for (const pack of catalog.packs) {
         repos.add((pack.repository || catalog.repository).toLowerCase());
         for (const source of pack.upstreams || []) {
@@ -27,7 +28,7 @@ function projectUrl(key) {
             repos.add(upstream.pathname.split('/').filter(Boolean).slice(0,2).join('/').toLowerCase());
         }
       }
-      repos.add('lxl2000927/neuralframe');
+      repos.add(catalog.repository.toLowerCase());
       const parts = url.pathname.split('/').filter(Boolean);
       if (url.protocol === 'https:' && url.hostname === 'github.com' && !url.port && !url.username && !url.password &&
           repos.has(parts.slice(0, 2).join('/').toLowerCase()) &&

@@ -31,7 +31,7 @@ const optiChecker = require('./check-optiscaler-release.cjs');
 const packageJson = require('../package.json');
 
 
-const DEFAULT_PUBLIC_REPO = packageJson.distribution?.releaseRepository || 'lxl2000927/NeuralFrame';
+const DEFAULT_PUBLIC_REPO = packageJson.distribution?.releaseRepository || 'LuneInk/NeuralFrame';
 const MAX_ARCHIVE_BYTES = 512 * 1024 * 1024;
 const MAX_TEXT_BYTES = 4 * 1024 * 1024;
 const MAX_SCAN_STRING_BYTES = 64 * 1024 * 1024;

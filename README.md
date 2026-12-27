@@ -32,6 +32,8 @@
 
 上图和下载链接对应 **[正式版 0.2.0](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.0)**。想体验新版液态玻璃和封面背景，可手动下载 [0.2.1-beta.1 测试版](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.1-beta.1)。两版配置独立。如果要换版本管理同一款游戏，请先用原版本还原部署。
 
+**从 0.2.0 升级**　仓库已迁至 LuneInk。下一版正式版发布后，请从[最新正式版](https://github.com/LuneInk/NeuralFrame/releases/latest)手动下载对应的安装版或便携版。0.2.0 内置的更新器仍按旧仓库地址核对文件。
+
 ## 我的显卡可以用什么？
 
 | 显卡 | 先看游戏提供的输入 | 可尝试的方案 |

@@ -356,7 +356,8 @@ const managerRepo = "pandaligx/RTX-FG-Manager";
 const rhiRepo = "RankFTW/rhi-repo";
 const shyRepo = "ShyVortex/OptiScaler-NR-PreSR-MFG";
 const sm86Repo = "sdli1995/dlssg_for_sm86";
-const ownRepo = "lxl2000927/NeuralFrame";
+// Cached metadata may still name the repository before the account rename.
+const ownRepo = /^(?:LuneInk|lxl2000927)\/NeuralFrame$/i;
 
 function publisher(row: LibraryVersion) {
   return row.pack?.repository || row.releases.find(r=>r.downloadable && !r.stale)?.repo ||
@@ -435,8 +436,9 @@ export function sourceRoles(row: LibraryVersion) {
     return {role,source:same && download && !row.pack?.upstreams?.some(s=>s.kind==="release" && s.name===source.name)
       ? {...source,url:download} : source};
   });
-  if (repo===ownRepo && row.pack?.url)
-    details.push({role:"下载来源",source:{name:"NeuralFrame 配套包",url:download}});
+  if (repo && ownRepo.test(repo) && row.pack?.url)
+    details.push({role:"下载来源",source:{name:"NeuralFrame 配套包",
+      url:download?.replace(/^https:\/\/github\.com\/lxl2000927\/NeuralFrame\//i, "https://github.com/LuneInk/NeuralFrame/")}});
   return details;
 }
 
@@ -445,7 +447,7 @@ export function versionSourceDetails(row: LibraryVersion): ComponentSource[] {
   const add = (source: ComponentSource) => {
     // Transport and ingestion metadata are not component provenance. Old
     // library records can still carry the manager's distribution repository.
-    if (!source.name || /^lxl2000927\/NeuralFrame$/i.test(source.name)) return;
+    if (!source.name || ownRepo.test(source.name)) return;
     if (!sources.some(s => s.name.toLowerCase() === source.name.toLowerCase())) sources.push(source);
   };
   const project=knownProject(row);

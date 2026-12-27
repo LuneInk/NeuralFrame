@@ -98,8 +98,8 @@ test('independent version line never treats an upstream 2.x release as its updat
 });
 
 test('independent release check uses only its configured repository', async t => {
-  const {handlers,calls}=load(t,{version:'0.1.0',channel:'independent',releaseRepository:'lxl2000927/NeuralFrame',fetchImpl:async (url, options)=>{
-    assert.equal(url,'https://api.github.com/repos/lxl2000927/NeuralFrame/releases/latest');
+  const {handlers,calls}=load(t,{version:'0.1.0',channel:'independent',releaseRepository:require('../package.json').distribution.releaseRepository,fetchImpl:async (url, options)=>{
+    assert.equal(url,'https://api.github.com/repos/LuneInk/NeuralFrame/releases/latest');
     assert.equal(options.headers['User-Agent'],'NeuralFrame/0.1.0');return release('v0.1.1');
   }});
   const result=await handlers.get('update-check')();assert.equal(result.newer,true);assert.equal(result.latest,'0.1.1');assert.equal(calls.count,1);

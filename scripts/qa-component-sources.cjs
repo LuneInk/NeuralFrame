@@ -121,7 +121,7 @@ async function checkComponentDetails(p,catalog) {
   await filter.click();
   const options=await p.locator('.select-popup [role="option"]').allTextContents();
   await p.keyboard.press('Escape');
-  assert.ok(!options.includes('lxl2000927/NeuralFrame'));
+  assert.ok(!options.includes('LuneInk/NeuralFrame'));
   for(const [id,source] of [
    ['nr-3108','SmarterGamers/SmarterGamers-DLSS5-Swapper'],['sr-baseline','NVIDIA/DLSS'],
    ['sl-baseline','NVIDIA-RTX/Streamline'],['renodx-nr','clshortfuse/renodx'],
@@ -140,13 +140,13 @@ async function checkComponentDetails(p,catalog) {
     await drawer.locator('.component-source-detail').getByRole('button',{name:source,exact:true}).click();
     assert.equal(await p.evaluate(()=>window.qa.audit().projectLink.componentSource),'https://github.com/intel/xess/releases/tag/v3.0.2');
    }
-   assert.ok(!(await drawer.innerText()).includes('lxl2000927/NeuralFrame'));
+   assert.ok(!(await drawer.innerText()).includes('LuneInk/NeuralFrame'));
    assert.equal(await drawer.getByRole('button',{name:'配套包发布页',exact:true}).count(),0);
    if(output&&id==='renodx-nr')await p.screenshot({path:path.join(output,'upstream-details.png'),animations:'disabled'});
    await p.keyboard.press('Escape');await expect(drawer).toHaveCount(0);
   }
   await filter.click();await p.locator('.select-popup [role="option"][data-value="all"]').click();await catalog.getByRole('button',{name:'筛选',exact:true}).click();
-  assert.ok(!(await catalog.innerText()).includes('lxl2000927/NeuralFrame'));
+  assert.ok(!(await catalog.innerText()).includes('LuneInk/NeuralFrame'));
   assert.ok(!(await catalog.innerText()).includes('自动匹配'));
   const primary=catalog.locator('[data-version-id="runtime:sm86-043-bugfix2-stock"]');
   await expect(primary.locator('.component-source')).toContainText('作者发布');

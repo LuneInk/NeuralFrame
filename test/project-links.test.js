@@ -29,7 +29,9 @@ test('paired-component links do not authorize unrelated repositories, pages or p
     'file:///SilyNoMeta/rtx-encore/releases',
     'http://github.com/SilyNoMeta/rtx-encore/releases',
     'https://github.com/NVIDIA/DLSS/issues',
-    'https://github.com/NVIDIA/other'
+    'https://github.com/NVIDIA/other',
+    'https://github.com/lxl2000927/NeuralFrame/releases',
+    'https://github.com/LuneInk/other/releases'
   ]) assert.equal(projectUrl({componentSource}), null);
 });
 
@@ -37,7 +39,7 @@ test('every recorded component upstream has an openable project or release link 
   for (const pack of catalog.packs.filter(p=>!p.bundled)) {
     assert.ok(pack.upstreams?.length,pack.id+' has provenance');
     for (const upstream of pack.upstreams) {
-      assert.notEqual(upstream.name.toLowerCase(),'lxl2000927/neuralframe');
+      assert.doesNotMatch(upstream.name,/^(?:LuneInk|lxl2000927)\/NeuralFrame$/i);
       assert.equal(projectUrl({componentSource:upstream.url}),upstream.url,pack.id+' '+upstream.name);
     }
   }

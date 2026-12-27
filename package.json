@@ -4,7 +4,7 @@
   "distribution": {
     "userDataDirectory": "NeuralFrame",
     "channel": "independent",
-    "releaseRepository": "lxl2000927/NeuralFrame",
+    "releaseRepository": "LuneInk/NeuralFrame",
     "upstreamVersion": "2.3.1",
     "upstreamRepository": "skyi7943-cmd/DLSS5-Swapper-Enhanced"
   },
@@ -43,16 +43,16 @@
     "prestart": "node scripts/prepare-engine-licenses.js && npm run build:ui"
   },
   "author": {
-    "name": "lxl2000927",
-    "url": "https://github.com/lxl2000927"
+    "name": "LuneInk",
+    "url": "https://github.com/LuneInk"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/lxl2000927/NeuralFrame.git"
+    "url": "https://github.com/LuneInk/NeuralFrame.git"
   },
-  "homepage": "https://github.com/lxl2000927/NeuralFrame",
+  "homepage": "https://github.com/LuneInk/NeuralFrame",
   "bugs": {
-    "url": "https://github.com/lxl2000927/NeuralFrame/issues"
+    "url": "https://github.com/LuneInk/NeuralFrame/issues"
   },
   "license": "MIT",
   "dependencies": {
@@ -122,14 +122,14 @@
         "deb"
       ],
       "category": "Game",
-      "maintainer": "lxl2000927",
+      "maintainer": "LuneInk",
       "icon": "assets/neuralframe/mark.png",
       "artifactName": "NeuralFrame-${version}-${arch}.${ext}"
     },
     "compression": "maximum",
     "publish": {
       "provider": "github",
-      "owner": "lxl2000927",
+      "owner": "LuneInk",
       "repo": "NeuralFrame",
       "releaseType": "draft"
     },

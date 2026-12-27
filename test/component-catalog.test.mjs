@@ -362,14 +362,20 @@ test('same version number keeps the original project, custom publisher and sourc
 
 test('component provenance uses recorded upstreams, never the manager archive host or ingestion label',()=>{
   const upstream={name:'SmarterGamers/SmarterGamers-DLSS5-Swapper',url:'https://github.com/SmarterGamers/SmarterGamers-DLSS5-Swapper',kind:'release'};
-  const pack={id:'nr',component:'dlss-nr',repository:'lxl2000927/NeuralFrame',packageIds:['cached'],upstreams:[upstream]};
+  const pack={id:'nr',component:'dlss-nr',repository:'LuneInk/NeuralFrame',packageIds:['cached'],upstreams:[upstream]};
   const data=library([pack],[{...local('cached'),source:'已适配组件缓存'}]);
   const groups=groupLibrary(data,[]),row=groups[0].versions[0];
   assert.deepEqual(versionSourceDetails(row),[upstream]);
   row.packages[0].source='lxl2000927/NeuralFrame';
-  row.releases.push({repo:'LXL2000927/NeuralFrame'});
+  row.releases.push({repo:'LXL2000927/NeuralFrame'}, {repo:'LUNEINK/NeuralFrame'});
   assert.deepEqual(versionSources(row),[upstream.name]);
-  assert.equal(filterLibrary(groups,data,{...emptyFilters,source:'lxl2000927/NeuralFrame'},'89').length,0);
+  for (const source of ['LuneInk/NeuralFrame', 'lxl2000927/NeuralFrame']) {
+    assert.equal(filterLibrary(groups,data,{...emptyFilters,source},'89').length,0);
+    const cachedPack = {...pack,repository:source,url:'https://github.com/'+source+'/releases/download/test/pack.zip'};
+    assert.deepEqual(sourceRoles({...row,pack:cachedPack}).at(-1), {
+      role:'下载来源', source:{name:'NeuralFrame 配套包',url:'https://github.com/LuneInk/NeuralFrame/releases/tag/test'},
+    });
+  }
   assert.equal(filterLibrary(groups,data,{...emptyFilters,source:upstream.name},'89')[0].versions[0],row);
   delete pack.upstreams;
   assert.deepEqual(versionSources(row),['组件来源未记录'],'missing provenance is not guessed from a download host');

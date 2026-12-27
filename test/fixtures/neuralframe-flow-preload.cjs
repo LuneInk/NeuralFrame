@@ -393,7 +393,7 @@ contextBridge.exposeInMainWorld('lab',{
    audit.libraryReads=(audit.libraryReads||0)+1;
    if(failLibraryOnce){failLibraryOnce=false;return{ok:false,code:'errJobBusy'};}
    if(componentStatusFixture)return shapeLibraryView({ok:true,...componentStatusFixture}, view);
-   const packages = audit.sfDownloaded ? [{id:'qa-model',component:'dlss-nr',version:'310.8.0.0',source:'lxl2000927/NeuralFrame',
+   const packages = audit.sfDownloaded ? [{id:'qa-model',component:'dlss-nr',version:'310.8.0.0',source:'LuneInk/NeuralFrame',
      files:[{rel:'nvngx_dlssnr.dll',version:'310.8.0.0',bitness:64,sha256:catalogModels()[0].sha256}],
      present:true,compatibility:{ready:true,label:'可选择',reason:''}}] : [];
    packages.push({id:'qa-sr',component:'dlss-sr',version:'3.7.10',source:'example/sr-only',
@@ -410,7 +410,7 @@ contextBridge.exposeInMainWorld('lab',{
    return shapeLibraryView({ok:true,definitions:{'dlss-nr':{name:'DLSS 神经渲染模型',files:['nvngx_dlssnr.dll']},'dlss-sr':{name:'DLSS 超分辨率',files:['nvngx_dlss.dll']},
      'renodx-nr':{name:'RenoDX 神经渲染插件'},'renodx-multipass':{name:'RenoDX 多通道插件'},'mfg-renodx':{name:'MFG 解锁插件 · RenoDX'},feeder:{name:'Feeder 配套组件'},overlay:{name:'F8 紧凑叠加层',internal:true}},packages,
      runtimePacks:[{id:'sr-baseline',component:'dlss-sr',name:'DLSS 超分辨率',version:'3.7.10',size:2048,downloaded:true,packageIds:['qa-sr'],compatibility:selectable},
-       {id:'nr-3108',component:'dlss-nr',name:'神经渲染模型 310.8.SF-v2',version:'310.8.0.0',repository:'lxl2000927/NeuralFrame',
+       {id:'nr-3108',component:'dlss-nr',name:'神经渲染模型 310.8.SF-v2',version:'310.8.0.0',repository:'LuneInk/NeuralFrame',
          upstreams:[{name:modelOrigin,url:'https://github.com/'+modelOrigin,kind:'release'}],size:165840496,downloaded:!!audit.sfDownloaded,
          packageIds:audit.sfDownloaded ? ['qa-model'] : [],files:[{path:'streamline/nvngx_dlssnr.dll',size:165840496,sha256:catalogModels()[0].sha256}],compatibility:selectable},
        ...['renodx-nr','renodx-multipass'].map(id=>({id,component:id,version:'1.0',downloaded:false,compatibility:selectable})),

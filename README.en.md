@@ -37,6 +37,7 @@ For games without native DLSS, RTX users can check Feeder, ReShade or RTX Encore
 
 ## Downloads and recovery
 
+- **Upgrading from 0.2.0.** When the next stable version ships, download the matching installer or portable EXE from [Latest stable release](https://github.com/LuneInk/NeuralFrame/releases/latest). The 0.2.0 updater still checks file URLs against the previous repository name.
 - **Verify a download.** Windows packages are unsigned. Run `Get-FileHash .\NeuralFrame-0.2.0-Setup-x64.exe -Algorithm SHA256` in PowerShell and compare the result with the matching release checksum. Substitute the portable filename if needed.
 - **Slow downloads.** The component library checks a public version index. If needed, configure a trusted mirror and choose which source to try first.
 - **Restore files.** Close the game. Roll back a component from the version panel or restore the whole deployment from the game's actions menu. Review any conflict with files changed by other tools.
