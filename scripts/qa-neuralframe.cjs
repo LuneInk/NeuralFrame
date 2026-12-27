@@ -124,7 +124,7 @@ const env={...process.env,NEURALFRAME_USER_DATA:profile,DLSS5_LIGHTWEIGHT:'1'};d
         await expect(evidencePanel.locator('.component-section-heading .muted')).toHaveText(
           documented ? evidence.label : '暂未收录该构建的测试记录');
         if (!documented) await expect(evidencePanel).toContainText('同一版本号可能对应不同发行构建');
-        assert.ok(!(await drawer.locator('.component-source-detail').allTextContents()).some(text=>text.includes('lxl2000927/NeuralFrame')));
+        assert.ok(!(await drawer.locator('.component-source-detail').allTextContents()).some(text=>text.includes('LuneInk/NeuralFrame')));
         await drawer.getByRole('heading',{name:'配套依赖与适用路线',exact:true}).waitFor();
         await drawer.getByRole('heading',{name:'发布与入库记录',exact:true}).waitFor();
         await page.screenshot({path:path.join(out,'component-evidence-real-data.png'),animations:'disabled'});

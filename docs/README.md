@@ -22,7 +22,7 @@
 
 ### 下载安装
 
-从[预发布页](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.2.1-beta.1)下载[可构建的源码资源包](https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.1-beta.1/NeuralFrame-0.2.1-beta.1-Source.zip)。打开[测试版说明](beta.md)核对依赖和启动步骤。此版本使用测试版专用的 F8 桥接。需要已经打包的安装版或便携版时，请前往[正式版 0.2.0](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.2.0)。
+从[预发布页](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.1-beta.1)下载[可构建的源码资源包](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.1-beta.1/NeuralFrame-0.2.1-beta.1-Source.zip)。打开[测试版说明](beta.md)核对依赖和启动步骤。此版本使用测试版专用的 F8 桥接。需要已经打包的安装版或便携版时，请前往[正式版 0.2.0](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.0)。
 
 ### 找游戏与检查兼容性
 
@@ -195,7 +195,7 @@ Encore 用于 Windows 上的 64 位离线 RTX 游戏，支持 DX11、DX12 和 Vu
 | 组件 → 删除版本 | 勾选一个或多个本地版本，再点击「删除所选版本」。列表会标出受保护的版本；游戏选择、部署或回滚记录正在引用的版本无法删除。 |
 | 附加组件 | 添加自己的 `.addon` 或 `.addon64`，填写名称、标签与说明。同名文件一次可启用一个；下次通过 64 位「原生 DLSS + ReShade」安装时附带。移除条目会保留原文件。 |
 
-短时间重复检查会复用本机结果。若 v3 尚未发布、校验失败或整体超过 24 小时，程序会尝试[兼容索引 v2](https://raw.githubusercontent.com/lxl2000927/NeuralFrame/component-index/versions-v2.json)，再尝试直接查询或保留本机缓存。单个来源过期时，其历史记录会标记为旧数据。若已设置 Token，程序优先查询上游，用公共索引补齐查询失败的仓库。遇到限流时会尽量从发布页核对最新版本，并保留已缓存的历史记录。仅有发布记录、缺少校验值的版本仍无法直接下载。
+短时间重复检查会复用本机结果。若 v3 尚未发布、校验失败或整体超过 24 小时，程序会尝试[兼容索引 v2](https://raw.githubusercontent.com/LuneInk/NeuralFrame/component-index/versions-v2.json)，再尝试直接查询或保留本机缓存。单个来源过期时，其历史记录会标记为旧数据。若已设置 Token，程序优先查询上游，用公共索引补齐查询失败的仓库。遇到限流时会尽量从发布页核对最新版本，并保留已缓存的历史记录。仅有发布记录、缺少校验值的版本仍无法直接下载。
 
 #### 版本核验
 
@@ -478,7 +478,7 @@ Encore 用于 Windows 上的 64 位离线 RTX 游戏，支持 DX11、DX12 和 Vu
 
 卸载管理器前想一并撤销部署，可在重置选项中勾选「同时还原所有已部署游戏」。预览会列出有安装记录的游戏，包括单独安装过叠加层的游戏。确认后，管理器逐个恢复原文件并移除部署的组件。游戏离线、备份损坏或文件在预览后发生变化时，界面会列出需要处理的游戏，并保留缓存和索引供重试。
 
-Beta 测试版关闭了程序的自动更新，后续测试版请从[预发布页](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.2.1-beta.1)手动获取。游戏组件的检查与下载仍可使用。
+Beta 测试版关闭了程序的自动更新，后续测试版请从[预发布页](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.1-beta.1)手动获取。游戏组件的检查与下载仍可使用。
 
 ## 开发与构建
 
@@ -500,16 +500,16 @@ Beta 测试版关闭了程序的自动更新，后续测试版请从[预发布�
 | 版本 | 主要变化 | 完整发行说明 |
 | --- | --- | --- |
 | 0.2.1-beta.1 | 液态玻璃、RenoDX 独立版、Vulkan 场景输入、配套宿主、预设迁移与组件发布顺序 | [测试版说明](beta.md) |
-| 0.2.0 | 支持按游戏跟随推荐、跟随最新兼容或固定组件版本，接入 OptiScaler 0.10.16 / 0.10.17 和 MFG Unlocker 1.8.0 / 1.8.1。新增无 DLSS 游戏的实验性场景输入，整合鸣潮参数回读，修复换版、回退与跨游戏状态问题。 | [v0.2.0](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.2.0) |
-| 0.1.9 | 加强首次备份和还原中断后的文件校验。修复组件停用、游戏切换、目标程序选择、模型索引保存和诊断状态刷新问题。 | [v0.1.9](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.1.9) |
-| 0.1.8 | 增加安装前检查、部署文件复核和精简诊断报告。改进组件版本来源与限流提示、游戏配置草稿、恢复流程和液态玻璃交互，支持可选后台预下载。 | [v0.1.8](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.1.8) |
-| 0.1.7 | 修复分项应用回退补帧、多程序撤销、模型预设、Encore 比例和备份状态。支持批量管理组件版本，更新首页导航与 F8 桥接。 | [v0.1.7](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.1.7) |
-| 0.1.6 | 游戏页分开显示文件写入、进程加载和输出观测；可选用已核验的 MFG 1.7.3、Encore 2.5.2、sm86 0.4.3 和 OptiScaler 0.10.0。 | [v0.1.6](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.1.6) |
-| 0.1.5 | 新增组件版本通知、预设组件回滚，细化预览与文件保护。 | [v0.1.5](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.1.5) |
-| 0.1.4 | Windows x64 可从应用内下载并校验更新，清理前可选择还原已部署游戏。 | [v0.1.4](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.1.4) |
-| 0.1.3 | 引入 ANR B20 与 sm86 路线、按游戏保存的配置预设、下载队列和缓存管理。 | [v0.1.3](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.1.3) |
+| 0.2.0 | 支持按游戏跟随推荐、跟随最新兼容或固定组件版本，接入 OptiScaler 0.10.16 / 0.10.17 和 MFG Unlocker 1.8.0 / 1.8.1。新增无 DLSS 游戏的实验性场景输入，整合鸣潮参数回读，修复换版、回退与跨游戏状态问题。 | [v0.2.0](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.0) |
+| 0.1.9 | 加强首次备份和还原中断后的文件校验。修复组件停用、游戏切换、目标程序选择、模型索引保存和诊断状态刷新问题。 | [v0.1.9](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.1.9) |
+| 0.1.8 | 增加安装前检查、部署文件复核和精简诊断报告。改进组件版本来源与限流提示、游戏配置草稿、恢复流程和液态玻璃交互，支持可选后台预下载。 | [v0.1.8](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.1.8) |
+| 0.1.7 | 修复分项应用回退补帧、多程序撤销、模型预设、Encore 比例和备份状态。支持批量管理组件版本，更新首页导航与 F8 桥接。 | [v0.1.7](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.1.7) |
+| 0.1.6 | 游戏页分开显示文件写入、进程加载和输出观测；可选用已核验的 MFG 1.7.3、Encore 2.5.2、sm86 0.4.3 和 OptiScaler 0.10.0。 | [v0.1.6](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.1.6) |
+| 0.1.5 | 新增组件版本通知、预设组件回滚，细化预览与文件保护。 | [v0.1.5](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.1.5) |
+| 0.1.4 | Windows x64 可从应用内下载并校验更新，清理前可选择还原已部署游戏。 | [v0.1.4](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.1.4) |
+| 0.1.3 | 引入 ANR B20 与 sm86 路线、按游戏保存的配置预设、下载队列和缓存管理。 | [v0.1.3](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.1.3) |
 
-0.1.3 至 0.1.6 的逐项变更保存在[整理前的完整记录](https://github.com/lxl2000927/NeuralFrame/blob/3f107e951ae779faa5b882ef12495c511b5b7499/docs/README.md#版本记录)。
+0.1.3 至 0.1.6 的逐项变更保存在[整理前的完整记录](https://github.com/LuneInk/NeuralFrame/blob/3f107e951ae779faa5b882ef12495c511b5b7499/docs/README.md#版本记录)。
 
 ### 待实机验证
 
@@ -521,10 +521,10 @@ Beta 测试版关闭了程序的自动更新，后续测试版请从[预发布�
 
 #### 模式 A–F 的部署与回滚记录
 
-2026-10-17 的记录来自 RTX 4070 Laptop 8 GB 上的受控 DX12 测试目录。A 为关闭神经渲染与补帧的基线，B、C、D 分别请求 2×、3×、4× 补帧，E、F 在 3×、4× 上叠加神经渲染。原始 JSON 逐项保存了部署文件、配置和诊断结果。执行恢复后，原有 DLSS 文件的 SHA-256 与部署前一致。[原始 JSON](https://github.com/lxl2000927/NeuralFrame/blob/v0.1.8/test-results/modes-a-to-f-verification.json) · [验证脚本](../scripts/verify-modes-a-to-f.js)
+2026-10-17 的记录来自 RTX 4070 Laptop 8 GB 上的受控 DX12 测试目录。A 为关闭神经渲染与补帧的基线，B、C、D 分别请求 2×、3×、4× 补帧，E、F 在 3×、4× 上叠加神经渲染。原始 JSON 逐项保存了部署文件、配置和诊断结果。执行恢复后，原有 DLSS 文件的 SHA-256 与部署前一致。[原始 JSON](https://github.com/LuneInk/NeuralFrame/blob/v0.1.8/test-results/modes-a-to-f-verification.json) · [验证脚本](../scripts/verify-modes-a-to-f.js)
 
-JSON 的 `pipelinePerformanceAnalysis` 字段直接取自脚本为各模式预设的数值，包括帧率、1% Low、延迟和预计显存。要核对一次游戏会话的表现，请查看对应模式实际留存的遥测、帧间隔和 GPU 采样文件。[游戏会话记录](https://github.com/lxl2000927/NeuralFrame/tree/v0.1.8/test-results/real-game)
+JSON 的 `pipelinePerformanceAnalysis` 字段直接取自脚本为各模式预设的数值，包括帧率、1% Low、延迟和预计显存。要核对一次游戏会话的表现，请查看对应模式实际留存的遥测、帧间隔和 GPU 采样文件。[游戏会话记录](https://github.com/LuneInk/NeuralFrame/tree/v0.1.8/test-results/real-game)
 
 #### 历史文档
 
-早期审查与设计记录按当时的版本归档，可查到 Enhanced 上游说明、汉化沿革、RTX 50 核对、F8 桥接实验和桌面重构的原始资料。[历史文档索引](https://github.com/lxl2000927/NeuralFrame/blob/3f107e951ae779faa5b882ef12495c511b5b7499/docs/README.md#历史文档) · [历次发行](https://github.com/lxl2000927/NeuralFrame/releases)
+早期审查与设计记录按当时的版本归档，可查到 Enhanced 上游说明、汉化沿革、RTX 50 核对、F8 桥接实验和桌面重构的原始资料。[历史文档索引](https://github.com/LuneInk/NeuralFrame/blob/3f107e951ae779faa5b882ef12495c511b5b7499/docs/README.md#历史文档) · [历次发行](https://github.com/LuneInk/NeuralFrame/releases)

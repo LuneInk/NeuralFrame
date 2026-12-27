@@ -102,6 +102,6 @@ test('upstream display metadata preserves transport validation, pinned files and
     assert.equal(row.url,pack.url);assert.equal(row.sha256,pack.sha256);assert.deepEqual(row.files,pack.files);
   }
   const model=runtime.list().find(p=>p.id==='nr-3108');
-  assert.equal(model.repository,'lxl2000927/NeuralFrame');
+  assert.equal(model.repository,'LuneInk/NeuralFrame');
   assert.equal(model.upstreams[0].name,'SmarterGamers/SmarterGamers-DLSS5-Swapper');
 });

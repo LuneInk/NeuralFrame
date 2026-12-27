@@ -17,7 +17,7 @@
 
 ## 运行桌面应用
 
-测试 `v0.2.1-beta.1` 时请下载[源码资源包](https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.1-beta.1/NeuralFrame-0.2.1-beta.1-Source.zip)，在解压后含 `package.json` 的目录运行以下命令。包中提供了匹配 `NeuralFrame-Preview` 的 F8 桥接，正式版桥接的连接目录与本版不同。若通过 Git 检出本分支，请先从同一测试版源码资源包中取得 `dist/runtime-bootstrap/` 和 `dist/overlay/`。
+测试 `v0.2.1-beta.1` 时请下载[源码资源包](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.1-beta.1/NeuralFrame-0.2.1-beta.1-Source.zip)，在解压后含 `package.json` 的目录运行以下命令。包中提供了匹配 `NeuralFrame-Preview` 的 F8 桥接，正式版桥接的连接目录与本版不同。若通过 Git 检出本分支，请先从同一测试版源码资源包中取得 `dist/runtime-bootstrap/` 和 `dist/overlay/`。
 
 开发时可用 `npm run refresh:game-names` 直接从 Wikidata 刷新离线名称表。生成器会排除冲突的商店标识，并在写入前检查数据覆盖范围。
 

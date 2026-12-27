@@ -1,6 +1,6 @@
 # NeuralFrame v0.2.1-beta.1 · 液态玻璃 Beta 测试版
 
-本版供 Windows x64 用户和开发者测试界面与图形配置功能。请从[预发布页](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.2.1-beta.1)下载 [`NeuralFrame-0.2.1-beta.1-Source.zip`](https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.1-beta.1/NeuralFrame-0.2.1-beta.1-Source.zip)。包内含项目源码、测试源码、构建脚本、图标、69 个启动资源、测试版专用 F8 桥接及许可文件。GitHub 自动生成的 Source code 归档仅含仓库文件。要直接运行正式版，请使用 [0.2.0](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.2.0)。
+本版供 Windows x64 用户和开发者测试界面与图形配置功能。请从[预发布页](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.1-beta.1)选择安装版或便携版，按同页的 `SHA256SUMS.txt` 核对文件。需要自行构建时，请下载 [`NeuralFrame-0.2.1-beta.1-Source.zip`](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.1-beta.1/NeuralFrame-0.2.1-beta.1-Source.zip)。包内含项目源码、测试源码、构建脚本、图标、69 个启动资源、测试版专用 F8 桥接及许可文件。GitHub 自动生成的 Source code 归档仅含仓库文件。要直接运行正式版，请使用 [0.2.0](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.0)。
 
 ## 从源码运行
 
@@ -43,4 +43,4 @@ npm.cmd start
 - **快速切换游戏详情页签**。在另一个页签尚未加载完就返回运行诊断时，重新读取目标程序与组件清单，避免沿用上一次的结果。
 - **界面显示**。修正深色模式首次打开下拉列表时的底色、侧栏点击后的选中框形状，以及中英文切换时「未验证」与「无法确认」互相混淆的问题。
 
-[项目与代码](https://github.com/lxl2000927/NeuralFrame/tree/v0.2.1-beta.1) · [操作手册](https://github.com/lxl2000927/NeuralFrame/blob/v0.2.1-beta.1/docs/README.md) · [开发与构建](https://github.com/lxl2000927/NeuralFrame/blob/v0.2.1-beta.1/docs/development.md) · [第三方声明](https://github.com/lxl2000927/NeuralFrame/blob/v0.2.1-beta.1/THIRD_PARTY_NOTICES.md)
+[项目与代码](https://github.com/LuneInk/NeuralFrame/tree/v0.2.1-beta.1) · [操作手册](https://github.com/LuneInk/NeuralFrame/blob/v0.2.1-beta.1/docs/README.md) · [开发与构建](https://github.com/LuneInk/NeuralFrame/blob/v0.2.1-beta.1/docs/development.md) · [第三方声明](https://github.com/LuneInk/NeuralFrame/blob/v0.2.1-beta.1/THIRD_PARTY_NOTICES.md)

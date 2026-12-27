@@ -25,7 +25,7 @@ async function fetchRows(group) {
     queries[group]+'\n ?game rdfs:label ?en ; rdfs:label ?label .\n FILTER (lang(?en) IN ("en","mul"))\n FILTER (lang(?label) IN ('+
     languages.map(l=>JSON.stringify(l)).join(',')+'))\n}');
   const response=await fetch(url,{signal:AbortSignal.timeout(75000),headers:{
-    'User-Agent':'NeuralFrame (https://github.com/lxl2000927/NeuralFrame) build-time CC0 game names',
+    'User-Agent':'NeuralFrame (https://github.com/LuneInk/NeuralFrame) build-time CC0 game names',
     Accept:'application/sparql-results+json'
   }});
   if (!response.ok) throw Error('Wikidata returned HTTP '+response.status+' for '+group);
