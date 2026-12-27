@@ -4,7 +4,13 @@ const { horizontalOverflow }=require('../test/fixtures/launch-electron.cjs');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..');
 const out=process.env.NEURALFRAME_QA_OUT || fs.mkdtempSync(path.join(os.tmpdir(),'neuralframe-ui-'));
-const profile=path.join(out,'profile');fs.mkdirSync(profile,{recursive:true});
+const {version,distribution}=require('../package.json');
+const {isPreview,previewProfile}=require('../src/core/distribution');
+// userDataPath appends the preview directory to a custom test root too.
+// Seed the exact profile that Electron will open, not the empty parent.
+const profileRoot=path.join(out,'profile');
+const profile=isPreview(version,distribution) ? path.join(profileRoot,previewProfile) : profileRoot;
+fs.mkdirSync(profile,{recursive:true});
 const {existingUserDataPath,relocateIndex}=require('../src/core/user-profile');
 const existing=existingUserDataPath();
 const stateFile=path.join(existing,'library.json');
@@ -22,7 +28,7 @@ if(fs.existsSync(updateIndex)){
   fs.mkdirSync(path.join(profile,'component-library-v1'),{recursive:true});
   fs.copyFileSync(updateIndex,path.join(profile,'component-library-v1','updates.json'));
 }
-const env={...process.env,NEURALFRAME_USER_DATA:profile,DLSS5_LIGHTWEIGHT:'1'};delete env.ELECTRON_RUN_AS_NODE;
+const env={...process.env,NEURALFRAME_USER_DATA:profileRoot,DLSS5_LIGHTWEIGHT:'1'};delete env.ELECTRON_RUN_AS_NODE;
 (async()=>{
   const packaged=process.env.NEURALFRAME_QA_EXE;
   const app=await electron.launch({executablePath:packaged||require('electron'),args:packaged?[]:[root],env,timeout:60000});

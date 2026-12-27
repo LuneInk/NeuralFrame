@@ -44,7 +44,8 @@ async function run() {
       localStorage.setItem('neuralframe.motionQuality', 'full');
       localStorage.setItem('neuralframe.fontScale', '18');
     });
-    await page.reload();
+    const { forced } = await require('./qa-renderer.cjs').reloadWithRenderer(page);
+    await expect(page.locator('html')).toHaveAttribute('data-motion', forced ? 'reduced' : 'full');
     await page.evaluate(() => {
       const dir = 'D:\\QA\\Game';
       const game = {key:'qa', dir, launcher:'Steam', name:'The Witcher 3: Wild Hunt - Complete Edition',
@@ -91,8 +92,8 @@ async function run() {
     await expect(scan.locator('.action-confirmed')).toHaveCount(1);
     await expect(button(page, '查看全部游戏（2）')).toBeVisible();
     await expect(page.locator('.motion-count [data-previous]')).toHaveCount(0);
-    assert.deepEqual(await page.evaluate(() => window.countRolls), [['1','2',1]],
-      'A single roll should animate the count while accessibility exposes only the new value');
+    assert.deepEqual(await page.evaluate(() => window.countRolls), forced ? [] : [['1','2',1]],
+      'The new count must be announced once, with a roll only when motion is enabled');
     await page.evaluate(() => {
       window.qa.setScanResult('D:\\QA\\Game', {ok:false});
       window.qa.setLibraryGames([{key:'qa', name:'Fixture', dir:'D:\\QA\\Game', launcher:'Steam'}]);
@@ -115,7 +116,8 @@ async function run() {
       }
       return false;
     });
-    assert.ok(pulse, 'Only a confirmed favorite change should pulse the star ' +
+    await expect(favorite).toHaveAttribute('aria-pressed', 'true');
+    assert.equal(pulse, !forced, 'Only a confirmed favorite change with motion enabled should pulse the star ' +
       JSON.stringify(await favorite.evaluate(el => ({pressed:el.getAttribute('aria-pressed'),
         root:{...document.documentElement.dataset}, svg:el.querySelector('svg')?.getAttribute('class')}))));
     await favorite.click();

@@ -582,7 +582,15 @@ async function afterApply(p) {
   await open.click();
   await dialog.getByRole('button',{name:'确认应用',exact:true}).click();
   await expect(next, 'the confirmed deployment offers to launch its stopped target').toContainText('等待启动游戏');
-  await expect(p.getByRole('button',{name:'启动游戏',exact:true})).toHaveCount(1);
+  // The persistent header action and post-deployment verification action
+  // have the same name. Only the latter opens diagnostics after launch.
+  const launch = {name:'启动游戏',exact:true};
+  const verifyLaunchActions = async () => {
+    await expect(p.locator('.game-actions').getByRole('button',launch)).toBeVisible();
+    await expect(next.getByRole('button',launch)).toBeEnabled();
+    await expect(p.getByRole('button',{name:/^(立即)?启动游戏$/})).toHaveCount(2);
+  };
+  await verifyLaunchActions();
   const initialReads = await p.evaluate(()=>window.qa.audit().runtimeReads);
   await p.clock.fastForward(31000);
   await expect(next).toContainText('核对目标游戏的运行状态');
@@ -624,7 +632,7 @@ async function afterApply(p) {
   await next.getByRole('button',{name:'启动游戏',exact:true}).click();
   await expect(p.getByRole('tab',{name:'运行诊断'})).toHaveAttribute('aria-selected','true');
   expect(await p.evaluate(()=>window.qa.audit().launchTarget)).toEqual({dir:game,exe});
-  await expect(p.getByRole('button',{name:/^(立即)?启动游戏$/})).toHaveCount(1);
+  await verifyLaunchActions();
   const probe = p.getByRole('button',{name:'立即检测',exact:true});
   const refresh = async value => {
     await p.evaluate(runtime=>window.qa.setRuntimeOverride({...runtime,checkedAt:Date.now()}),value);
@@ -635,6 +643,8 @@ async function afterApply(p) {
     modules:[{name:sr.name,path:game+'\\'+sr.rel}],nr:{state:'idle'},mfg:{state:'idle'}};
   await refresh({...live,process:{exe,startedAt:new Date(sampleTime-90000).toISOString()}});
   await expect(next).toContainText('请重启游戏');
+  await expect(next.getByRole('button',launch)).toHaveCount(0);
+  await expect(p.getByRole('button',launch)).toHaveCount(1);
   await refresh({...live,process:{exe}});
   await expect(next).toContainText('尚未确认当前游戏的启动时间');
   await refresh({...live,process:{...live.process,moduleError:'denied'},modules:[]});
@@ -1358,8 +1368,8 @@ async function diagnosticsDisclosure(p) {
   await p.evaluate(()=>delete document.documentElement.dataset.safeGraphics);
   await p.emulateMedia({reducedMotion:'reduce'});
   await expect(percent).toHaveCSS('animation-name','none');
-  await p.emulateMedia({reducedMotion:'no-preference'});
-  await expect(percent).toHaveCSS('animation-name','num-flash');
+  const animate = await require('./qa-renderer.cjs').resumeMotion(p);
+  await expect(percent).toHaveCSS('animation-name',animate ? 'num-flash' : 'none');
   await expect(p.locator('.diag-row').filter({hasText:'DLL 冲突'})).toContainText('尚无检查数据');
   await p.evaluate(()=>{
     window.qa.setDiagnosticBudget({estimatedTotalMB:4096,vramTotalMB:8192,usagePercent:50,headroomMB:4096,level:'safe'});

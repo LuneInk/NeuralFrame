@@ -186,20 +186,24 @@ const snapshot={root:'QA',warnings:[],definitions:{'mfg-renodx':{name:'MFG 解�
   await expect(drawer.getByText(/DLSS-G.*原生帧生成输入.*ReShade.*RenoDX/)).toBeVisible();
   await expect(drawer.getByText('暂未收录该构建的测试记录',{exact:true})).toBeVisible();
   await drawer.getByRole('button',{name:'关闭详情'}).click();
-  await p.emulateMedia({reducedMotion:'no-preference'});
-  const dialogMotion=await p.addStyleTag({content:'.modal[open] { transition-duration: 5s !important; }'});
+  const animateDialog=await require('./qa-renderer.cjs').resumeMotion(p);
+  const dialogMotion=animateDialog && await p.addStyleTag({content:'.modal[open] { transition-duration: 5s !important; }'});
   await catalog.getByRole('button',{name:'缓存管理',exact:true}).click();
   const cacheDialog=p.getByRole('dialog',{name:'组件缓存管理'});
   await expect(cacheDialog).toBeVisible();
   await expect(cacheDialog).toContainText('手动导入、内置组件、游戏选择和恢复备份会保留');
   // Exercise opening the first filter while the modal is still scaled.
-  await cacheDialog.evaluate(async dialog=>{
+  await cacheDialog.evaluate(async (dialog,animate)=>{
     const entry=dialog.getAnimations().find(a=>a.transitionProperty==='transform');
+    if (!animate) {
+      if (entry || getComputedStyle(dialog).transform!=='none') throw Error('Reduced cache dialog should open at rest');
+      return;
+    }
     if (!entry) throw Error('Expected the cache dialog entry transition');
     entry.pause();
     await entry.ready;
     entry.currentTime=0;
-  });
+  },animateDialog);
   const selectCacheFilter=async(label,value)=>{
     const trigger=cacheDialog.getByRole('combobox',{name:label});
     await trigger.click();
@@ -222,7 +226,7 @@ const snapshot={root:'QA',warnings:[],definitions:{'mfg-renodx':{name:'MFG 解�
     await option.click();
   };
   await selectCacheFilter('缓存组件筛选','MFG 解锁插件 · RenoDX');
-  await dialogMotion.evaluate(el=>el.remove());
+  if (dialogMotion) await dialogMotion.evaluate(el=>el.remove());
   await selectCacheFilter('闲置时间','90 天未使用');
   await cacheDialog.getByRole('button',{name:'清理可释放缓存'}).click();
   await expect(cacheDialog).toHaveCount(0);

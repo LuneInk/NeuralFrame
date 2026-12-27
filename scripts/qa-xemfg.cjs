@@ -430,7 +430,7 @@ async function runCase(label, input, eligible, pluginEligible, machine = {}) {
     await expect(gamePreset.getByText(/当前补帧模式由游戏菜单管理/)).toBeVisible();
     await gamePreset.getByRole('textbox',{name:'预设名称'}).fill('Game-controlled mode');
     await gamePreset.getByRole('button',{name:'保存当前配置'}).click();
-    await expect(page.getByText('此路线当前没有可保存的桌面参数',{exact:true})).toBeVisible();
+    await expect(page.locator('[data-glass-toast]').getByText('此路线当前没有可保存的桌面参数',{exact:true})).toBeVisible();
     await expect(gamePreset.locator('.preset-row').filter({hasText:'Game-controlled mode'})).toHaveCount(0);
     await gamePreset.getByRole('button',{name:'关闭',exact:true}).click();
     await panel.getByRole('button', {name: '切换为固定 3×'}).click();

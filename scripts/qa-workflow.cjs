@@ -56,13 +56,15 @@ async function expectInterfaceText(page, locator) {
 
 async function stableScreenshot(app, locator) {
   await expect(locator).toBeInViewport();
-  let last;
+  let last, unchangedSince;
   await expect.poll(async () => {
     const current = await captureSurface(app, await locator.boundingBox());
-    const stable = last?.equals(current);
+    // Two identical captures can precede the deferred backdrop and text
+    // refresh. Require a continuous quiet interval, then compare exact bytes.
+    if (!last?.equals(current)) unchangedSince = Date.now();
     last = current;
-    return stable;
-  }, {message:'The status badge must finish painting before comparing selections'}).toBe(true);
+    return Date.now() - unchangedSince >= 600;
+  }, {intervals:[100], message:'The status badge must finish painting before comparing selections'}).toBe(true);
   return last;
 }
 

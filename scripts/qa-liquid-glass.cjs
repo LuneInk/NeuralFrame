@@ -49,17 +49,21 @@ async function checkButtonRelease(app, page, button) {
   await page.waitForTimeout(220);
   await expect(button).toHaveAttribute('data-glass-ready', '');
   const rest = await button.boundingBox();
+  const reduced = await page.locator('html').getAttribute('data-motion') === 'reduced';
   await button.hover();
-  await expect.poll(async () => (await button.boundingBox()).width).toBeGreaterThan(rest.width + 1);
+  if (reduced) assert.deepEqual(await button.boundingBox(), rest, 'Reduced hover must keep the button stationary');
+  else await expect.poll(async () => (await button.boundingBox()).width).toBeGreaterThan(rest.width + 1);
   await page.mouse.down();
-  await expect.poll(async () => (await button.boundingBox()).width).toBeGreaterThan(rest.width + 3);
+  if (reduced) assert.deepEqual(await button.boundingBox(), rest, 'Reduced press must keep the button stationary');
+  else await expect.poll(async () => (await button.boundingBox()).width).toBeGreaterThan(rest.width + 3);
   // A canvas can extend beyond the toolbar without the actual button
   // being visible there. Hit-test the expanded end of the pressed face.
   await expect.poll(() => button.evaluate(el => {
     const r = el.getBoundingClientRect();
     return el.contains(document.elementFromPoint(r.right - 2, r.top + r.height / 2));
   }), { message: 'The expanded button edge must stay inside its clip' }).toBe(true);
-  await expect(button).toHaveAttribute('data-press-light', '');
+  if (reduced) await expect(button).not.toHaveAttribute('data-press-light');
+  else await expect(button).toHaveAttribute('data-press-light', '');
   // Let the SDK's press light reach full strength before reading it.
   await page.waitForTimeout(300);
   const contrast = await buttonContrast(app, button, true, true);
@@ -89,7 +93,10 @@ async function checkSelectionFace(track, next, theme) {
     };
   });
   await next.click();
-  await expect.poll(() => observer.evaluate(o => o.saw()), { timeout: 3000 }).toBe(true);
+  if (await next.evaluate(() => document.documentElement.dataset.motion === 'reduced')) {
+    await expect(next.locator('[data-glass-highlight]')).toBeVisible();
+    assert.equal(await observer.evaluate(o => o.saw()), false, 'Reduced selection must snap');
+  } else await expect.poll(() => observer.evaluate(o => o.saw()), { timeout: 3000 }).toBe(true);
   await expect(track).not.toHaveAttribute('data-glass-moving', '');
   await observer.evaluate(o => o.stop());
   await observer.dispose();
@@ -370,7 +377,7 @@ async function run(mode, output) {
     if (mode === 'normal') await p.addInitScript(() => localStorage.setItem('neuralframe.motionQuality', 'full'));
     await p.addInitScript(installProbe, mode === 'unavailable');
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
-    await p.reload();
+    const { forced } = await require('./qa-renderer.cjs').reloadWithRenderer(p);
     await p.emulateMedia({ reducedMotion: 'no-preference' });
     await p.setViewportSize({ width: 1360, height: 850 });
     if (mode !== 'unavailable') {
@@ -402,7 +409,7 @@ async function run(mode, output) {
       assert.equal((await stats()).contexts, 0, 'Blocked WebGL2 creates zero contexts');
       await expect(addGame).not.toHaveAttribute('data-glass-ready', '');
     } else {
-      await expect(addGame).toHaveAttribute('data-glass-ready', '');
+      await expect(addGame).toHaveAttribute('data-glass-ready', '', { timeout: 90000 });
       assert.equal((await stats()).contexts, 1, 'Glass engine shares a single WebGL2 context on startup');
     }
 
@@ -507,7 +514,8 @@ async function run(mode, output) {
         await p.waitForTimeout(300);
         const contrast = await buttonContrast(app, addFolder, false, false);
         assert.ok(contrast >= 4.5, 'Clear button keyboard contrast ' + contrast);
-        await expect(addFolder).toHaveAttribute('data-press-light', '');
+        if (forced) await expect(addFolder).not.toHaveAttribute('data-press-light');
+        else await expect(addFolder).toHaveAttribute('data-press-light', '');
         // A pause can consume the keyup. Reset the press before it arrives.
         await p.emulateMedia({ reducedMotion: 'reduce' });
         await expect(addFolder).not.toHaveAttribute('data-press-light', '');
@@ -515,7 +523,8 @@ async function run(mode, output) {
         await p.keyboard.up('Enter');
         await p.emulateMedia({ reducedMotion: 'no-preference' });
       }
-      await expect(p.locator('html')).not.toHaveAttribute('data-motion', 'reduced');
+      if (forced) await expect(p.locator('html')).toHaveAttribute('data-motion', 'reduced');
+      else await expect(p.locator('html')).not.toHaveAttribute('data-motion', 'reduced');
       await expect(addFolder).not.toHaveAttribute('data-press-light', '');
       assert.equal(await addFolder.evaluate(el => {
         const panel = el.closest('.settings-panel');

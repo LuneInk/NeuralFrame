@@ -86,7 +86,7 @@ async function verifyTone(app, page, theme, output) {
   }
   const snap = phase => snapshot(clip, phase);
 
-  const accelerated = await page.evaluate(() => window.motionQA.webgl);
+  const accelerated = await page.evaluate(() => window.motionQA.webgl && document.documentElement.dataset.motion !== 'reduced');
   const beforeRest = await snap('rest');
   await page.mouse.move(...a);
   await page.mouse.down();
@@ -613,11 +613,12 @@ async function checkPress(page) {
   const strip = page.locator('.game-detail .tabs-capsule');
   const active = strip.locator('[role="tab"][aria-selected="true"]');
   await waitLensSettled(strip);
-  const accelerated = await page.evaluate(() => window.motionQA.webgl);
+  const accelerated = await page.evaluate(() => window.motionQA.webgl && document.documentElement.dataset.motion !== 'reduced');
 
   await page.mouse.move(...await center(active));
   await page.mouse.down();
   if (accelerated) await expect(strip).toHaveAttribute('data-glass-moving', '');
+  else await expect(strip).not.toHaveAttribute('data-glass-moving', '');
   const layout = await strip.evaluate(el => ({
     docOverflow: document.documentElement.scrollWidth - window.innerWidth,
     tabsInside: [...el.querySelectorAll('[role="tab"]')].every(tab => {
@@ -643,6 +644,9 @@ async function checkPress(page) {
       const b = await btn.boundingBox();
       return b.width > initial.width + 2 && b.height > initial.height + 1;
     }).toBe(true);
+  } else {
+    await settle(btn);
+    assert.deepEqual(await btn.boundingBox(), initial, 'Reduced press must not move the action');
   }
   await page.mouse.move(1, 1);
   await page.mouse.up();
@@ -743,6 +747,7 @@ async function checkRefresh(page) {
   await expect(versionLink).toBeDisabled();
   await expect(previewBtn).toBeDisabled();
   await expect(versionLink).toHaveCSS('opacity', '1');
+  await expect(previewBtn).toHaveAttribute('data-revalidating', 'true');
   await expect(previewBtn).toHaveCSS('opacity', '1');
   await page.waitForTimeout(180);
   assert.deepEqual(await compGeometry(), steadyGeometry, 'Cached Components tab must not jump while revalidating');
@@ -929,7 +934,7 @@ async function run() {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.setViewportSize({ width: 960, height: 680 });
     await page.evaluate(() => localStorage.setItem('neuralframe.motionQuality', 'invalid'));
-    await page.reload();
+    const { forced, auto } = await require('./qa-renderer.cjs').reloadWithRenderer(page);
     const root = page.locator('html'), nav = page.getByRole('navigation');
     const go = async name => {
       await nav.getByRole('tab', { name, exact: true }).click();
@@ -945,7 +950,7 @@ async function run() {
       await expect(page.locator('[data-glass-popup][data-open]')).toHaveCount(0);
     }
 
-    await expect(root).toHaveAttribute('data-motion', 'balanced');
+    await expect(root).toHaveAttribute('data-motion', auto.quality);
     await expect(page.locator('vite-error-overlay')).toHaveCount(0);
     await checkInterruption(page);
 
@@ -964,7 +969,8 @@ async function run() {
       await choose('主题', label);
       await expect(root).toHaveAttribute('data-theme', theme);
       await choose('界面动效', quality);
-      await expect(root).toHaveAttribute('data-motion', mode);
+      await expect(root).toHaveAttribute('data-motion-preference', mode);
+      await expect(root).toHaveAttribute('data-motion', forced ? 'reduced' : mode);
       await go('游戏');
       await verifyTone(app, page, theme, output);
       await checkPress(page);
@@ -982,7 +988,7 @@ async function run() {
     await appearance();
     await choose('界面动效', '精简动效');
     await expect(root).toHaveAttribute('data-motion', 'reduced');
-    await page.reload();
+    await page.reload({ timeout: 30000 });
     await expect(root).toHaveAttribute('data-motion', 'reduced');
     await go('游戏');
     const strip = page.locator('.game-detail .tabs-capsule');

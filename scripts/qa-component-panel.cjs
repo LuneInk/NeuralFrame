@@ -264,7 +264,7 @@ const snapshot = {
     await expect(reshade.locator(".component-version-label strong")).toHaveText([
       ...Array.from({length:115}, (_,i) => "QA-history-1.0." + (114 - i)), "QA 1", "QA previous",
     ]);
-    await p.emulateMedia({reducedMotion:"no-preference"});
+    const animateHistory = await require('./qa-renderer.cjs').resumeMotion(p);
     const closing = await reshade.evaluate(async group => {
       const trigger = group.querySelector(".component-history-toggle");
       const first = group.querySelector("[data-history]");
@@ -273,6 +273,7 @@ const snapshot = {
       await Promise.resolve();
       const check = {
         expanded: trigger.ariaExpanded,
+        rows: group.rows.length,
         inactive: [...group.rows].slice(1).filter(row => row.inert).length,
         fading: [...group.rows].filter(row => row.getAnimations().some(a => a.transitionProperty === "opacity")).length,
       };
@@ -283,7 +284,9 @@ const snapshot = {
       await Promise.allSettled(first.getAnimations().map(a => a.finished));
       return check;
     });
-    assert.deepEqual(closing, {expanded:"false", inactive:116, fading:6});
+    assert.deepEqual(closing, animateHistory
+      ? {expanded:"false", rows:117, inactive:116, fading:6}
+      : {expanded:"false", rows:1, inactive:0, fading:0});
     await expect(history).toHaveCount(117);
     await expect(reshade.locator("tr[inert]")).toHaveCount(0);
     await reshadeToggle.click();
@@ -351,13 +354,18 @@ const snapshot = {
         .evaluate((el) => el === document.activeElement),
       "Focus returns to the invoking row",
     );
-    await p.emulateMedia({ reducedMotion: "no-preference" });
-    const slowMotion = await p.addStyleTag({content: ".component-drawer { transition-duration: 2s !important; }"});
+    const slide = await require('./qa-renderer.cjs').resumeMotion(p);
+    const slowMotion = slide && await p.addStyleTag({content: ".component-drawer { transition-duration: 2s !important; }"});
     await release.locator(".component-status").click();
-    const interrupted = await drawer.evaluate(async el => {
+    const interrupted = await drawer.evaluate(async (el, animate) => {
       const transition = () => el.getAnimations().find(a => a.transitionProperty === "transform");
       const offset = () => new DOMMatrix(getComputedStyle(el).transform).m41;
       const entry = transition();
+      if (!animate) {
+        if (entry || offset() !== 0) throw Error("Reduced drawer should open without a slide");
+        el.querySelector('button[aria-label="关闭详情"]').click();
+        return null;
+      }
       if (!entry) throw Error("Drawer entry transition is missing");
       entry.pause();
       await entry.ready;
@@ -373,11 +381,13 @@ const snapshot = {
       const after = offset();
       exit.play();
       return {before, after, width:el.clientWidth};
-    });
-    assert.ok(interrupted.before > 0 && interrupted.before < interrupted.width, "Interrupted a partially open drawer");
-    assert.ok(Math.abs(interrupted.after - interrupted.before) < 2, "Closing during entry preserves the drawer's position: " + JSON.stringify(interrupted));
+    }, slide);
+    if (slide) {
+      assert.ok(interrupted.before > 0 && interrupted.before < interrupted.width, "Interrupted a partially open drawer");
+      assert.ok(Math.abs(interrupted.after - interrupted.before) < 2, "Closing during entry preserves the drawer's position: " + JSON.stringify(interrupted));
+    } else assert.equal(interrupted, null);
     await expect(drawer).toHaveCount(0);
-    await slowMotion.evaluate(el => el.remove());
+    if (slowMotion) await slowMotion.evaluate(el => el.remove());
     await p.emulateMedia({ reducedMotion: "reduce" });
     await release.locator(".component-status").click();
     assert.equal(await drawer.evaluate(el => el.getAnimations().length), 0, "Reduced motion opens without a slide");

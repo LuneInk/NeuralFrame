@@ -132,6 +132,14 @@ async function measureBackdrop(page, app, light, cover) {
 // Verify official Liquid Glass UI v4 GlassButton hover/press swell, gel pull,
 // stationary idle convergence, off-button cancel, and primary contrast.
 async function checkCommands(app, page, theme) {
+  // Software WebGL still paints real glass. Only the pointer springs are off.
+  const reduced = await page.locator('html').getAttribute('data-motion') === 'reduced';
+  async function checkSize(button, pos, min) {
+    if (reduced) {
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      assert.deepEqual(await measure(button), pos, 'Reduced press must keep its original hit area');
+    } else await expect.poll(async () => (await measure(button)).w / pos.w).toBeGreaterThan(min);
+  }
   const icon = page.locator('.game-actions .favorite-button');
   const wide = page.locator('.game-detail .apply-bar button.primary');
   const measure = async button => {
@@ -151,14 +159,15 @@ async function checkCommands(app, page, theme) {
     const pos = await measure(icon);
     const was = await icon.getAttribute('aria-pressed');
     await page.mouse.move(pos.x, pos.y);
-    await expect.poll(async () => (await measure(icon)).w / pos.w).toBeGreaterThan(1.02);
+    await checkSize(icon, pos, 1.02);
     await page.mouse.down();
-    await expect.poll(async () => (await measure(icon)).w / pos.w).toBeGreaterThan(1.05);
+    await checkSize(icon, pos, 1.05);
     await page.mouse.move(pos.x + 28, pos.y - 6, { steps: 8 });
-    await expect.poll(async () => (await measure(icon)).x - pos.x).toBeGreaterThan(2);
+    if (!reduced) await expect.poll(async () => (await measure(icon)).x - pos.x).toBeGreaterThan(2);
     await idle(page, 'Stationary pull');
     const pulled = await measure(icon);
-    assert.ok(pulled.x > pos.x && pulled.y < pos.y, 'Pulled icon follows pointer offset: ' + JSON.stringify({ pos, pulled }));
+    if (reduced) assert.deepEqual(pulled, pos, 'Reduced motion must not pull the icon');
+    else assert.ok(pulled.x > pos.x && pulled.y < pos.y, 'Pulled icon follows pointer offset: ' + JSON.stringify({ pos, pulled }));
     await release(icon);
     assert.equal(await icon.getAttribute('aria-pressed'), was, 'dragging off the button must not activate it');
     await expect.poll(async () => Math.hypot((await measure(icon)).x - pos.x, (await measure(icon)).w - pos.w)).toBeLessThan(0.5);
@@ -177,9 +186,10 @@ async function checkCommands(app, page, theme) {
   const pressedContrast = await buttonContrast(app, wide, true, true);
   assert.ok(pressedContrast >= 4.5, theme + ' primary pressed contrast ' + pressedContrast);
   await page.mouse.move(pos.x + pos.w * .22, pos.y, { steps: 5 });
-  await expect.poll(async () => (await measure(wide)).w / pos.w).toBeGreaterThan(1.04);
+  await checkSize(wide, pos, 1.04);
   await page.mouse.move(pos.x - pos.w / 2 - 48, pos.y, { steps: 6 });
-  await expect.poll(async () => (await measure(wide)).x - pos.x).toBeLessThan(-2);
+  if (reduced) assert.deepEqual(await measure(wide), pos, 'Reduced motion must not translate the action');
+  else await expect.poll(async () => (await measure(wide)).x - pos.x).toBeLessThan(-2);
   await release(wide);
   await expect.poll(async () => Math.hypot((await measure(wide)).x - pos.x, (await measure(wide)).w - pos.w)).toBeLessThan(0.5);
   console.log('Liquid commands', theme, 'contrast', { rest: +restContrast.toFixed(2), pressed: +pressedContrast.toFixed(2) });
@@ -260,10 +270,9 @@ async function idle(page, name) {
     await expect.poll(async () => {
       const a = await read();
       const painted = paints;
-      // A tab change can queue the engine's reflected surroundings (400 ms)
-      // and text coverage (500 ms). Require a full quiet interval beyond
-      // both deadlines before the independent 650 ms zero-work check.
-      await page.waitForTimeout(600);
+      // Reflections (400 ms) can queue text coverage (500 ms) in turn.
+      // Require silence past both deadlines before the independent 650 ms check.
+      await page.waitForTimeout(1000);
       const b = await read();
       return paints === painted && b.frames === a.frames && b.draws === a.draws && b.uploads === a.uploads;
     }, { timeout: 6000, intervals: [100], message: name + ' did not reach idle within 6s' }).toBe(true);
@@ -295,7 +304,7 @@ async function run() {
     await viewport(1672, 941);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.addInitScript(instrument);
-    await page.reload();
+    await page.reload({ timeout: 30000 });
     const root = page.locator('html'), nav = page.getByRole('navigation');
     const go = async name => {
       await nav.getByRole('tab', { name, exact: true }).click();
@@ -463,7 +472,7 @@ async function run() {
 
     await go('设置');
     await choose('界面动效', '精简动效');
-    await page.reload();
+    await page.reload({ timeout: 30000 });
     await expect(root).toHaveAttribute('data-motion', 'reduced');
     await expect(root).toHaveAttribute('data-backdrop', 'solid');
     await go('设置');
@@ -471,7 +480,7 @@ async function run() {
     await choose('界面动效', '自动（按性能）');
     await viewport(960, 680);
     await snap('appearance-compact');
-    await page.reload();
+    await page.reload({ timeout: 30000 });
     await expect(root).toHaveAttribute('data-motion-preference', 'auto');
     await expect(root).toHaveAttribute('data-backdrop', 'cover');
     await go('设置');

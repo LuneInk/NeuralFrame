@@ -215,7 +215,8 @@ async function run() {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.setViewportSize({ width: 1360, height: 850 });
     await page.addInitScript(installProbe);
-    await page.reload();
+    const { forced } = await require('./qa-renderer.cjs').reloadWithRenderer(page);
+    const effective = tier => forced ? 'reduced' : tier;
     await page.waitForSelector('[data-glass-ready]');
     await page.evaluate(() => window.qa.setRuntimeOverride({
       processState: 'stopped',
@@ -228,21 +229,26 @@ async function run() {
     const tab = name => categories.getByRole('tab', { name, exact: true });
 
     // 1. Full vs Balanced vs Manual Reduced on Settings tabs (real WebGL2).
-    await setMotionPreference(page, '完整动效', 'full');
+    await setMotionPreference(page, '完整动效', effective('full'));
     const fullDur = parseCssMs(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--dur-page')));
-    assert.equal(fullDur, 165, 'Full tier keeps full CSS duration token');
-    const fullRun = await measureTabSwitch(page, categories, tab('数据与缓存'), true);
-    assert.equal(fullRun.sawMoving, true, 'Full tier must slide with liquid GlassLens');
-    await measureTabSwitch(page, categories, tab('界面外观'), true);
+    await expect(page.locator('html')).toHaveAttribute('data-motion-preference', 'full');
+    if (!forced) assert.equal(fullDur, 165, 'Full tier keeps full CSS duration token');
+    const fullRun = await measureTabSwitch(page, categories, tab('数据与缓存'), !forced);
+    assert.equal(fullRun.sawMoving, !forced, 'Full motion must respect renderer protection');
+    await measureTabSwitch(page, categories, tab('界面外观'), !forced);
 
-    await setMotionPreference(page, '平衡动效', 'balanced');
+    await setMotionPreference(page, '平衡动效', effective('balanced'));
     const balDur = parseCssMs(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--dur-page')));
-    assert.equal(balDur, 110, 'Balanced tier shortens CSS duration token');
-    const balRun = await measureTabSwitch(page, categories, tab('数据与缓存'), true);
-    assert.equal(balRun.sawMoving, true, 'Balanced tier retains liquid GlassLens slide');
-    assert.ok(balRun.elapsed < fullRun.elapsed * 0.82,
+    await expect(page.locator('html')).toHaveAttribute('data-motion-preference', 'balanced');
+    if (!forced) assert.equal(balDur, 110, 'Balanced tier shortens CSS duration token');
+    const balRun = await measureTabSwitch(page, categories, tab('数据与缓存'), !forced);
+    assert.equal(balRun.sawMoving, !forced, 'Balanced motion must respect renderer protection');
+    if (forced) {
+      assert.equal(fullDur, balDur, 'Both manual preferences must resolve to the reduced duration');
+      assert.equal(fullRun.elapsed + balRun.elapsed, 0, 'Software rendering must not start a slide');
+    } else assert.ok(balRun.elapsed < fullRun.elapsed * 0.82,
       `Balanced slide must settle noticeably faster than full (${balRun.elapsed.toFixed(0)}ms vs ${fullRun.elapsed.toFixed(0)}ms)`);
-    await measureTabSwitch(page, categories, tab('界面外观'), true);
+    await measureTabSwitch(page, categories, tab('界面外观'), !forced);
 
     // Manual reduced must direct-snap even while OS prefers-reduced-motion is no-preference.
     await setMotionPreference(page, '精简动效', 'reduced');
@@ -334,7 +340,7 @@ async function run() {
     await expect.poll(() => addGame.evaluate(el => [el.style.scale, el.style.translate])).toEqual(['', '']);
 
     // 3. Unified sources: system reduced motion, safeGraphics, and frame-budget auto-downgrade.
-    await setMotionPreference(page, '完整动效', 'full');
+    await setMotionPreference(page, '完整动效', effective('full'));
 
     // 3a. System prefers-reduced-motion overrides manual full -> direct snap.
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -343,10 +349,10 @@ async function run() {
     const sysRun = await measureTabSwitch(page, categories, tab('数据与缓存'), false);
     assert.equal(sysRun.sawMoving, false, 'System reduced motion must direct-snap');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await expect(page.locator('html')).toHaveAttribute('data-motion', 'full');
-    await measureTabSwitch(page, categories, tab('界面外观'), true);
+    await expect(page.locator('html')).toHaveAttribute('data-motion', effective('full'));
+    await measureTabSwitch(page, categories, tab('界面外观'), !forced);
 
-    await checkCursorSweep(page, 'full after system recovery', true);
+    await checkCursorSweep(page, 'full after system recovery', !forced);
 
     // 3b. safeGraphics overrides manual full -> direct snap.
     const safeSwitch = page.getByRole('switch', { name: '界面兼容模式' });
@@ -358,25 +364,26 @@ async function run() {
     await measureTabSwitch(page, categories, tab('界面外观'), false);
     await safeSwitch.click();
     await expect(page.locator('html')).toHaveAttribute('data-safe-graphics', 'false');
-    await expect(page.locator('html')).toHaveAttribute('data-motion', 'full');
+    await expect(page.locator('html')).toHaveAttribute('data-motion', effective('full'));
 
     // 3c. Auto-downgrade from balanced via slow-frame budget -> direct snap, then recover.
-    await setMotionPreference(page, '平衡动效', 'balanced');
+    await setMotionPreference(page, '平衡动效', effective('balanced'));
     await pointerFrames(page, 36, 12, 600);
-    await expect(page.locator('html')).toHaveAttribute('data-glass-budget', 'constrained');
+    if (forced) await expect(page.locator('html')).not.toHaveAttribute('data-glass-budget');
+    else await expect(page.locator('html')).toHaveAttribute('data-glass-budget', 'constrained');
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
     const budgetRun = await measureTabSwitch(page, categories, tab('数据与缓存'), false);
     assert.equal(budgetRun.sawMoving, false, 'Auto-downgraded reduced tier must direct-snap');
     await measureTabSwitch(page, categories, tab('界面外观'), false);
     await pointerFrames(page, 8, 56, 12000);
     await expect(page.locator('html')).not.toHaveAttribute('data-glass-budget');
-    await expect(page.locator('html')).toHaveAttribute('data-motion', 'balanced');
-    const recoveredRun = await measureTabSwitch(page, categories, tab('数据与缓存'), true);
-    assert.equal(recoveredRun.sawMoving, true, 'Recovered balanced tier must restore GlassLens slide');
-    await measureTabSwitch(page, categories, tab('界面外观'), true);
+    await expect(page.locator('html')).toHaveAttribute('data-motion', effective('balanced'));
+    const recoveredRun = await measureTabSwitch(page, categories, tab('数据与缓存'), !forced);
+    assert.equal(recoveredRun.sawMoving, !forced, 'Frame rate recovery must respect renderer protection');
+    await measureTabSwitch(page, categories, tab('界面外观'), !forced);
 
     // 4. Blur pause/resume & game-running pause/resume (no replay, restores cleanly).
-    await setMotionPreference(page, '完整动效', 'full');
+    await setMotionPreference(page, '完整动效', effective('full'));
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
     await expect(page.locator('html')).toHaveAttribute('data-background', '');
     const blurRun = await measureTabSwitch(page, categories, tab('数据与缓存'), false);
@@ -389,8 +396,8 @@ async function run() {
     });
     assert.equal(resumeState.replay, false, 'Resuming focus must not replay CSS entry animations');
     await expect(page.locator('html')).not.toHaveAttribute('data-background');
-    const resumedRun = await measureTabSwitch(page, categories, tab('界面外观'), true);
-    assert.equal(resumedRun.sawMoving, true, 'Focused full tier must resume liquid GlassLens sliding');
+    const resumedRun = await measureTabSwitch(page, categories, tab('界面外观'), !forced);
+    assert.equal(resumedRun.sawMoving, !forced, 'Window focus must respect renderer protection');
 
     // Game-running pause.
     await page.evaluate(() => window.qa.setRuntimeOverride(null));
@@ -408,8 +415,8 @@ async function run() {
     }));
     await gameTabs.getByRole('tab', { name: '运行诊断', exact: true }).click();
     await expect(page.locator('html')).not.toHaveAttribute('data-game-running');
-    const gameResumedRun = await measureTabSwitch(page, gameTabs, gameTabs.getByRole('tab', { name: '画质与补帧', exact: true }), true);
-    assert.equal(gameResumedRun.sawMoving, true, 'Clearing running game must restore liquid GlassLens sliding');
+    const gameResumedRun = await measureTabSwitch(page, gameTabs, gameTabs.getByRole('tab', { name: '画质与补帧', exact: true }), !forced);
+    assert.equal(gameResumedRun.sawMoving, !forced, 'Game exit must respect renderer protection');
 
     // 5. Mid-flight tier switch anti-residue: start slide & specular card glow, switch to paused/reduced mid-flight.
     await nav.getByRole('tab', { name: '首页', exact: true }).click();
@@ -417,7 +424,9 @@ async function run() {
     const card = page.locator('.home-continue').first();
     const cBox = await card.boundingBox();
     await page.mouse.move(cBox.x + cBox.width / 2, cBox.y + cBox.height / 2);
-    await expect.poll(() => card.evaluate(el => el.style.getPropertyValue('--gx'))).not.toBe('');
+    const glow = () => card.evaluate(el => el.style.getPropertyValue('--gx'));
+    if (forced) assert.equal(await glow(), '');
+    else await expect.poll(glow).not.toBe('');
 
     await nav.getByRole('tab', { name: '设置', exact: true }).click();
     await expect(nav).not.toHaveAttribute('data-glass-moving', '');
@@ -425,7 +434,8 @@ async function run() {
     await expect(categories).not.toHaveAttribute('data-glass-moving', '');
     // Trigger a long slide across the settings tabs, then pause mid-flight.
     await tab('数据与缓存').click();
-    await expect(categories).toHaveAttribute('data-glass-moving', '');
+    if (forced) await expect(categories).not.toHaveAttribute('data-glass-moving', '');
+    else await expect(categories).toHaveAttribute('data-glass-moving', '');
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
     await expect(categories).not.toHaveAttribute('data-glass-moving', '');
     await expect(categories).not.toHaveAttribute('data-glass-traveling', '');
@@ -444,20 +454,21 @@ async function run() {
     await tab('界面外观').click();
     await expect(categories).not.toHaveAttribute('data-glass-moving', '');
     await tab('数据与缓存').click();
-    await expect(categories).toHaveAttribute('data-glass-moving', '');
+    if (forced) await expect(categories).not.toHaveAttribute('data-glass-moving', '');
+    else await expect(categories).toHaveAttribute('data-glass-moving', '');
     await page.evaluate(() => { document.documentElement.dataset.safeGraphics = 'true'; });
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
     await expect(categories).not.toHaveAttribute('data-glass-moving', '');
     await expect(categories).not.toHaveAttribute('data-glass-traveling', '');
     await page.evaluate(() => { document.documentElement.dataset.safeGraphics = 'false'; });
-    await expect(page.locator('html')).toHaveAttribute('data-motion', 'full');
+    await expect(page.locator('html')).toHaveAttribute('data-motion', effective('full'));
 
     // Restore automatic motion before finishing.
     await setMotionPreference(page, '自动（按性能）');
     await expect(page.locator('html')).toHaveAttribute('data-motion-preference', 'auto');
     await expect.poll(() => page.evaluate(() => localStorage.getItem('neuralframe.motionQuality'))).toBe('auto');
     assert.deepEqual(errors, []);
-    console.log('PASS: 3-tier motion differentiation', {
+    console.log(forced ? 'PASS: renderer protection across all preferences' : 'PASS: 3-tier motion differentiation', {
       fullMs: Math.round(fullRun.elapsed),
       balancedMs: Math.round(balRun.elapsed),
       reducedSawMoving: reducedRun.sawMoving,

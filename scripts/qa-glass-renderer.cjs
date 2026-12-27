@@ -108,13 +108,14 @@ async function checkRenderer(tier) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.addInitScript(observeMirrors, tier);
-    await page.reload();
+    const { forced } = await require('./qa-renderer.cjs').reloadWithRenderer(page);
     await page.evaluate(() => window.qa.setRuntimeOverride({
       processState: 'stopped', nr: { state: 'stopped', label: '游戏未运行' },
       mfg: { state: 'stopped', label: '游戏未运行' },
     }));
     const root = page.locator('html');
-    await expect(root).toHaveAttribute('data-motion', tier);
+    await expect(root).toHaveAttribute('data-motion-preference', tier);
+    await expect(root).toHaveAttribute('data-motion', forced ? 'reduced' : tier);
     if (tier === 'full') {
       await page.waitForFunction(() => window.mirrorQA.cold.polls >= 2);
       const nav = page.getByRole('navigation');
@@ -158,8 +159,8 @@ async function checkRenderer(tier) {
     const result = await page.evaluate(() => window.mirrorQA);
     assert.ok(result.uploads.length >= 4, 'return to games must refresh multiple mirror textures');
     assert.ok(new Set(result.uploads).size >= 2, 're-entry must spread mirror uploads across frames');
-    if (tier === 'full') assertTransition(result.frames);
-    else assert.equal(result.frames.length, 0, 'balanced must keep the reflection without mixing');
+    if (tier === 'full' && !forced) assertTransition(result.frames);
+    else assert.equal(result.frames.length, 0, 'lower tiers must keep the reflection without mixing');
 
     await reset(page);
     // No navigation or change of size. The very next visible theme change
@@ -168,25 +169,28 @@ async function checkRenderer(tier) {
     await stationary(page);
     const themed = await page.evaluate(() => window.mirrorQA);
     assert.ok(themed.uploads.length > 0, 'theme change must invalidate reflection pictures');
+    if (tier === 'full' && !forced) assertTransition(themed.frames);
+    else assert.equal(themed.frames.length, 0, 'lower tiers must not crossfade theme snapshots');
     if (tier === 'full') {
-      assertTransition(themed.frames);
       await goto('组件');
       const before = await page.evaluate(() => ({ draws: window.mirrorQA.draws, deleted: window.mirrorQA.deleted, detached: window.mirrorQA.detached }));
       await expect.poll(() => page.evaluate(() => window.mirrorQA.deleted),
         { timeout: 30000, intervals: [1000], message: 'release long-hidden GL textures' }).toBeGreaterThan(before.deleted + 3);
       assert.equal(await page.evaluate(() => window.mirrorQA.draws), before.draws, 'cleanup must not restart painting');
-      assert.ok(await page.evaluate(() => window.mirrorQA.detached) > before.detached, 'detach final framebuffer target');
+      const detached = await page.evaluate(() => window.mirrorQA.detached);
+      if (forced) assert.equal(detached, 0, 'The reduced renderer must not allocate a crossfade framebuffer');
+      else assert.ok(detached > before.detached, 'detach final framebuffer target');
       await reset(page);
       await goto('游戏');
       assert.ok(await page.evaluate(() => window.mirrorQA.uploads.length >= 4), 'trimmed views must recover their mirrors');
       await expect(page.locator('.game-detail [data-glass-ready]:visible').first()).toBeVisible();
       const modes = page.locator('.module-modes').first();
       const rail = page.locator('nav.sidebar');
-      await checkLensCorners(page, modes, modes.getByRole('radio', { checked: true }));
-      await checkLensCorners(page, rail, rail.getByRole('tab', { name: '游戏', exact: true }));
+      await checkLensCorners(page, modes, modes.getByRole('radio', { checked: true }), forced);
+      await checkLensCorners(page, rail, rail.getByRole('tab', { name: '游戏', exact: true }), forced);
       await checkPanelRetirement(page);
       await checkSources(page);
-    } else assert.equal(themed.frames.length, 0);
+    }
     assert.deepEqual(errors, []);
     console.log('[mirrors]', tier, 'uploads', result.uploads.length, 'frames', new Set(result.uploads).size,
       'mix draws', result.frames.length, 'theme mixes', themed.frames.length);
@@ -195,10 +199,21 @@ async function checkRenderer(tier) {
   }
 }
 
-async function checkLensCorners(page, root, selected) {
+async function checkLensCorners(page, root, selected, reduced) {
   await selected.hover();
   await page.mouse.down();
   try {
+    if (reduced) {
+      await expect(root).not.toHaveAttribute('data-glass-moving', '');
+      const highlight = selected.locator('[data-glass-highlight]');
+      await expect(highlight).toBeVisible();
+      const fraction = await highlight.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return parseFloat(getComputedStyle(el).borderTopLeftRadius) / Math.min(box.width, box.height);
+      });
+      assert.ok(fraction > 0 && fraction < 0.5, 'Reduced highlight must retain its rounded rectangle: ' + fraction);
+      return;
+    }
     await expect(root).toHaveAttribute('data-glass-moving', '');
     // Sample the rendered lens, not the CSS placeholder hidden during motion.
     // A capsule loses ~17% of its height at each end of the 1/8-height row.

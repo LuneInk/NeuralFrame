@@ -37,9 +37,14 @@ async function checkPill(target, axis) {
   // Switching games can remount the track. Wait for its own observers and
   // the first paint, even if some other glass host was already ready.
   const webGL = await target.evaluate(() => !!document.querySelector('[data-glass-ready]'));
-  // Both the vertical rail and horizontal strips paint their own glass track.
-  if (webGL) await expect(track).toHaveAttribute('data-glass-ready', '');
-  if (webGL) await expect(track.locator(':scope > canvas').first()).toBeAttached();
+  // GlassNavTrack keeps the horizontal backing in reduced motion, but
+  // deliberately omits the sidebar GlassLayer. Both must align on selection.
+  const staticRail = axis === 'm42' && await target.evaluate(() => document.documentElement.dataset.motion === 'reduced');
+  if (staticRail) await expect(track).not.toHaveAttribute('data-glass-ready');
+  else if (webGL) {
+    await expect(track).toHaveAttribute('data-glass-ready', '');
+    await expect(track.locator(':scope > canvas').first()).toBeAttached();
+  }
   await track.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await expect(track).not.toHaveAttribute('data-glass-moving', '');
   const sample = await target.evaluate(async (button, axis) => {
@@ -52,7 +57,8 @@ async function checkPill(target, axis) {
     };
     const from = coord(beforeHl);
     const to = coord(button);
-    const hasWebGL = !!document.querySelector('[data-glass-ready]') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const expectSlide = !!document.querySelector('[data-glass-ready]') &&
+      document.documentElement.dataset.motion !== 'reduced' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
     let sawMoving = false;
     const mo = new MutationObserver(() => {
       if (host.hasAttribute('data-glass-moving')) sawMoving = true;
@@ -64,13 +70,13 @@ async function checkPill(target, axis) {
       await new Promise(requestAnimationFrame);
       if (host.hasAttribute('data-glass-moving')) sawMoving = true;
       const hl = button.querySelector('[data-glass-highlight]');
-      if (hl && (!hasWebGL || sawMoving) && !host.hasAttribute('data-glass-moving') && getComputedStyle(hl).opacity === '1') {
+      if (hl && (!expectSlide || sawMoving) && !host.hasAttribute('data-glass-moving') && getComputedStyle(hl).opacity === '1') {
         const a = button.getBoundingClientRect(), b = hl.getBoundingClientRect();
         const aligned = Math.abs(a.left - b.left) < 2 && Math.abs(a.right - b.right) < 2 &&
           Math.abs(a.top - b.top) < 2 && Math.abs(a.bottom - b.bottom) < 2;
         if (aligned) {
           mo.disconnect();
-          return { from, to: coord(hl), expected: to, sawMoving, hasWebGL, aligned };
+          return { from, to: coord(hl), expected: to, sawMoving, expectSlide, aligned };
         }
       }
     }
@@ -79,7 +85,7 @@ async function checkPill(target, axis) {
   }, axis);
   assert.ok(sample, 'The active glass highlight must move and settle on the clicked option');
   assert.ok(Math.abs(sample.to - sample.from) > 8 && Math.abs(sample.to - sample.expected) < 2, JSON.stringify(sample));
-  if (sample.hasWebGL) assert.ok(sample.sawMoving, 'GlassLens must activate data-glass-moving during slide: ' + JSON.stringify(sample));
+  assert.equal(sample.sawMoving, sample.expectSlide, 'GlassLens must respect the effective motion tier: ' + JSON.stringify(sample));
 }
 
 async function checkDisclosure(details) {
@@ -91,6 +97,11 @@ async function checkDisclosure(details) {
       await new Promise(requestAnimationFrame);
       const motion = el.getAnimations({subtree:true}).find(a =>
         a.effect.getKeyframes().some(k => 'height' in k || 'blockSize' in k));
+      if (document.documentElement.dataset.motion === 'reduced') {
+        if (motion) throw Error('Reduced disclosure must not animate');
+        samples.push({before, after:el.offsetHeight, open:el.open === open, reduced:true});
+        continue;
+      }
       // Chromium may omit the native ::details-content pseudo-element from
       // getAnimations(). In that case verify actual layout on painted frames.
       if (!motion && CSS.supports('selector(details::details-content)')) {
@@ -118,8 +129,9 @@ async function checkDisclosure(details) {
     }
     return samples;
   });
-  for (const {before, during, after, open} of samples) {
-    assert.ok(open && during > Math.min(before,after) && during < Math.max(before,after), JSON.stringify(samples));
+  for (const {before, during, after, open, reduced} of samples) {
+    if (reduced) assert.ok(open && after !== before, JSON.stringify(samples));
+    else assert.ok(open && during > Math.min(before,after) && during < Math.max(before,after), JSON.stringify(samples));
   }
 }
 
@@ -214,7 +226,7 @@ module.exports = async function verifySurfaceMotion(app, page, output) {
   await checkGlow(graphics, false);
   await checkGlow(nav.getByRole('tab',{name:'Games',exact:true}), false);
   await checkGlow(page.getByRole('combobox',{name:'Rendering API',exact:true}), false);
-  await checkGlow(overview, true);
+  await checkGlow(overview, await page.locator('html').getAttribute('data-motion') !== 'reduced');
   const apply = page.locator('.apply-bar button.primary:enabled');
   // GlassButton uses WebGL pointerLight instead of CSS --gx/--gy specular writes.
   await checkGlow(apply, false);

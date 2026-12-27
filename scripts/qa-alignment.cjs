@@ -3,6 +3,23 @@ const { expect } = require('@playwright/test');
 const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
 const output=process.env.NEURALFRAME_QA_OUT;if(output)fs.mkdirSync(output,{recursive:true});
 
+async function verifyGlassFieldFocus(input) {
+  await expect(input).toBeFocused();
+  // Text fields may be :focus-visible even after pointer focus. The glass
+  // host owns the focus ring and the input must not draw another one.
+  await expect(input).toHaveCSS('outline-style','none');
+  const host = input.locator('..');
+  await expect(host).toHaveAttribute('data-glass-host', '');
+  const visible = await input.evaluate(el => el.matches(':focus-visible'));
+  await expect(host).toHaveCSS('outline-style', visible ? 'solid' : 'none');
+  if (visible) {
+    await expect(host).toHaveCSS('outline-width', '2px');
+    await expect(host).toHaveCSS('outline-offset', '2px');
+    await expect(host).not.toHaveCSS('outline-color', 'rgba(0, 0, 0, 0)');
+  }
+  return host;
+}
+
 async function verifyLargeType() {
   const {app,close}=await launchFixture({main:path.resolve(__dirname,'../test/fixtures/neuralframe-flow-main.cjs'),
     env:{NEURALFRAME_QA_LANGUAGE:'en'}});
@@ -20,7 +37,7 @@ async function verifyLargeType() {
     await expect.poll(appliedScale).toBe('14px');
     const sizes=async value=>{
       await page.evaluate(size=>localStorage.setItem('neuralframe.fontScale',String(size)),value);
-      await page.reload();
+      await page.reload({timeout:30000});
       await expect.poll(appliedScale).toBe(value+'px');
       await expect(nav.getByRole('tab',{selected:true})).toHaveAccessibleName('Home');
       await nav.getByRole('tab',{name:'Overlay',exact:true}).click();
@@ -131,7 +148,7 @@ async function verifySafeGraphics() {
       };
     });
     await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].showInactive());
-    await page.reload();
+    await page.reload({timeout:30000});
     await page.emulateMedia({reducedMotion:'no-preference'});
     await page.setViewportSize({width:960,height:640});
     const root = page.locator('html');
@@ -276,7 +293,7 @@ async function verifyHomeCards() {
     await favorites.evaluate(el => { el.scrollTop = 0; });
     const search = page.getByRole('searchbox',{name:'搜索游戏'});
     await search.click();
-    await expect(search.locator('..')).toHaveCSS('outline-style','none');
+    await verifyGlassFieldFocus(search);
     await search.fill('no game matches this');
     await expect(page.getByText('没有匹配的游戏',{exact:true})).toBeVisible();
     await search.press('Escape');
@@ -402,7 +419,7 @@ async function verifyGameFooter(page) {
   await aligned();
   await page.setViewportSize({width:540, height:700});
   await search.click();
-  await expect(search.locator('..')).toHaveCSS('outline-style','none');
+  await verifyGlassFieldFocus(search);
   await search.fill('Card 0');
   await expect(count).toHaveText('显示 1 / 126');
   await aligned();
@@ -630,12 +647,9 @@ async function verifyLinuxDownloadCancellation() {
  await expect(presetName).toBeFocused();await expect(save).toBeDisabled();
  await expect.poll(()=>p.evaluate(()=>window.qa.audit().selectionReads)).toBeGreaterThan(0);
  assert.equal(await p.evaluate(()=>window.qa.audit().gameLibraryReads || 0),readsBeforePreset,'Opening presets only reads the saved component choices');
- assert.ok(await presetName.evaluate(el=>{
-   const style=getComputedStyle(el);
-   return el.matches(':focus') && style.outlineStyle!=='none' && parseFloat(style.outlineWidth)>=1 &&
-     style.outlineColor!=='rgba(0, 0, 0, 0)' && parseFloat(style.outlineOffset)<=0;
- }),'The focused preset name has a visible inset outline');
- const inputBox=await presetName.boundingBox(), saveBox=await save.boundingBox();
+ const presetField=await verifyGlassFieldFocus(presetName);
+ await expect(presetField).toHaveCSS('outline-style','solid');
+ const inputBox=await presetField.boundingBox(), saveBox=await save.boundingBox();
  assert.ok(inputBox.x+inputBox.width<saveBox.x &&
    Math.abs(inputBox.y+inputBox.height-saveBox.y-saveBox.height)<=1,'Preset input and glass action align along the bottom');
  await presetName.fill('QA quality');await expect(save).toBeEnabled();await presetName.press('Enter');await expect(save).toBeDisabled();
