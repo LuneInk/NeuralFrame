@@ -1,5 +1,6 @@
 const { launchFixture } = require('../test/fixtures/launch-electron.cjs');
 const assert=require('node:assert/strict');
+const {expect}=require('@playwright/test');
 (async()=>{
   const { app, close } = await launchFixture({ main: 'neuralframe-artwork-main.cjs' });
   try{
@@ -27,12 +28,26 @@ const assert=require('node:assert/strict');
     if (await p.evaluate(()=>matchMedia('(hover: hover) and (prefers-reduced-transparency: no-preference) and (forced-colors: none)').matches)) {
       const tile = card('Game 000'), face = tile.locator('.card-face');
       const box = await tile.boundingBox();
+      // Auto mode also falls back on four-core and software-rendered hosts.
+      // A real hover must move the active card, or leave a reduced card still.
+      const motion = p.locator('html');
       for (const side of [-1,1]) {
         await p.mouse.move(box.x + box.width * (.5 + side * .22), box.y + box.height * .3);
-        await p.waitForFunction(side => {
-          const el = document.querySelector('.home-game-card .card-face');
-          return el && Number(el.style.getPropertyValue('--tilt-x')) * side > .05;
-        }, side);
+        await paint();
+        assert.ok(await tile.evaluate(el => el.matches(':hover')), 'Pointer reached Game 000');
+        const quality = await motion.getAttribute('data-motion');
+        assert.ok(['full', 'balanced', 'reduced'].includes(quality), 'Resolved motion quality: ' + quality);
+        if (quality === 'reduced') {
+          const state = await face.evaluate(el => ({
+            tilt: Number(el.style.getPropertyValue('--tilt-x')),
+            transform: getComputedStyle(el).transform,
+          }));
+          assert.deepEqual(state, {tilt:0, transform:'none'}, 'Reduced motion keeps artwork static');
+        } else {
+          await expect.poll(() => face.evaluate(el => Number(el.style.getPropertyValue('--tilt-x'))).then(x => x * side),
+            {timeout:3000, message:'Directional cover tilt on '+quality+' motion'}).toBeGreaterThan(.05);
+        }
+        console.log('Card hover:', quality, side);
       }
       assert.equal(await face.evaluate(el=>el.closest('.home-panel-scroll').scrollWidth-el.closest('.home-panel-scroll').clientWidth),0);
       await p.emulateMedia({reducedMotion:'reduce'});
@@ -43,7 +58,7 @@ const assert=require('node:assert/strict');
     const custom=card('Game 002').locator('.artwork img');await ready(custom);
     assert.match(decodeURIComponent(await custom.getAttribute('src')),/custom-Game 002/);
     await nav.getByRole('tab',{name:'游戏',exact:true}).click();
-    assert.equal(await p.locator('.game-list .game-row').count(),160);
+    await expect(p.locator('.game-list .game-row')).toHaveCount(160,{timeout:15_000});
     const search=p.getByRole('searchbox',{name:'搜索游戏',exact:true});
     await search.fill('Game 159');
     const last=p.locator('.game-list').getByRole('button',{name:/Game 159/});await last.click();

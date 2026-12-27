@@ -10,6 +10,11 @@ permissions:
 
 jobs:
   regression:
+    name: Windows / ${{ matrix.suite }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [node, navigation, graphics, components, motion]
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -31,14 +36,17 @@ jobs:
         run: node node_modules/electron/install.js
 
       - name: Run Node regressions with repository fixtures
+        if: matrix.suite == 'node'
         run: npm run test:ci
 
       - name: Build the React UI
         run: npm run build:ui
 
       - name: Verify release configuration, native source fingerprints and packaged entries
+        if: matrix.suite == 'node'
         run: npm run verify:inputs '--' --repository
 
       # The UI is already built. The default release build still verifies offline binaries.
       - name: Run Electron regressions
-        run: node scripts/qa-desktop.cjs
+        if: matrix.suite != 'node'
+        run: node scripts/qa-desktop.cjs "${{ matrix.suite }}"
