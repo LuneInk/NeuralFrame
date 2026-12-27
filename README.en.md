@@ -1,9 +1,9 @@
 <p align="center"><img src="assets/neuralframe/mark-ui.png" width="72" height="72" alt=""></p>
 <h1 align="center">NeuralFrame</h1>
 <p align="center"><strong>Manage upscaling, neural rendering and frame generation per game on Windows.</strong></p>
-<p align="center"><a href="README.md">简体中文</a> · <strong>English</strong>　|　<a href="https://github.com/lxl2000927/NeuralFrame/releases/latest">Latest stable release</a> · <a href="https://github.com/lxl2000927/NeuralFrame/releases">All releases</a> · <a href="LICENSE">MIT license</a></p>
+<p align="center"><a href="README.md">简体中文</a> · <strong>English</strong>　|　<a href="https://github.com/LuneInk/NeuralFrame/releases/latest">Latest stable release</a> · <a href="https://github.com/LuneInk/NeuralFrame/releases">All releases</a> · <a href="LICENSE">MIT license</a></p>
 
-**Windows x64 · 0.2.0**　[Installer](https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Setup-x64.exe) · [Portable EXE](https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Portable-x64.exe) · [SHA-256 checksums](https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.0/SHA256SUMS.txt)
+**Windows x64 · 0.2.0**　[Installer](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Setup-x64.exe) · [Portable EXE](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Portable-x64.exe) · [SHA-256 checksums](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/SHA256SUMS.txt)
 
 NeuralFrame checks a game's executable, graphics API and available inputs against your GPU. Pin a working component version for one title and follow compatible updates for another. Review file changes before applying them, then check what actually loaded in the running game. The interface is available in English and Simplified Chinese.
 
@@ -12,7 +12,7 @@ NeuralFrame checks a game's executable, graphics API and available inputs agains
   <img src="docs/screenshots/game-light.png" width="100%" alt="The 0.2.0 game view compares graphics options for the selected executable and rendering API. The screenshot uses the Chinese UI and sample games.">
 </picture>
 
-The screenshot shows the stable app with sample data. [Liquid Glass Beta 0.2.1-beta.1](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.2.1-beta.1) is a separate manual download. The two editions use separate profiles but can modify the same game files. Restore a deployment with the version that created it before switching editions.
+The screenshot shows the stable app with sample data. [Liquid Glass Beta 0.2.1-beta.1](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.1-beta.1) is a separate manual download. The two editions use separate profiles but can modify the same game files. Restore a deployment with the version that created it before switching editions.
 
 ## Choosing a route
 
@@ -44,7 +44,7 @@ For games without native DLSS, RTX users can check Feeder, ReShade or RTX Encore
 
 ## Development
 
-Use the [complete source bundle](https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Source.zip) for a local build. It includes the native bootstrap and F8 bridge omitted from GitHub's automatic source archives. With Node.js 26 installed, run these commands in the extracted project directory.
+Use the [complete source bundle](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Source.zip) for a local build. It includes the native bootstrap and F8 bridge omitted from GitHub's automatic source archives. With Node.js 26 installed, run these commands in the extracted project directory.
 
 ~~~powershell
 npm ci

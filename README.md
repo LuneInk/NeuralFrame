@@ -9,18 +9,18 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/lxl2000927/NeuralFrame/releases/latest"><img src="https://img.shields.io/github/v/release/lxl2000927/NeuralFrame?label=stable&amp;color=1677bd" alt="最新正式版"></a>
+  <a href="https://github.com/LuneInk/NeuralFrame/releases/latest"><img src="https://img.shields.io/github/v/release/LuneInk/NeuralFrame?label=stable&amp;color=1677bd" alt="最新正式版"></a>
   <img src="https://img.shields.io/badge/Windows-x64-1667a6" alt="Windows x64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-27815c" alt="MIT 许可"></a>
   <img src="https://img.shields.io/badge/UI-%E4%B8%AD%E6%96%87%20%2F%20English-52637b" alt="简体中文与英文界面">
 </p>
 
 <p align="center">
-  <strong>简体中文</strong> · <a href="README.en.md">English</a>　|　<a href="docs/README.md">使用手册</a> · <a href="docs/development.md">开发与构建</a> · <a href="https://github.com/lxl2000927/NeuralFrame/releases">全部版本</a>
+  <strong>简体中文</strong> · <a href="README.en.md">English</a>　|　<a href="docs/README.md">使用手册</a> · <a href="docs/development.md">开发与构建</a> · <a href="https://github.com/LuneInk/NeuralFrame/releases">全部版本</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Setup-x64.exe"><strong>下载安装版</strong></a>　·　<a href="https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Portable-x64.exe"><strong>下载便携版</strong></a>　·　<a href="https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.0/SHA256SUMS.txt">SHA-256 校验清单</a>
+  <a href="https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Setup-x64.exe"><strong>下载安装版</strong></a>　·　<a href="https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Portable-x64.exe"><strong>下载便携版</strong></a>　·　<a href="https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/SHA256SUMS.txt">SHA-256 校验清单</a>
 </p>
 
 使用 **RTX 20–50、Radeon 或 Intel Arc** 时，NeuralFrame 会根据显卡和游戏的图形接口推荐方案。你可以让一款游戏跟随最新兼容版本，另一款固定在已验证的组合。应用前预览文件变更，运行后核对补帧效果，需要时再从备份恢复。
@@ -30,7 +30,7 @@
   <img src="docs/screenshots/game-light.png" width="100%" alt="NeuralFrame 0.2.0 游戏页，按目标程序和渲染 API 比较原生 DLSS、Feeder、OptiScaler 与帧生成方案">
 </picture>
 
-上图和下载链接对应 **[正式版 0.2.0](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.2.0)**。想体验新版液态玻璃和封面背景，可手动下载 [0.2.1-beta.1 测试版](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.2.1-beta.1)。两版配置独立。如果要换版本管理同一款游戏，请先用原版本还原部署。
+上图和下载链接对应 **[正式版 0.2.0](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.0)**。想体验新版液态玻璃和封面背景，可手动下载 [0.2.1-beta.1 测试版](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.1-beta.1)。两版配置独立。如果要换版本管理同一款游戏，请先用原版本还原部署。
 
 ## 我的显卡可以用什么？
 
@@ -97,7 +97,7 @@
 <details>
 <summary><strong>下载后出现 SmartScreen 或安全软件提示，如何核对文件？</strong></summary>
 
-当前 Windows 包未签名。在下载目录打开 PowerShell，用以下命令计算安装包的 SHA-256，逐字核对[同一正式版的校验清单](https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.0/SHA256SUMS.txt)。便携版请换成对应文件名。
+当前 Windows 包未签名。在下载目录打开 PowerShell，用以下命令计算安装包的 SHA-256，逐字核对[同一正式版的校验清单](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/SHA256SUMS.txt)。便携版请换成对应文件名。
 
 ~~~powershell
 Get-FileHash .\NeuralFrame-0.2.0-Setup-x64.exe -Algorithm SHA256
@@ -109,7 +109,7 @@ Get-FileHash .\NeuralFrame-0.2.0-Setup-x64.exe -Algorithm SHA256
 
 ## 从源码运行
 
-要自行打包，下载 [0.2.0 完整源码资源包](https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Source.zip)，其中包含原生启动组件与 F8 桥接。GitHub 自动生成的 Source code 归档只含仓库文件。使用 Node.js 26，在解压后的项目目录运行以下命令。
+要自行打包，下载 [0.2.0 完整源码资源包](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Source.zip)，其中包含原生启动组件与 F8 桥接。GitHub 自动生成的 Source code 归档只含仓库文件。使用 Node.js 26，在解压后的项目目录运行以下命令。
 
 ~~~powershell
 npm ci

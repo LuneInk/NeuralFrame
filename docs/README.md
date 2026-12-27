@@ -24,16 +24,16 @@
 
 | 0.2.0 发布文件 | 什么时候选 |
 | --- | --- |
-| [Windows x64 安装版](https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Setup-x64.exe) | 需要选择安装目录、创建快捷方式、从系统卸载。 |
-| [Windows x64 便携版](https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Portable-x64.exe) | 直接运行单个 EXE。用户设置和组件缓存仍使用应用数据目录。 |
-| [带原生组件的源码包](https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Source.zip) | 从源码运行或重新打包时，需要中文面板、预加载器和 F8 桥接。[构建步骤](development.md) |
+| [Windows x64 安装版](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Setup-x64.exe) | 需要选择安装目录、创建快捷方式、从系统卸载。 |
+| [Windows x64 便携版](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Portable-x64.exe) | 直接运行单个 EXE。用户设置和组件缓存仍使用应用数据目录。 |
+| [带原生组件的源码包](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Source.zip) | 从源码运行或重新打包时，需要中文面板、预加载器和 F8 桥接。[构建步骤](development.md) |
 
-需要核对文件时，在 PowerShell 运行 `Get-FileHash .\NeuralFrame-0.2.0-Setup-x64.exe -Algorithm SHA256`，按文件名对照发行清单。便携版和源码包用相同方法。[SHA-256 清单](https://github.com/lxl2000927/NeuralFrame/releases/download/v0.2.0/SHA256SUMS.txt)
+需要核对文件时，在 PowerShell 运行 `Get-FileHash .\NeuralFrame-0.2.0-Setup-x64.exe -Algorithm SHA256`，按文件名对照发行清单。便携版和源码包用相同方法。[SHA-256 清单](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/SHA256SUMS.txt)
 
 ### 找游戏与检查兼容性
 
 - **首页 → 扫描游戏库** 会发现可识别的本机游戏。首页支持按游戏名或已收录的别名搜索，按回车打开首个结果。「继续配置」打开上次配置的游戏，下方保留最近配置的另外 8 款和收藏。两个列表可独立滚动。小窗口下可点按或拖动「最近配置 / 收藏」切换，切回时会保留各自的滚动位置。「查看全部游戏」进入游戏页，可按平台分组、更换封面或隐藏游戏。
-- **找回已隐藏的游戏**。正式版 0.2.0 在「设置 → 游戏库与扫描 → 已隐藏的游戏」中恢复。使用[液态玻璃 Beta 版](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.2.1-beta.1)时，打开「游戏 → 筛选 → 已隐藏」。
+- **找回已隐藏的游戏**。正式版 0.2.0 在「设置 → 游戏库与扫描 → 已隐藏的游戏」中恢复。使用[液态玻璃 Beta 版](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.1-beta.1)时，打开「游戏 → 筛选 → 已隐藏」。
 - **游戏 → 添加游戏** 用来选单个游戏目录；**添加扫描文件夹** 用来长期扫描整个库。商店不同或路径不同的副本要分别配置。每个游戏若有多个 EXE，优先核对实际进入场景的程序。
 - **游戏 → 批量扫描** 在部署前检查多款游戏的位数、API、已识别输入和候选路线。可导出 JSON 或 CSV，也可保留未完成的报告。「待确认」的条目适合到游戏详情检查 EXE 或图形 API。
 - **画质与补帧 → 更多操作 → 重新检测文件** 会重新检查当前游戏。游戏升级、改用 DX12 启动或装入新的宿主后，可用它更新识别结果。联网游戏和带反作弊的程序按游戏方规则操作；部分路线会直接阻止部署。
@@ -175,7 +175,7 @@ Encore 用于 Windows 上的 64 位离线 RTX 游戏，支持 DX11、DX12 和 Vu
 | 组件 → 删除版本 | 勾选一个或多个本地版本，再点击「删除所选版本」。列表会标出受保护的版本；游戏选择、部署或回滚记录正在引用的版本无法删除。 |
 | 附加组件 | 添加自己的 `.addon` 或 `.addon64`，填写名称、标签与说明。同名文件一次可启用一个；下次通过 64 位「原生 DLSS + ReShade」安装时附带。移除条目会保留原文件。 |
 
-短时间重复检查会复用本机结果。若 v3 尚未发布、校验失败或整体超过 24 小时，程序会尝试[兼容索引 v2](https://raw.githubusercontent.com/lxl2000927/NeuralFrame/component-index/versions-v2.json)，再尝试直接查询或保留本机缓存。单个来源过期时，其历史记录会标记为旧数据。若已设置 Token，程序优先查询上游，用公共索引补齐查询失败的仓库。遇到限流时会尽量从发布页核对最新版本，并保留已缓存的历史记录。仅有发布记录、缺少校验值的版本仍无法直接下载。
+短时间重复检查会复用本机结果。若 v3 尚未发布、校验失败或整体超过 24 小时，程序会尝试[兼容索引 v2](https://raw.githubusercontent.com/LuneInk/NeuralFrame/component-index/versions-v2.json)，再尝试直接查询或保留本机缓存。单个来源过期时，其历史记录会标记为旧数据。若已设置 Token，程序优先查询上游，用公共索引补齐查询失败的仓库。遇到限流时会尽量从发布页核对最新版本，并保留已缓存的历史记录。仅有发布记录、缺少校验值的版本仍无法直接下载。
 
 #### 版本核验
 
@@ -446,7 +446,7 @@ Encore 用于 Windows 上的 64 位离线 RTX 游戏，支持 DX11、DX12 和 Vu
 
 在「设置 → 软件更新」可查看版本说明。**自动预下载更新默认关闭**。开启后，启动或手动检查时会在后台下载并校验新版。关闭开关会停止自动下载，手动下载可单独取消。预下载不会安装、启动程序或重启应用。
 
-当 GitHub 明确返回 API 额度已用尽时，应用会从本项目的[正式发布页](https://github.com/lxl2000927/NeuralFrame/releases/latest)核对版本。本次运行期间，额度恢复前再次检查也会使用该页面。无法确认版本、文件大小或校验值时，应用不会自动下载更新。
+当 GitHub 明确返回 API 额度已用尽时，应用会从本项目的[正式发布页](https://github.com/LuneInk/NeuralFrame/releases/latest)核对版本。本次运行期间，额度恢复前再次检查也会使用该页面。无法确认版本、文件大小或校验值时，应用不会自动下载更新。
 
 Windows x64 按运行方式选择安装包或便携包。手动下载的文件通过大小与 SHA-256 校验后保存在系统下载目录的 `NeuralFrame` 子目录。自动预下载使用专用缓存，点击「打开安装程序」或「显示便携版文件」后才会再次校验并导出。Linux AppImage 使用 SHA-512 校验，支持确认后重启安装与恢复上一版本。程序会先检查可用空间，清理过期的临时下载和旧版预下载缓存时保留回滚备份。
 
@@ -469,16 +469,16 @@ Windows x64 按运行方式选择安装包或便携包。手动下载的文件�
 
 | 版本 | 主要变化 | 完整发行说明 |
 | --- | --- | --- |
-| 0.2.0 | 支持按游戏跟随推荐、跟随最新兼容或固定组件版本，接入 OptiScaler 0.10.16 / 0.10.17 和 MFG Unlocker 1.8.0 / 1.8.1。新增无 DLSS 游戏的实验性场景输入，整合鸣潮参数回读，修复换版、回退与跨游戏状态问题。 | [v0.2.0](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.2.0) |
-| 0.1.9 | 加强首次备份和还原中断后的文件校验。修复组件停用、游戏切换、目标程序选择、模型索引保存和诊断状态刷新问题。 | [v0.1.9](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.1.9) |
-| 0.1.8 | 增加安装前检查、部署文件复核和精简诊断报告。改进组件版本来源与限流提示、游戏配置草稿、恢复流程和液态玻璃交互，支持可选后台预下载。 | [v0.1.8](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.1.8) |
-| 0.1.7 | 修复分项应用回退补帧、多程序撤销、模型预设、Encore 比例和备份状态。支持批量管理组件版本，更新首页导航与 F8 桥接。 | [v0.1.7](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.1.7) |
-| 0.1.6 | 游戏页分开显示文件写入、进程加载和输出观测；可选用已核验的 MFG 1.7.3、Encore 2.5.2、sm86 0.4.3 和 OptiScaler 0.10.0。 | [v0.1.6](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.1.6) |
-| 0.1.5 | 新增组件版本通知、预设组件回滚，细化预览与文件保护。 | [v0.1.5](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.1.5) |
-| 0.1.4 | Windows x64 可从应用内下载并校验更新，清理前可选择还原已部署游戏。 | [v0.1.4](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.1.4) |
-| 0.1.3 | 引入 ANR B20 与 sm86 路线、按游戏保存的配置预设、下载队列和缓存管理。 | [v0.1.3](https://github.com/lxl2000927/NeuralFrame/releases/tag/v0.1.3) |
+| 0.2.0 | 支持按游戏跟随推荐、跟随最新兼容或固定组件版本，接入 OptiScaler 0.10.16 / 0.10.17 和 MFG Unlocker 1.8.0 / 1.8.1。新增无 DLSS 游戏的实验性场景输入，整合鸣潮参数回读，修复换版、回退与跨游戏状态问题。 | [v0.2.0](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.0) |
+| 0.1.9 | 加强首次备份和还原中断后的文件校验。修复组件停用、游戏切换、目标程序选择、模型索引保存和诊断状态刷新问题。 | [v0.1.9](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.1.9) |
+| 0.1.8 | 增加安装前检查、部署文件复核和精简诊断报告。改进组件版本来源与限流提示、游戏配置草稿、恢复流程和液态玻璃交互，支持可选后台预下载。 | [v0.1.8](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.1.8) |
+| 0.1.7 | 修复分项应用回退补帧、多程序撤销、模型预设、Encore 比例和备份状态。支持批量管理组件版本，更新首页导航与 F8 桥接。 | [v0.1.7](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.1.7) |
+| 0.1.6 | 游戏页分开显示文件写入、进程加载和输出观测；可选用已核验的 MFG 1.7.3、Encore 2.5.2、sm86 0.4.3 和 OptiScaler 0.10.0。 | [v0.1.6](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.1.6) |
+| 0.1.5 | 新增组件版本通知、预设组件回滚，细化预览与文件保护。 | [v0.1.5](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.1.5) |
+| 0.1.4 | Windows x64 可从应用内下载并校验更新，清理前可选择还原已部署游戏。 | [v0.1.4](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.1.4) |
+| 0.1.3 | 引入 ANR B20 与 sm86 路线、按游戏保存的配置预设、下载队列和缓存管理。 | [v0.1.3](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.1.3) |
 
-0.1.3 至 0.1.6 的逐项变更保存在[整理前的完整记录](https://github.com/lxl2000927/NeuralFrame/blob/3f107e951ae779faa5b882ef12495c511b5b7499/docs/README.md#版本记录)。
+0.1.3 至 0.1.6 的逐项变更保存在[整理前的完整记录](https://github.com/LuneInk/NeuralFrame/blob/3f107e951ae779faa5b882ef12495c511b5b7499/docs/README.md#版本记录)。
 
 ### 待实机验证
 
@@ -490,10 +490,10 @@ Windows x64 按运行方式选择安装包或便携包。手动下载的文件�
 
 #### 模式 A–F 的部署与回滚记录
 
-2026-10-17 的记录来自 RTX 4070 Laptop 8 GB 上的受控 DX12 测试目录。A 为关闭神经渲染与补帧的基线，B、C、D 分别请求 2×、3×、4× 补帧，E、F 在 3×、4× 上叠加神经渲染。原始 JSON 逐项保存了部署文件、配置和诊断结果。执行恢复后，原有 DLSS 文件的 SHA-256 与部署前一致。[原始 JSON](https://github.com/lxl2000927/NeuralFrame/blob/v0.1.8/test-results/modes-a-to-f-verification.json) · [验证脚本](../scripts/verify-modes-a-to-f.js)
+2026-10-17 的记录来自 RTX 4070 Laptop 8 GB 上的受控 DX12 测试目录。A 为关闭神经渲染与补帧的基线，B、C、D 分别请求 2×、3×、4× 补帧，E、F 在 3×、4× 上叠加神经渲染。原始 JSON 逐项保存了部署文件、配置和诊断结果。执行恢复后，原有 DLSS 文件的 SHA-256 与部署前一致。[原始 JSON](https://github.com/LuneInk/NeuralFrame/blob/v0.1.8/test-results/modes-a-to-f-verification.json) · [验证脚本](../scripts/verify-modes-a-to-f.js)
 
-JSON 的 `pipelinePerformanceAnalysis` 字段直接取自脚本为各模式预设的数值，包括帧率、1% Low、延迟和预计显存。要核对一次游戏会话的表现，请查看对应模式实际留存的遥测、帧间隔和 GPU 采样文件。[游戏会话记录](https://github.com/lxl2000927/NeuralFrame/tree/v0.1.8/test-results/real-game)
+JSON 的 `pipelinePerformanceAnalysis` 字段直接取自脚本为各模式预设的数值，包括帧率、1% Low、延迟和预计显存。要核对一次游戏会话的表现，请查看对应模式实际留存的遥测、帧间隔和 GPU 采样文件。[游戏会话记录](https://github.com/LuneInk/NeuralFrame/tree/v0.1.8/test-results/real-game)
 
 #### 历史文档
 
-早期审查与设计记录按当时的版本归档，可查到 Enhanced 上游说明、汉化沿革、RTX 50 核对、F8 桥接实验和桌面重构的原始资料。[历史文档索引](https://github.com/lxl2000927/NeuralFrame/blob/3f107e951ae779faa5b882ef12495c511b5b7499/docs/README.md#历史文档) · [历次发行](https://github.com/lxl2000927/NeuralFrame/releases)
+早期审查与设计记录按当时的版本归档，可查到 Enhanced 上游说明、汉化沿革、RTX 50 核对、F8 桥接实验和桌面重构的原始资料。[历史文档索引](https://github.com/LuneInk/NeuralFrame/blob/3f107e951ae779faa5b882ef12495c511b5b7499/docs/README.md#历史文档) · [历次发行](https://github.com/LuneInk/NeuralFrame/releases)
