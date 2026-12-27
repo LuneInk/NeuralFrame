@@ -581,10 +581,6 @@
 .game-detail .restore-row[data-has-backup="true"] {
   border-color: color-mix(in srgb, var(--danger-text) 24%, var(--border));
 }
-.tab-panel-body[data-revalidating="true"] :is(.file-version-link, .game-version-settings button):disabled,
-.apply-bar button[data-revalidating="true"]:disabled {
-  opacity: 1;
-}
 @container game-editor (max-width: 32rem) {
   .game-detail .restore-row { flex-wrap:wrap; }
 }
@@ -1408,4 +1404,13 @@
 .sm86-runtimes label > span, .sm86-runtimes small { white-space: nowrap; }
 .sm86-runtimes small, .sm86-runtimes label:has(:disabled) { color: var(--muted); cursor: default; }
 .sm86-runtimes .footnote { grid-column: 1/-1; margin: 0; }
+}
+
+/* A cached selection is locked while it refreshes. Keep its brightness
+   in the same layer as the glass button's disabled opacity utility. */
+@layer utilities {
+  .tab-panel-body[data-revalidating="true"] :is(.file-version-link, .game-version-settings button):disabled,
+  .apply-bar button[data-revalidating="true"]:disabled {
+    opacity: 1;
+  }
 }
