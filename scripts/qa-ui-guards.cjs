@@ -254,6 +254,9 @@ async function checkComponentLockRevalidation() {
 }
 
 async function checkDownloadSourcesConsistency() {
+  // Reloading the Electron renderer can outlast the 10 s interaction budget
+  // on software-rendered runners. Still wait for load and assert each saved value.
+  const reload = page => page.reload({timeout:30_000});
   const compatibility = { kind: 'pending', ready: false, assessment: 'unsupported' };
   const release = (id, extra = {}) => ({
     id, component: 'mfg-renodx', repo: 'mavismmg/MFGAdaUnlock-RenoDx', tag: id, name: 'plugin.addon64',
@@ -354,7 +357,7 @@ async function checkDownloadSourcesConsistency() {
       localStorage.setItem('neuralframe.githubMirror', 'https://old.example/');
       localStorage.setItem('neuralframe.downloadSourcePriority', 'mirror');
     });
-    await page.reload();
+    await reload(page);
     await page.evaluate(s => { window.qa.setComponentStatusFixture(s); }, snapshot);
     await nav(page, '组件');
     await src.locator('summary').click();
@@ -401,7 +404,7 @@ async function checkDownloadSourcesConsistency() {
     await page.evaluate(() => {
       if (window.__origRemoveItem) Storage.prototype.removeItem = window.__origRemoveItem;
     });
-    await page.reload();
+    await reload(page);
     await page.evaluate(s => { window.qa.setComponentStatusFixture(s); }, snapshot);
     await nav(page, '组件');
     await src.locator('summary').click();
@@ -458,7 +461,7 @@ async function checkDownloadSourcesConsistency() {
       const summary = page.locator('.source-settings summary');
       await nav(page, '组件');
       await expect(summary).toContainText(expected.mirror ? '镜像优先' : 'GitHub 直连');
-      await page.reload();
+      await reload(page);
       await page.evaluate(s => window.qa.setComponentStatusFixture(s), snapshot);
       await nav(page, '组件');
       await expect(summary).toContainText(expected.mirror ? '镜像优先' : 'GitHub 直连');

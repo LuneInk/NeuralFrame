@@ -29,6 +29,10 @@ if (!real) {
       if (dest.endsWith('.dll') && ['sm86-native-fg','sm86-native-streamline'].includes(id)) {
         provider(dest,pack(id).version);
         fs.appendFileSync(dest,file.path);
+      } else if (id===route || id===legacyPack) {
+        // The 2.1.1 and 2.0.0 entry DLLs differ in size. Keep that distinction
+        // even if Windows reuses file IDs and timestamps during a fast swap.
+        writePe(dest,{text:id+' '+file.path,size:(id===route?68:64)*1024});
       } else if (dest.endsWith('.dll')) writePe(dest,{text:id+' '+file.path});
       else {
         fs.mkdirSync(path.dirname(dest),{recursive:true});
@@ -636,6 +640,7 @@ test('x64 direct packages keep independent cache paths and verified identities a
   const prepared=new RuntimePayload(userDataDir,{legacyRoots:[payloadDir],fetcher:()=>{throw Error('offline');}});
   await prepared.prepare([legacyPack,route]);
   const name='mfgunlock-standalone.dll';
+  assert.notEqual(fs.statSync(source(route,name)).size,fs.statSync(source(legacyPack,name)).size);
   const items=prepared.list().filter(item=>item.component===route);
   assert.equal(items.length,2);
   assert.ok(items.every(item=>item.downloaded && item.compatibility.gameSelectable));
