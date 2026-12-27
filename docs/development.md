@@ -19,6 +19,14 @@
 
 测试 `v0.2.1-beta.1` 时请下载[源码资源包](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.1-beta.1/NeuralFrame-0.2.1-beta.1-Source.zip)，在解压后含 `package.json` 的目录运行以下命令。包中提供了匹配 `NeuralFrame-Preview` 的 F8 桥接，正式版桥接的连接目录与本版不同。若通过 Git 检出本分支，请先从同一测试版源码资源包中取得 `dist/runtime-bootstrap/` 和 `dist/overlay/`。
 
+**在 Git 工作区复用 Beta 资源。** 复制上述两个目录后，保留实验分支的源码。仓库改名后，F8 随包说明里的链接已更新。请在仓库根目录用 PowerShell 同步这份说明，保留其余原生文件。直接构建原版源码包时可跳过这一步。
+
+~~~powershell
+Copy-Item -LiteralPath .\overlay\README.md -Destination .\dist\overlay\README.md
+~~~
+
+完成依赖安装和 `npm run build:ui` 后，运行 `npm run verify:inputs` 检查文件指纹和 F8 配置目录。
+
 开发时可用 `npm run refresh:game-names` 直接从 Wikidata 刷新离线名称表。生成器会排除冲突的商店标识，并在写入前检查数据覆盖范围。
 
 ~~~powershell
