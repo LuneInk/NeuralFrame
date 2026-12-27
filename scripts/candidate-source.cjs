@@ -10,6 +10,7 @@ const {applicationId,previewProfile,previewName,previewVersion} = require('../sr
 function candidateFile(file) {
   if (file.split('/').some(p=>!p || p==='.' || p==='..' || p==='node_modules')) return false;
   if (/^(?:package(?:-lock)?\.json|tsconfig\.json|vite\.config\.mjs|main\.js|(?:overlay-)?preload\.js|LICENSE|(?:README|THIRD_PARTY_NOTICES)\.md|\.gitattributes|\.gitignore)$/.test(file)) return true;
+  if (file==='README.en.md' || file==='.github/CODE_OF_CONDUCT.md') return true;
   if (file==='overlay/LICENSE' || /^\.github\/workflows\/[\w.-]+\.yml$/.test(file)) return true;
   if (/(?:^|\/)\.|^src\/ui-dist\/|^docs\/nexus\/|[\\:]/.test(file)) return false;
   return /^(?:src|test|ui|scripts|overlay|build|assets|docs)\/.*(?:\.(?:[mc]?js|tsx?|json|css|html|ico|png|md|cpp|hpp|c|cs|def|py|ps1|nsh)|\/LICENSE)$/.test(file) ||

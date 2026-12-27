@@ -26,12 +26,30 @@ function configs() {
 }
 
 test('a candidate includes source, native notices and tests, excludes personal data and previous outputs',()=>{
-  for (const file of ['main.js','src/core/render.js','overlay/LICENSE','test/local.test.mjs','ui/src/features/Library.tsx','build/native-inputs.json']) {
+  for (const file of ['main.js','src/core/render.js','overlay/LICENSE','test/local.test.mjs','ui/src/features/Library.tsx',
+    'build/native-inputs.json','build/installer.nsh','README.md','README.en.md','.github/CODE_OF_CONDUCT.md']) {
     assert.ok(candidateFile(file),file);
   }
   for (const file of ['../main.js','dist/package.exe','src/ui-dist/index.html','test-results/real-game/info.json',
+    'test-results/modes-a-to-f-verification.json','candidate-sources.json','NeuralFrame-0.2.0-Source.zip','SHA256SUMS.txt',
     'tools/zig.exe','src/.env','vendor/test.js','backups/state.json','node_modules/react/index.js','ui/node_modules/local/index.js']) {
     assert.ok(!candidateFile(file),file);
+  }
+});
+
+test('both project introductions and their linked local files ship in source candidates',()=>{
+  const root=path.resolve(import.meta.dirname,'..');
+  for (const name of ['README.md','README.en.md']) {
+    const text=fs.readFileSync(path.join(root,name),'utf8');
+    // Markdown links and the HTML used for language navigation and theme-aware images.
+    const links=[...text.matchAll(/(?:\]\(|(?:href|src|srcset)=")([^"\s)]+)/g)].map(m=>m[1]);
+    assert.ok(links.includes(name==='README.md'?'README.en.md':'README.md'), name);
+    for (const url of links) {
+      if (/^(?:https?:|#)/.test(url)) continue;
+      const file=decodeURIComponent(url.split('#')[0]);
+      assert.ok(candidateFile(file), name+' links to an excluded file: '+file);
+      assert.ok(fs.statSync(path.join(root,file)).isFile(),file);
+    }
   }
 });
 

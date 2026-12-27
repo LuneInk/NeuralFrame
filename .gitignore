@@ -13,11 +13,17 @@ vendor/
 build-output/
 backups/
 logs/
-test-results/dx12-controlled-harness/
-test-results/user-data-sandbox/
+# Machine-local QA captures, session data and reports
+/test-results/
+qa-output/
 
+# Local hand-off files. Publish these as release assets.
+/candidate-sources.json
+/NeuralFrame-*-Source.zip
+/NeuralFrame-*-Setup-x64.exe
+/NeuralFrame-*-Portable-x64.exe
+/SHA256SUMS.txt
 
 src/ui-dist/
 ui/.vite/
-qa-output/
 awesome-design-md/

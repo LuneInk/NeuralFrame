@@ -2,7 +2,19 @@
 
 验证平台为 Windows x64，Node.js 26.15.0、Electron 45.8.2、electron-builder 26.18.0。依赖以 [package-lock.json](../package-lock.json) 为准。[项目首页](../README.md) · [使用手册](README.md) · [预览版检查清单](preview-checklist.md)
 
-[代码入口](#代码入口) · [运行桌面应用](#运行桌面应用) · [应用图标](#应用图标) · [原生资源](#原生小组件与按需组件) · [F8 桥接](#f8-桥接开发) · [测试](#桌面与组件测试) · [制作发行包](#制作发行包) · [工作区清理](#工作区清理)
+[仓库与发行文件](#仓库与发行文件) · [代码入口](#代码入口) · [运行桌面应用](#运行桌面应用) · [应用图标](#应用图标) · [原生资源](#原生小组件与按需组件) · [F8 桥接](#f8-桥接开发) · [测试](#桌面与组件测试) · [制作发行包](#制作发行包) · [工作区清理](#工作区清理)
+
+## 仓库与发行文件
+
+| 需要什么 | 在哪里找 |
+| --- | --- |
+| 直接运行 | [最新正式版](https://github.com/lxl2000927/NeuralFrame/releases/latest) 提供 Windows x64 安装版、便携版和 `SHA256SUMS.txt`。只需下载一种 EXE，再按文件名核对清单。 |
+| 重新打包 | 选择同一发行页的 `NeuralFrame-版本号-Source.zip`。解压后保留 `dist/runtime-bootstrap/` 和 `dist/overlay/`，再安装依赖。GitHub 自动生成的源码归档不含这两组原生文件。 |
+| 修改程序 | `main.js`、`preload.js` 和 `overlay-preload.js` 是 Electron 入口。`src/` 放核心逻辑与共享代码，`ui/` 放桌面界面，`overlay/` 放原生桥接源码。 |
+| 维护构建资源 | `assets/` 放图标和许可，`build/` 放安装脚本和原生文件指纹，`scripts/` 放开发、测试及打包工具，`test/` 放测试代码与样本。 |
+| 更新文档 | [中文首页](../README.md)和[英文首页](../README.en.md)共用 `docs/screenshots/` 下的截图。使用手册和构建说明放在 `docs/`。更新截图时使用隔离的示例游戏库，避免公开本机路径或真实日志。 |
+
+发布时从干净的 Git 工作区运行 `npm run candidate:source -- ..\NeuralFrame-source`，目标路径必须尚不存在。脚本只复制筛选后的项目文件并生成 `candidate-sources.json`。制作可构建源码包时，另行添加同版本的两组原生文件，按下文步骤校验。请将安装包、便携包、源码包和校验清单上传到对应 Release。
 
 ## 代码入口
 
@@ -194,6 +206,6 @@ npm run test:ui
 | --- | --- |
 | 可重建 | 停止开发进程后，`node_modules/` 可用 `npm ci` 恢复；`src/ui-dist/` 可用 `npm run build:ui` 重建。`ui/.vite/` 是开发缓存。 |
 | 原生编译缓存 | 编译结束后可清理 `tools/zig-cache/`、`tools/zig-local-cache/` 和 `tools/zh-tests/`。下次编译会重新生成。Zig 工具链及 ReShade SDK 位于同级目录。 |
-| 按需保留 | `qa-output/`、`build-output/` 是检查或编译输出，先确认日志、截图和原生构建结果不再需要。`test-results/` 含已纳入版本控制的实机证据，不要整目录清理。 |
+| 按需保留 | `qa-output/`、`build-output/`、`test-results/` 仅在本机保存。清理前确认日志、截图和实测数据是否仍需留档。[历史实测记录](https://github.com/lxl2000927/NeuralFrame/tree/v0.2.0/test-results)可在正式版标签下查阅。 |
 | 构建与测试输入 | `dist/` 混有发行产物和 `runtime-bootstrap/`、`overlay/` 两个原生输入；`payload/`、`vendor/` 可含完整回归所需文件。确认有可恢复副本后再按项处理，不按忽略规则整批删除。 |
 | 不作为缓存清理 | `build/installer.nsh` 是安装脚本；用户配置、游戏目录的 `_DLSS5_Backup` 和回滚记录不是构建产物。撤销部署请使用游戏页的恢复功能。 |
