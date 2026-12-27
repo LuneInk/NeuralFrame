@@ -261,21 +261,29 @@ async function verifyHomeCards() {
     await page.setViewportSize({width:960,height:640});
     const recentTab = page.getByRole('radio', {name:/最近配置/});
     const favoriteTab = page.getByRole('radio', {name:/收藏/});
-    // Reduced motion keeps direct selection and keyboard navigation. Lens
-    // dragging is available with regular motion and a live glass surface.
+    const segments = page.locator('.home-segments');
+    await expect(page.locator('html')).toHaveAttribute('data-motion','reduced');
     await favoriteTab.click();
     await expect(favoriteTab).toBeChecked();
     await favoriteTab.press('Home');
     await expect(recentTab).toBeChecked();
-    await page.emulateMedia({reducedMotion:'no-preference'});
-    await expect(page.locator('.home-segments')).toHaveAttribute('data-glass-ready','');
+    // Both paths commit on release. The static drag fallback is independent
+    // of the backing GlassLayer, which can paint later or be unavailable.
+    const animate = await require('./qa-renderer.cjs').resumeMotion(page);
+    if (animate) await expect(segments).toHaveAttribute('data-glass-ready','');
+    else await expect(recentTab.locator('[data-glass-highlight]')).toHaveCSS('opacity','1');
     const from = await recentTab.boundingBox(), to = await favoriteTab.boundingBox();
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
     await page.mouse.down();
     await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {steps:12});
     await expect(recentTab).toBeChecked();
+    if (!animate) await expect(segments).not.toHaveAttribute('data-glass-moving','');
     await page.mouse.up();
     await expect(favoriteTab).toBeChecked();
+    if (!animate) {
+      await expect(favoriteTab).toBeFocused();
+      await expect(favoriteTab.locator('[data-glass-highlight]')).toHaveCSS('opacity','1');
+    }
     await page.emulateMedia({reducedMotion:'reduce'});
     await favorites.evaluate(el => { el.scrollTop = 104; });
     await favoriteTab.press('ArrowLeft');
