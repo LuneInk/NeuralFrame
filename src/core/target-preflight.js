@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const preview = require('./preview-fs');
 const journal = require('./file-journal');
+const {physical, translate} = require('./native-engine');
 const { pathKey } = require('./path-key');
 const { writeFailure, denied } = require('./deployment-result');
 
@@ -16,25 +17,43 @@ function targetHints(dir) {
   return [{id:'protectedDirectory', feature:'游戏目录', level:'info', reason:'目录可能受系统保护，确认后将检查实际写入权限。'}];
 }
 
+function openProbe(file) {
+  // Exclusive creation is also the ownership check for cleanup.
+  const rust = physical(file);
+  if (rust?.openWriteProbe) {
+    const call = fn => {
+      try { return fn(); }
+      catch (cause) { translate(cause, file); }
+    };
+    const probe = call(() => rust.openWriteProbe(path.resolve(file)));
+    return {write:() => call(() => probe.write()), remove:() => call(() => probe.remove())};
+  }
+  const fd = fs.openSync(file, 'wx');
+  return {
+    write() {
+      try {
+        if (fs.writeSync(fd, 'x') !== 1) throw new Error('无法完成写入检查。');
+      } finally { fs.closeSync(fd); }
+    },
+    remove() { fs.unlinkSync(file); }
+  };
+}
+
 function probe(dir) {
   const file = path.join(dir, '.dlss5_write_test_' + crypto.randomUUID());
-  // Exclusive creation is also the ownership check for cleanup.
-  const fd = fs.openSync(file, 'wx');
+  const handle = openProbe(file);
   try {
-    if (fs.writeSync(fd, 'x') !== 1) throw new Error('无法完成写入检查。');
+    handle.write();
   }
   finally {
-    try { fs.closeSync(fd); }
-    finally {
-      for (let attempt = 0; ; attempt++) {
-        try { fs.unlinkSync(file); break; }
-        catch (cause) {
-          if (cause.code === 'ENOENT') break;
-          if (!attempt && denied.has(cause.code)) continue;
-          // Surface the owned probe's name if a directory allows creation
-          // but forbids deletion. Do not expose profile paths over IPC.
-          throw Object.assign(new Error('无法清理写入检查文件。', {cause}), {probeFile:file});
-        }
+    for (let attempt = 0; ; attempt++) {
+      try { handle.remove(); break; }
+      catch (cause) {
+        if (cause.code === 'ENOENT') break;
+        if (!attempt && denied.has(cause.code)) continue;
+        // Surface the owned probe's name if a directory allows creation
+        // but forbids deletion. Do not expose profile paths over IPC.
+        throw Object.assign(new Error('无法清理写入检查文件。', {cause}), {probeFile:file});
       }
     }
   }
@@ -85,8 +104,14 @@ function within(root, file) {
 }
 
 function existingParent(root, parent) {
+  const child = path.relative(root, path.join(parent, '.probe'));
+  const rust = physical(root);
+  if (rust?.existingWriteParent) {
+    try { return rust.existingWriteParent(path.resolve(root), child); }
+    catch (cause) { translate(cause, parent); }
+  }
   // safePath checks all existing junctions up to and including the root.
-  journal.safePath(root, path.relative(root, path.join(parent, '.probe')));
+  journal.safePath(root, child);
   for (;;) {
     const stat = fs.lstatSync(parent, {throwIfNoEntry:false});
     if (stat?.isDirectory()) return parent;
@@ -119,6 +144,12 @@ function withWriteChecks(gameDir, targets, replacements, work) {
     for (const row of replacements) {
       try {
         const file = journal.safePath(gameDir, row.rel);
+        const rust = physical(file);
+        if (rust?.probeReplacement) {
+          try { rust.probeReplacement(file); }
+          catch (cause) { translate(cause, file); }
+          continue;
+        }
         const stat = fs.lstatSync(file);
         if (!stat.isFile() || stat.nlink > 1 || !(stat.mode & 0o200)) continue;
         fs.closeSync(fs.openSync(file, 'r+'));

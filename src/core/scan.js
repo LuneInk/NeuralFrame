@@ -13,33 +13,12 @@ const { safePath } = require('./file-journal');
 const installRoutes = require('../shared/install-routes');
 const {isReporter, isSteamMiles} = require('./steam-identity');
 
-const SKIP_DIRS = new Set([
-  '_dlss5_backup', 'reshade-shaders', 'host64', 'node_modules', '.git',
-  // Private component folders can also ship helper EXEs and render libraries.
-  'dlssg_sm86', 'optiscaler', 'rtx-encore-runtimes', 'rtxmfg-xess', 'rtxmfg-streamline', 'mfg-unlocker',
-  '.rtx-fg-nr', '.rtx-fg-runtimes', '.rtx-fg-v3', 'apex neural rendering fg',
-  // Asset trees contain tens of thousands of files but never the runtime DLL
-  // or executable we need. Skipping them lets packaged Unreal games be scanned
-  // deeper without making every library refresh slower.
-  'paks', 'movies', 'screenshots', 'saved', 'logs', 'artbookost',
-  'mods', 'bepinex', 'melonloader', 'downloads', 'overwrite', 'profiles',
-  '_redist', 'prerequisites', 'directx', 'redist', 'redistributable',
-  'redistributables', '_commonredist', 'dotnet',
-  // Shipped installers and vendor helpers keep their own executables around.
-  'installer_resources', 'installer', 'installers', 'support', 'vcredist',
-  '_support', 'directx_redist', 'eaanticheat', 'easyanticheat', 'battleye',
-  // Never touch copies the user (or another tool) parked as a backup.
-  'backup', 'backups', '_backup', 'bak', 'old', 'original', 'originals'
-]);
+// Shared with the Rust walker. Exclude private runtimes, assets, installers
+// and parked backups from discovery, including packaged helper executables.
+const scanRules = require('./scan-rules.json');
+const SKIP_DIRS = new Set(scanRules.skip);
 const MAX_SCAN_DEPTH = 12;
-const bundledUtilities = new Set([
-  'unrealcefsubprocess.exe','qtwebengineprocess.exe','msedgewebview2.exe','elevated_tracing_service.exe','notification_helper.exe',
-  'krwebview.exe','krwebclient.exe','krwebrender.exe','krinstallexternal.exe','clearthirdparty.exe','hpatchz.exe',
-  'redprelauncher.exe','d3d12stateobjectcompiler.exe','d3dconfig.exe','7za.exe','createdump.exe','crashpad_handler.exe',
-  'unitycrashhandler32.exe','unitycrashhandler64.exe','ace-service64.exe','ace-setup64.exe','start_protected_game.exe',
-  'epicwebhelper.exe','modengine2_launcher.exe','yafsml.exe','ermodsmanager.exe','eldenringsavecopy.exe',
-  'eldenringrandomizer.exe','smithbox.exe'
-]);
+const bundledUtilities = new Set(scanRules.utilities);
 const dotnetInstaller = /^(?:windowsdesktop-runtime|dotnet-(?:runtime|sdk))-[\d.]+(?:-[\w.]+)*-win-(?:x64|x86|arm64)\.exe$/i;
 
 // Installers, launchers, crack loader stubs and anti-cheat helpers are never the game itself.
@@ -72,7 +51,9 @@ async function walk(root, onFile, maxDepth = 8, options = {}) {
     queue[head] = null;
     let entries;
     try {
-      entries = await fs.promises.readdir(dir, { withFileTypes: true });
+      entries = options.readEntries
+        ? await options.readEntries(dir)
+        : await fs.promises.readdir(dir, { withFileTypes: true });
     } catch {
       continue;
     }
@@ -669,7 +650,93 @@ function scanDirectory(entries, selected) {
   return {names, dlls, asi, exe, content, packed:setup && archive};
 }
 
+const dirKey = file => process.platform === 'win32' ? file.toLowerCase() : file;
+
+function privateRuntimeFolders(exeCandidates) {
+  const privateFolders = new Set();
+  for (const dir of new Set(exeCandidates.map(exe => path.dirname(exe.path)))) {
+    const ini = path.join(dir,'OptiScaler.ini');
+    if (!fs.existsSync(ini)) continue;
+    try {
+      const text = require('./xemfg-optiscaler').configText(ini,{libraries:['optidllpath']});
+      const configured = text && require('./feeder-config').getIni(text,'Libraries','OptiDllPath');
+      if (configured == null || configured.toLowerCase() === 'auto') continue;
+      if (!exeCandidates.some(exe => path.dirname(exe.path) === dir &&
+          (require('./anr').hasReShadeHost(exe.path) || require('./anr').hasMfgAsiHost(exe.path,exe.api)))) continue;
+      const root = path.resolve(dir,configured.replace(/[\\/]/g,path.sep));
+      if (path.relative(root,dir)) privateFolders.add(dirKey(root));
+      privateFolders.add(dirKey(path.join(root,'streamline')));
+    } catch { /* Invalid settings cannot establish an alternate private directory. */ }
+  }
+  return privateFolders;
+}
+
+function installDetails(data, installedExe) {
+  let install = null;
+  try {
+    const replaced = new Set((Array.isArray(data.replaced) ? data.replaced : [])
+      .filter(entry => typeof entry?.rel === 'string').map(entry => entry.rel.replace(/\\/g,'/').toLowerCase()));
+    install = {
+      route: data.route || (data.game && data.game.bitness === 32 ? 'feeder' : 'native'),
+      api: data.game && data.game.api,
+      apiLabel: data.game?.apiLabel,
+      exe: data.game && data.game.exe,
+      previousReShadeRoute: data.previousReShadeRoute || null,
+      reshadeProxy: installedReShadeProxy(data),
+      optiscaler: data.route === 'optiscaler' ? data.optiscaler : null,
+      added: Array.isArray(data.added) ? data.added.filter(item => typeof item === 'string' &&
+        !replaced.has(item.replace(/\\/g,'/').toLowerCase())) : [],
+      vulkanLayer: data.vulkanLayer || null
+    };
+    if (install.optiscaler) {
+      install.optiscaler.installed = installedExe?.bitness === 64 &&
+        require('./optiscaler').installed(installedExe.path, install.api, install.optiscaler);
+      if (install.optiscaler.installed) {
+        Object.assign(install.optiscaler,require('./optiscaler-settings').inspect(installedExe.path,install.optiscaler.version,install.api));
+        const missing=require('./optiscaler-acceleration').missing(installedExe.path,install.optiscaler.version,install.optiscaler.settings);
+        if (missing.length) install.optiscaler.missingAcceleration=missing;
+      }
+    }
+  } catch {}
+  return install;
+}
+
+function hostInfo(exe) {
+  const dir = path.dirname(exe.path);
+  // Two renderers in one directory can import different OptiScaler proxies.
+  const rootOptiConfig = fs.existsSync(path.join(dir,'OptiScaler.ini'));
+  const hasOptiScalerConfig = rootOptiConfig || fs.existsSync(path.join(dir,'OptiScaler','OptiScaler.ini'));
+  const examineHost = exe.bitness === 64 && rootOptiConfig;
+  const hostInfo = examineHost ? require('./xemfg-optiscaler').hostFile(exe.path) : null;
+  const xeMfgOptiHost = hostInfo?.support || null;
+  const optiFgHost = examineHost && !xeMfgOptiHost && require('./optifg').detectHost(exe.path);
+  return { steamMiles:process.platform==='win32' && isSteamMiles(exe.path),
+    hasOptiScalerConfig, xeMfgOptiHost, xeMfgHostCurrent:!!hostInfo?.paired, optiFgHost };
+}
+
+// Keep the same object identity between chosen/primaryDlss and the arrays
+// used by the picker. Preview scans must keep reading the virtual filesystem.
+async function scanNative(native, gameDir, preferredExe) {
+  const cache = require('./scan-cache').nativeSession();
+  const snapshot = await native.scanInventory(gameDir, typeof preferredExe === 'string' ? preferredExe : undefined, cache?.snapshot);
+  const {cacheEntries, manifest, installedIndex, chosenIndex, ...scan} = JSON.parse(snapshot);
+  cache?.accept(cacheEntries);
+  const installedExe = scan.exeCandidates[installedIndex] || null;
+  scan.install = manifest == null ? null : installDetails(manifest, installedExe);
+  if (!scan.hasBackup) {
+    let recoverable;
+    try { recoverable = require('./apply').recoverableManifest(gameDir); } catch {}
+    scan.hasBackup = require('./file-journal').hasPendingRecovery(gameDir) || Boolean(recoverable);
+  }
+  scan.chosen = scan.exeCandidates[chosenIndex] || null;
+  scan.emulator = scan.chosen ? scan.chosen.emulator : null;
+  scan.primaryDlss = selectPrimaryDlss(scan.dlssFiles, scan.chosen);
+  return scan;
+}
+
 async function scanGame(gameDir, preferredExe) {
+  const native = process.platform === 'win32' && require('./native-engine').physical(gameDir);
+  if (native) return scanNative(native, gameDir, preferredExe);
   const directoryNames = new Map();
   function lookup(dir, name) {
     // A PE can import a library with an unconventional extension. Preserve that
@@ -693,6 +760,7 @@ async function scanGame(gameDir, preferredExe) {
   const addonPaths = [];
   let xboxDeclared = [];
   const walkOptions = {
+    readEntries: require('./scan-entries').read,
     includeContent: /(?:^|[\\/])xboxgames(?:[\\/]|$)/i.test(path.resolve(gameDir)),
     selectEntries(dir, entries, depth) {
       const selected = [];
@@ -812,22 +880,7 @@ async function scanGame(gameDir, preferredExe) {
 
   // A relocated OptiScaler runtime is still private. Its copy of Streamline
   // must not become a game's native FG input or a destination for DLL updates.
-  const privateFolders = new Set();
-  const dirKey = file => process.platform === 'win32' ? file.toLowerCase() : file;
-  for (const dir of new Set(exeCandidates.map(exe => path.dirname(exe.path)))) {
-    const ini = path.join(dir,'OptiScaler.ini');
-    if (!fs.existsSync(ini)) continue;
-    try {
-      const text = require('./xemfg-optiscaler').configText(ini,{libraries:['optidllpath']});
-      const configured = text && require('./feeder-config').getIni(text,'Libraries','OptiDllPath');
-      if (configured == null || configured.toLowerCase() === 'auto') continue;
-      if (!exeCandidates.some(exe => path.dirname(exe.path) === dir &&
-          (require('./anr').hasReShadeHost(exe.path) || require('./anr').hasMfgAsiHost(exe.path,exe.api)))) continue;
-      const root = path.resolve(dir,configured.replace(/[\\/]/g,path.sep));
-      if (path.relative(root,dir)) privateFolders.add(dirKey(root));
-      privateFolders.add(dirKey(path.join(root,'streamline')));
-    } catch { /* Invalid settings cannot establish an alternate private directory. */ }
-  }
+  const privateFolders = privateRuntimeFolders(exeCandidates);
   if (privateFolders.size) {
     const gameRuntime = file => !privateFolders.has(dirKey(path.dirname(file.path)));
     dlssFiles = dlssFiles.filter(gameRuntime);
@@ -1021,29 +1074,7 @@ async function scanGame(gameDir, preferredExe) {
           typeof data.game?.exe === 'string' && !path.isAbsolute(data.game.exe)) {
         installedExe = retainTarget(path.resolve(gameDir, data.game.exe));
       }
-      const replaced = new Set((Array.isArray(data.replaced) ? data.replaced : [])
-        .filter(entry => typeof entry?.rel === 'string').map(entry => entry.rel.replace(/\\/g,'/').toLowerCase()));
-      install = {
-        route: data.route || (data.game && data.game.bitness === 32 ? 'feeder' : 'native'),
-        api: data.game && data.game.api,
-        apiLabel: data.game?.apiLabel,
-        exe: data.game && data.game.exe,
-        previousReShadeRoute: data.previousReShadeRoute || null,
-        reshadeProxy: installedReShadeProxy(data),
-        optiscaler: data.route === 'optiscaler' ? data.optiscaler : null,
-        added: Array.isArray(data.added) ? data.added.filter(item => typeof item === 'string' &&
-          !replaced.has(item.replace(/\\/g,'/').toLowerCase())) : [],
-        vulkanLayer: data.vulkanLayer || null
-      };
-      if (install.optiscaler) {
-        install.optiscaler.installed = installedExe?.bitness === 64 &&
-          require('./optiscaler').installed(installedExe.path, install.api, install.optiscaler);
-        if (install.optiscaler.installed) {
-          Object.assign(install.optiscaler,require('./optiscaler-settings').inspect(installedExe.path,install.optiscaler.version,install.api));
-          const missing=require('./optiscaler-acceleration').missing(installedExe.path,install.optiscaler.version,install.optiscaler.settings);
-          if (missing.length) install.optiscaler.missingAcceleration=missing;
-        }
-      }
+      install = installDetails(data, installedExe);
     } catch {}
   }
   const fileKey = rel => rel.replace(/\\/g,'/').toLowerCase();
@@ -1152,15 +1183,7 @@ async function scanGame(gameDir, preferredExe) {
         hasNativeDlssFg, nativeFsrFg, nativeXessFg,
       });
     }
-    // Two renderers in one directory can import different OptiScaler proxies.
-    const rootOptiConfig = fs.existsSync(path.join(dir,'OptiScaler.ini'));
-    const hasOptiScalerConfig = rootOptiConfig || fs.existsSync(path.join(dir,'OptiScaler','OptiScaler.ini'));
-    const examineHost = exe.bitness === 64 && rootOptiConfig;
-    const hostInfo = examineHost ? require('./xemfg-optiscaler').hostFile(exe.path) : null;
-    const xeMfgOptiHost = hostInfo?.support || null;
-    const optiFgHost = examineHost && !xeMfgOptiHost && require('./optifg').detectHost(exe.path);
-    return { ...exe, ...capabilities.get(key), steamMiles:process.platform==='win32' && isSteamMiles(exe.path),
-      hasOptiScalerConfig, xeMfgOptiHost, xeMfgHostCurrent:!!hostInfo?.paired, optiFgHost };
+    return { ...exe, ...capabilities.get(key), ...hostInfo(exe) };
   });
   const hookDir = chosen ? path.dirname(chosen.path) : gameDir;
   const indexed = directoryNames.get(hookDir);
@@ -1199,6 +1222,8 @@ async function scanGame(gameDir, preferredExe) {
 // Browsing the add-on list needs the consumer only. Keep release verification
 // in scanSource so every actual installation still checks the payload.
 function findSourceAddon(sourceDir) {
+  const native = process.platform === 'win32' && require('./native-engine').physical(sourceDir);
+  if (native) return native.findSourceAddon(sourceDir) ?? null;
   // The native route's consumer, chosen by name. It used to be "the first
   // .addon64 in the folder", and 2.2.5 shipped the multipass consumer,
   // renodx-dlss.addon64, at the root where it sorts ahead of
@@ -1219,6 +1244,8 @@ function findSourceAddon(sourceDir) {
 
 // Validates the folder holding the new DLSS 5 payload (streamline\ + addon).
 function scanSource(sourceDir) {
+  const native = process.platform === 'win32' && require('./native-engine').physical(sourceDir);
+  if (native) return JSON.parse(native.scanSource(sourceDir));
   const streamlineDir = fs.existsSync(path.join(sourceDir, 'streamline'))
     ? path.join(sourceDir, 'streamline')
     : sourceDir;

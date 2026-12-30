@@ -271,6 +271,17 @@ fieldset {
   grid-template-rows: 30px minmax(0, 1fr);
   background: var(--canvas);
 }
+/* The native startup marker lasts through the first contentful paint.
+   Preserve the real layout, controls, icons, artwork and theme throughout. */
+:root[data-nf-first-paint] .app-shell {
+  background-color: var(--bg);
+}
+:root[data-nf-first-paint] :is(.app-shell, .app-content, .titlebar, .sidebar .sliding-pill),
+:root[data-nf-first-paint] .home-page :is(.home-drop, .home-drop > svg, .home-panel, .home-continue, .library-search, button) {
+  background-image: none !important;
+  box-shadow: none !important;
+  transition: none !important;
+}
 .font-scale-control {
   display: flex;
   align-items: center;

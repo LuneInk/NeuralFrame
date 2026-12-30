@@ -15,9 +15,22 @@ const settings = new Map([
 ]);
 
 module.exports = function registerHardwareIpc({ ipcMain, screen, shell, window, inspections, payloadRoot, userData }) {
+  // Only the private desktop pipe can publish a fresh observation. A
+  // renderer must never be able to supply its own hardware to an install.
+  module.exports.acceptSnapshot = ({channel, snapshot, refresh}) => {
+    if (channel === 'get-environment') {
+      require('./core/environment-preflight').acceptEnvironmentSnapshot(snapshot);
+    } else if (channel === 'enhanced-hardware' &&
+        require('./core/combined-manager').acceptHardwareSnapshot(snapshot) && refresh) {
+      inspections().setHardware(snapshot);
+    }
+  };
   const currentDisplay = createDisplayReader(screen);
   const catalog = neuralModels.HARDWARE_PROFILES;
-  const checks = createGamePreflight({display:() => currentDisplay(window())});
+  const checks = createGamePreflight({
+    display:() => currentDisplay(window()),
+    publish:require.main?.exports?.neuralFrameHost?.publishPreflight,
+  });
   ipcMain.handle('get-environment', (_event, refresh) => probeEnvironment({forceRefresh:refresh === true}));
   ipcMain.handle('game-preflight', (_event, id, selection) => checks.inspect(id, selection));
   ipcMain.handle('check-background-overlays', () => require('./core/overlay-evidence').checkBackgroundOverlays());

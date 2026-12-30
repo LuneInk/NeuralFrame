@@ -1,0 +1,195 @@
+{
+  "models": [
+    {
+      "id": "310.8.SF-v2",
+      "catalogDate": "2026-09-25",
+      "name": "310.8.SF-v2 · NeuralFrame",
+      "upstreamRepo": "SmarterGamers/SmarterGamers-DLSS5-Swapper",
+      "role": "latest_compatible",
+      "version": "310.8.0.0",
+      "sha256": "8270b350cd82de5ce89806872cdd6b6a9249b80836b91bbeb3573470744cc206",
+      "size": 165840496,
+      "architectures": [
+        "75",
+        "86",
+        "89",
+        "120"
+      ],
+      "smCounts": {
+        "75": 15,
+        "86": 15,
+        "89": 15,
+        "120": 23
+      },
+      "bundled": true,
+      "rtx40Status": "verified",
+      "rtx40Badge": "架构匹配（需游戏验证）",
+      "sourceType": "随包内置 (Payload Bundled)",
+      "description": "随包模型的文件版本为 310.8.0.0，包含 sm_75/86/89/120 CUDA 模块。架构匹配不代表已在当前游戏中加载或生效。"
+    },
+    {
+      "id": "310.8.SF-v2-rankftw",
+      "name": "310.8.SF-v2 · RankFTW",
+      "upstreamRepo": "RankFTW/rhi-repo",
+      "catalogDate": "2026-11-11",
+      "role": "release",
+      "version": "310.8.2.0",
+      "sha256": "6eb209e764f39872625debd6abaf45e2bb6322f6f270f781f70c059ae30b3927",
+      "size": 165830144,
+      "architectures": [
+        "75",
+        "86",
+        "89",
+        "120"
+      ],
+      "smCounts": {
+        "75": 15,
+        "86": 15,
+        "89": 15,
+        "120": 23
+      },
+      "bundled": false,
+      "downloadId": "rankftw-nr-310.8.SF-v2",
+      "downloadSize": 116693212
+    },
+    {
+      "id": "310.9.16",
+      "name": "DLSS 5 NR 310.9.16.0 · RankFTW",
+      "catalogDate": "2026-10-16",
+      "version": "310.9.16.0",
+      "role": "release",
+      "sha256": "cdfa6c1ec784867182164c7836f324f087b5c9f374d0c9fe46f54999feabf3ed",
+      "size": 276162560,
+      "architectures": [
+        "75",
+        "86",
+        "89",
+        "120"
+      ],
+      "smCounts": {
+        "75": 15,
+        "86": 15,
+        "89": 15,
+        "120": 29
+      },
+      "bundled": false,
+      "sourceType": "RankFTW/rhi-repo",
+      "downloadId": "rankftw-nr-310.9.16",
+      "downloadSize": 192378839
+    },
+    {
+      "id": "310.8.0-RTX40",
+      "catalogDate": "2026-09-17",
+      "name": "DLSS 5 NR 310.8.0-RTX40 (Early Ada Lovelace Port)",
+      "role": "legacy",
+      "version": "310.8.0.0",
+      "sha256": "d2f76227f5bfaa1ff6fa2b7137b4b7561782235c04ce979873d7c3f01173b3a6",
+      "size": 165840496,
+      "architectures": [
+        "89",
+        "120"
+      ],
+      "smCounts": {
+        "89": 15,
+        "120": 23
+      },
+      "bundled": false,
+      "rtx40Status": "experimental",
+      "rtx40Badge": "实验性支持",
+      "sourceType": "社区早期构建 (支持手动导入)",
+      "description": "早期针对 RTX 40 (sm_89) 移植的旧版神经渲染模型，已被包含完整多架构核函数的 310.8.SF-v2 取代，可作为 Legacy Model 手动导入切换。"
+    },
+    {
+      "id": "310.8.SF",
+      "catalogDate": "2026-09-19",
+      "name": "DLSS 5 NR 310.8.SF (ShortFuse v1 Multi-Arch)",
+      "role": "legacy",
+      "version": "310.8.0.0",
+      "sha256": "fb17b72bfdd92f7b1db91097d7f9f5d787344d399c70f642ceeb0427f8c66dc9",
+      "size": 165840496,
+      "architectures": [
+        "75",
+        "86",
+        "89",
+        "120"
+      ],
+      "smCounts": {
+        "75": 15,
+        "86": 15,
+        "89": 15,
+        "120": 23
+      },
+      "bundled": false,
+      "rtx40Status": "experimental",
+      "rtx40Badge": "实验性支持",
+      "sourceType": "社区旧版构建 (支持手动导入)",
+      "description": "ShortFuse v1 多架构神经渲染模型，支持 sm_75/86/89/120，属于 310.8.SF-v2 的前代 Legacy 模型。"
+    },
+    {
+      "id": "310.8.Lecram",
+      "catalogDate": "2026-09-24",
+      "name": "DLSS 5 NR 310.8.Lecram (Blackwell sm_120 Only)",
+      "role": "legacy_blackwell",
+      "version": "310.8.0.0",
+      "sha256": "a9095b37ccba8447bd8d9db1b82bf7eb17c2f342ff977e0807474e538101c227",
+      "size": 127702688,
+      "architectures": [
+        "120"
+      ],
+      "smCounts": {
+        "120": 23
+      },
+      "bundled": false,
+      "rtx40Status": "incompatible",
+      "rtx40Badge": "不兼容",
+      "sourceType": "社区构建 (仅 RTX 50)",
+      "description": "仅包含 sm_120 (RTX 50 Blackwell) CUDA Fatbin 核函数，在 RTX 4070 Laptop 上运行会触发 feature 18 create failed with 0xbad00001。"
+    },
+    {
+      "id": "310.8.0-stock",
+      "catalogDate": "2026-09-10",
+      "name": "DLSS 5 NR 310.8.0 Official Stock (Blackwell sm_120 Only)",
+      "role": "stock_blackwell",
+      "version": "310.8.0.0",
+      "sha256": null,
+      "size": 127702688,
+      "architectures": [
+        "120"
+      ],
+      "smCounts": {
+        "120": 23
+      },
+      "bundled": false,
+      "rtx40Status": "incompatible",
+      "rtx40Badge": "不兼容",
+      "sourceType": "NVIDIA 2026-09 首发原厂构建 (仅 RTX 50)",
+      "description": "NVIDIA 2026年9月首发原厂 FP8 神经渲染模型，仅包含 sm_120 (RTX 50 Blackwell)，不支持 RTX 40 系列。"
+    }
+  ],
+  "runtimeStacks": [
+    {
+      "id": "baseline-310.9.1",
+      "name": "DLSS 310.9.1 + Streamline 2.13.0 + Feeder 1.17.0 (基准组件组合)",
+      "dlssVersion": "310.9.1.0",
+      "dlssgVersion": "310.9.1.0",
+      "streamlineVersion": "2.13.0.0",
+      "feederVersion": "1.17.0",
+      "renodxVersion": "8.5.0-rc10",
+      "status": "verified",
+      "badge": "已验证可用",
+      "description": "v2.2.9 基准验证运行时栈，配备升级版 RenoDX DLSS 5 (v8.5.0-rc10)，与内置 F8 游戏内嵌面板 (Overlay) 二进制指纹完全匹配。"
+    },
+    {
+      "id": "oct2026-310.9.16",
+      "name": "DLSS 310.9.16 + Streamline 2.14.16.0 + Feeder 1.19.0 (可选组件组合)",
+      "dlssVersion": "310.9.16.0",
+      "dlssgVersion": "310.9.16.0",
+      "streamlineVersion": "2.14.16.0",
+      "feederVersion": "1.19.0",
+      "renodxVersion": "8.5.0-rc10",
+      "status": "experimental",
+      "badge": "实验性支持",
+      "description": "此组合使用 310.9.16.0 版 NGX 运行库。神经渲染模型可在模型库中独立选择。"
+    }
+  ]
+}

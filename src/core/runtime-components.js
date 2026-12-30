@@ -12,12 +12,7 @@ const pe = require('./pe');
 // titled the release "Hopefully an AV-undetected version" - and people were
 // left with a wrapper their own machine quarantined (#390). Same archive
 // layout, so the install path is unchanged.
-const DGVOODOO = {
-  version: '2.87.5',
-  size: 9268078,
-  url: 'https://github.com/dege-diosg/dgVoodoo2/releases/download/v2.87.5/dgVoodoo2_87_5.zip',
-  sha256: '5ffde6927f7355ca3fdd5d785b581256a8e6539fa13e395a891ade6ba1040850'
-};
+const {dgvoodoo: DGVOODOO, lumenite: LUMENITE} = require('./runtime-dependencies.json');
 
 // 优先从内置离线 payload 查找已验证 SHA-256 的组件压缩包（彻底免除国内用户的 GitHub 网络依赖）
 function findBundledComponent(fileName, expectedSha256, payloadDir) {
@@ -128,13 +123,6 @@ function missingVCRuntime(bitness, exeDir, systemRoot = process.env.SystemRoot, 
   const report = inspectVCRuntime(bitness, exeDir, systemRoot, extra);
   return [...report.missing, ...report.wrongBitness];
 }
-
-const LUMENITE = {
-  commit: 'f8cbbb4eccfcb7adf0d74bb358ba349272e3c1e9',
-  size: 321062,
-  url: 'https://codeload.github.com/umar-afzaal/LumeniteFX/zip/f8cbbb4eccfcb7adf0d74bb358ba349272e3c1e9',
-  sha256: '43220f99fc0ffa0216e01ebd657180f8c9d043c939f760283b896ea257f1b6a2'
-};
 
 function digest(file) {
   const hash = crypto.createHash('sha256');

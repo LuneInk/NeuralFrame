@@ -68,12 +68,19 @@ test('a busy hard-linked destination preserves both links and clears the staged 
   const { root, game } = fixture(t), target = path.join(game, 'ReShade.ini'), outside = path.join(root, 'external');
   fs.writeFileSync(outside, 'unchanged');
   fs.linkSync(outside, target);
-  const rename = fs.promises.rename;
-  t.mock.method(fs.promises, 'rename', async (src, dest) => {
-    if (dest === target) throw Object.assign(new Error('sharing violation'), { code: 'EBUSY' });
-    return rename(src, dest);
-  });
-  await assert.rejects(replacement.writeText(target, 'new'), { code: 'EBUSY' });
+  if (require('../src/core/native-engine').engine?.replaceBytes) {
+    const release = await require('./fixtures/storage-hooks').holdForRename(target);
+    try {
+      await assert.rejects(replacement.writeText(target, 'new'), err => ['EPERM','EBUSY','EACCES'].includes(err.code));
+    } finally { await release(); }
+  } else {
+    const rename = fs.promises.rename;
+    t.mock.method(fs.promises, 'rename', async (src, dest) => {
+      if (dest === target) throw Object.assign(new Error('sharing violation'), { code: 'EBUSY' });
+      return rename(src, dest);
+    });
+    await assert.rejects(replacement.writeText(target, 'new'), { code: 'EBUSY' });
+  }
   assert.equal(fs.statSync(outside).nlink, 2);
   assert.equal(fs.readFileSync(outside, 'utf8'), 'unchanged');
   assert.equal(fs.readFileSync(target, 'utf8'), 'unchanged');

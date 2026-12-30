@@ -1,0 +1,6 @@
+{
+  "identifier": "panel",
+  "description": "The offscreen panel can only subscribe to rendering events.",
+  "windows": ["panel"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

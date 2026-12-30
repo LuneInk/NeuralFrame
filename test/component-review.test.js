@@ -215,14 +215,12 @@ test('reviewing a large model yields the main thread and confirms the actual ins
 test('a source changed during its streamed fingerprint requires a fresh review', async t => {
   const {game,payload,review} = fixture(t);
   const source = path.join(payload,'nvngx_dlssnr.dll'), dest = path.join(game,'nvngx_dlssnr.dll');
-  const open = fs.createReadStream;
   let changed = false;
-  t.mock.method(fs,'createReadStream',function(file,options) {
+  require('./fixtures/storage-hooks').beforeHash(t, file => {
     if (!changed && file === source) {
       changed = true;
       fs.appendFileSync(source,'external change');
     }
-    return open.call(this,file,options);
   });
   const copy = async () => { await preview.fs.promises.copyFile(source,dest); return {ok:true}; };
   await assert.rejects(review.run(game,{kind:'install'},copy),{code:'errPreviewChanged'});

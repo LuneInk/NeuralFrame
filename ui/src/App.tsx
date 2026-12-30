@@ -8,7 +8,7 @@ import { resetDownloadSources } from "./downloadSources.ts";
 import { onWindowVisibility, windowHidden } from "./windowVisibility";
 import { readMotionQuality } from "./motionPreferences";
 import { t, useLanguage, setLanguage } from "./i18n";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import {
   Home,
@@ -339,7 +339,9 @@ export default function App() {
   const refreshData = () => setRefreshToken(++revisionClock.current);
   const operation = useOperation(setNotice, refreshData);
 
+  const navigationRevision = useRef(0);
   const navigate = useCallback((id: string) => {
+    navigationRevision.current++;
     setVisited((previous) =>
       previous.has(id) ? previous : new Set([...previous, id]),
     );
@@ -353,7 +355,7 @@ export default function App() {
     return updated;
   });
   const [scanning,setScanning] = useState(false);
-  const load = async (preferredDir?: string) => {
+  const load = async (selection?: { dir: string; navigation: number; open: boolean }) => {
     const request = ++libraryRequest.current;
     setLoading(true);
     setScanning(false);
@@ -395,9 +397,19 @@ export default function App() {
           if (request === libraryRequest.current) setScanning(false);
         })();
       }
-      const preferred = preferredDir && gamePathKey(preferredDir);
+      // A slow scan must not override a new page or select another game on a failed add.
+      const preferred = selection && selection.navigation === navigationRevision.current && gamePathKey(selection.dir);
       const picked = preferred && g.find(game => gamePathKey(game.dir) === preferred);
       setSelected(previous => picked ? picked.dir : g.some(game => game.dir === previous) ? previous : g[0]?.dir || "");
+      if (preferred && !picked) setNotice(t("未在游戏库中找到所选目录，请检查路径后重试。"), "error");
+      if (picked) {
+        // A corrected drop resolves only the folder prompts. Preserve unrelated alerts.
+        const prompts = new Set([t("请选择游戏文件夹。"), t("未在游戏库中找到所选目录，请检查路径后重试。")]);
+        setNotices(previous => previous.filter(item => item.tone !== "error" || !prompts.has(item.text)));
+        // Clear a filter that could otherwise hide the new selection in the list.
+        setLibraryViewRevision(value => value + 1);
+        if (selection?.open) navigate("games");
+      }
     } catch (e) {
       if (request === libraryRequest.current) setNotice(errorText(e), "error");
     } finally {
@@ -452,25 +464,48 @@ export default function App() {
     document.documentElement.style.setProperty("--user-font-size",`${fontScale}px`);
     writeStorage("neuralframe.fontScale",String(fontScale));
   },[fontScale]);
-  const add = async (open = false) => {
+  const addingGame = useRef(false);
+  const add = async (open = false, droppedDir?: string) => {
+    if (addingGame.current || operation.busy) return;
+    addingGame.current = true;
+    const navigation = navigationRevision.current;
     try {
-      const picked = await getBridge().addGame();
-      if (picked) {
-        await load(typeof picked === "string" ? picked : picked.dir);
-        if (open) navigate("games");
+      const picked = droppedDir === undefined ? await getBridge().addGame() : await getBridge().addGameByPath(droppedDir);
+      const dir = typeof picked === "string" ? picked : picked?.dir;
+      if (!dir) {
+        if (droppedDir !== undefined) setNotice(t("请选择游戏文件夹。"), "error");
+        return;
       }
+      setLibraryRevision(v => v + 1);
+      await load({dir, open, navigation});
     } catch (e) {
       setNotice(errorText(e), "error");
+    } finally {
+      addingGame.current = false;
     }
   };
-  const dropGame = async (dir: string) => {
-    try {
-      const picked = await getBridge().addGameByPath(dir);
-      if (!picked) throw Error(t("请选择游戏文件夹。"));
-      await load(picked);
-      navigate("games");
-    } catch (e) { setNotice(errorText(e), "error"); }
-  };
+  const dropGame = (dir: string) => add(true, dir);
+  const handleNativeDrop = useEffectEvent((path: string) => {
+    setHomeDragOver(false);
+    if (page === "home" && !loading && path && !document.querySelector('dialog[open], [aria-modal="true"]')) {
+      void dropGame(path);
+    }
+  });
+  const handleNativeHover = useEffectEvent((over: boolean) => {
+    setHomeDragOver(over && page === "home" && !loading && !operation.busy && !addingGame.current &&
+      !document.querySelector('dialog[open], [aria-modal="true"]'));
+  });
+  useEffect(() => {
+    if (page !== "home") return;
+    const nativeDrop = (event: Event) => handleNativeDrop((event as CustomEvent<string>).detail);
+    const nativeHover = (event: Event) => handleNativeHover((event as CustomEvent<boolean>).detail);
+    window.addEventListener("neuralframe-drop", nativeDrop);
+    window.addEventListener("neuralframe-hover", nativeHover);
+    return () => {
+      window.removeEventListener("neuralframe-drop", nativeDrop);
+      window.removeEventListener("neuralframe-hover", nativeHover);
+    };
+  }, [page]);
   const addFolder = async () => {
     try { if (await getBridge().addFolder()) { await load(); setLibraryRevision(v => v+1); } }
     catch (e) { setNotice(errorText(e), "error"); }

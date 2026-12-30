@@ -180,14 +180,9 @@ test('runtime cache repair tolerates a transient Windows file lock', {skip:proce
   await cache.prepare(['test']);
   const target=path.join(cache.payloadDir,f.p.files[0].path);
   fs.unlinkSync(target);fs.writeFileSync(target,Buffer.alloc(f.bytes.length,1));
-  const rename=fs.promises.rename;
-  let busy=true;
-  t.mock.method(fs.promises,'rename',async (from,to)=>{
-    if (to===target && busy) {busy=false;throw Object.assign(Error('file in use'),{code:'EBUSY'});}
-    return rename(from,to);
-  });
+  const pending=require('./fixtures/storage-hooks').transientPublish(t,target,'EBUSY');
   await cache.prepare(['test']);
-  assert.equal(busy,false);
+  assert.equal(pending(),false);
   assert.deepEqual(fs.readFileSync(target),f.bytes);
 });
 test('legacy library is reused by hash with locally retained licenses',async t=>{const f=fixture(t),profile=path.join(f.root,'profile'),id=sha('old'),dir=path.join(profile,'component-library-v1/packages',id);fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'plugin.dll'),f.bytes);fs.unlinkSync(path.join(f.src,f.p.files[0].path));fs.writeFileSync(path.join(profile,'component-library-v1/catalog.json'),JSON.stringify({packages:[{id,files:[{rel:'plugin.dll',sha256:sha(f.bytes)}]}]}));const r=new RuntimePayload(profile,{manifest:f.manifest,bundledRoot:f.src,fetcher:()=>{throw Error('must reuse');}});await r.prepare(['test']);await r.require(['test']);});
@@ -301,10 +296,9 @@ test('a late cancellation reports the stopped operation while retaining already 
     });
     const entered = Promise.withResolvers(), resume = Promise.withResolvers();
     const target = path.join(r.payloadDir, f.p.files[0].path);
-    const rename = fs.promises.rename;
     const candidates = r.localCandidates.bind(r);
     const probe = stage === 'publication'
-      ? t.mock.method(fs.promises, 'rename', async (source, destination) => {
+      ? require('./fixtures/storage-hooks').interceptPublication(t, async (source, destination, rename) => {
         const result = await rename(source, destination);
         if (destination === target) { entered.resolve(); await resume.promise; }
         return result;

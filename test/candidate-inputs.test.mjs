@@ -27,10 +27,19 @@ function configs() {
 
 test('a candidate includes source, native notices and tests, excludes personal data and previous outputs',()=>{
   for (const file of ['main.js','src/core/render.js','overlay/LICENSE','test/local.test.mjs','ui/src/features/Library.tsx',
+    'src-tauri/Cargo.lock','src-tauri/Cargo.toml','src-tauri/src/platform/win.rs','src-tauri/src/bridge.js',
+    'src-tauri/crates/engine/src/pe/exports.rs','src-tauri/crates/bindings/build.rs','src-tauri/crates/engine/Cargo.toml',
+    'src-tauri/tauri.conf.json','src-tauri/capabilities/main.json','src/native/host.cjs',
+    'src-tauri/src/backend/software.rs','src-tauri/crates/engine/src/storage/restore/coordinator.rs',
+    'src-tauri/crates/engine/src/software/release.rs','scripts/native-dev.mjs','scripts/package-native-windows.cjs',
+    'scripts/qa-native-install.cjs','scripts/qa-native-windows.cjs','test/native/fixtures/legacy.cjs',
+    'scripts/qa-native-directx.cjs','scripts/test-overlay-repaint.cjs','scripts/native-checksums.cjs',
     'build/native-inputs.json','build/installer.nsh','README.md','README.en.md','.github/CODE_OF_CONDUCT.md']) {
     assert.ok(candidateFile(file),file);
   }
   for (const file of ['../main.js','dist/package.exe','src/ui-dist/index.html','test-results/real-game/info.json',
+    'src-tauri/ui-dist/index.html','src-tauri/target/debug/build/app/out/generated.rs','src-tauri/gen/schemas/schema.json',
+    'src-tauri/neuralframe.node','src-tauri/credentials.json','src-tauri/crates/engine/target/out/build.rs',
     'test-results/modes-a-to-f-verification.json','candidate-sources.json','NeuralFrame-0.2.0-Source.zip','SHA256SUMS.txt',
     'tools/zig.exe','src/.env','vendor/test.js','backups/state.json','node_modules/react/index.js','ui/node_modules/local/index.js']) {
     assert.ok(!candidateFile(file),file);
@@ -79,6 +88,60 @@ test('version, locked dependencies, native profiles and Windows identities stay 
     change(p,l);
     assert.throws(()=>verifyConfig(p,l));
   }
+});
+
+test('preview source candidates keep Electron and native identities in sync before recording hashes',t=>{
+  const base=temp(t), root=path.join(base,'source');
+  const inputs=['package.json','package-lock.json','src-tauri/tauri.conf.json','src-tauri/Cargo.toml','src-tauri/Cargo.lock'];
+  const read=(dir,file)=>fs.readFileSync(path.join(dir,file),'utf8');
+  const json=(dir,file)=>JSON.parse(read(dir,file));
+  for (const file of inputs) fixtureFile(root,file,read(path.resolve(import.meta.dirname,'..'),file));
+  // Use only the fixture's file list. This also works in source archives without .git.
+  const {copyCandidate}=scriptFixture(root,'candidate-source.cjs','copyCandidate',{
+    'node:child_process':{execFileSync(cmd,args){
+      assert.equal(cmd,'git');
+      if (args[0]==='rev-parse') return 'fixture';
+      return args[1]==='-cz'?inputs.join('\0')+'\0':'';
+    }}
+  });
+  const stable=path.join(base,'stable');
+  copyCandidate(root,stable);
+  for (const input of inputs) assert.equal(read(stable,input),read(root,input));
+  const previous=json(root,'src-tauri/tauri.conf.json');
+  const identifier=previous.identifier.replace(/\.preview$/,'')+'.preview';
+  const profiles=require('../build/native-inputs.json').overlay.profiles;
+  let source=stable;
+  for (const version of [preview,'0.2.0-preview.2']) {
+    const out=path.join(base,version);
+    copyCandidate(source,out,{preview:version});
+    const pkg=json(out,'package.json');
+    assert.equal(verifyConfig(pkg,json(out,'package-lock.json')),true);
+    const profile=pkg.distribution.userDataDirectory+'-Native';
+    assert.equal(profile,'NeuralFrame-Preview-Native');
+    assert.match(profiles[profile].sha256,/^[0-9a-f]{64}$/);
+    assert.ok(profiles[profile].size>0);
+    assert.notEqual(profiles[profile].sha256,profiles['NeuralFrame-Native'].sha256);
+    assert.deepEqual(json(out,'src-tauri/tauri.conf.json'),{...previous,version,identifier});
+    const workspace=read(source,'src-tauri/Cargo.toml').replace(
+      /(\[workspace\.package\][^\[]*?^version = ")[^"]+"/m,(_,prefix)=>prefix+version+'"');
+    assert.equal(read(out,'src-tauri/Cargo.toml'),workspace);
+    let count=0;
+    const expected=read(source,'src-tauri/Cargo.lock').replace(
+      /(^name = "neuralframe(?:-bindings|-engine)?"\r?\nversion = ")[^"]+"/gm,
+      (_,prefix)=>{count++;return prefix+version+'"';});
+    assert.equal(count,3);
+    assert.equal(read(out,'src-tauri/Cargo.lock'),expected);
+    const {sources}=json(out,'candidate-sources.json');
+    assert.equal(sources.length,inputs.length);
+    for (const {file,size,sha256} of sources) {
+      const bytes=fs.readFileSync(path.join(out,file));
+      assert.equal(bytes.length,size);
+      assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),sha256);
+    }
+    source=out;
+  }
+  fixtureFile(root,'src-tauri/Cargo.lock',read(root,'src-tauri/Cargo.lock').replace('name = "neuralframe-engine"','name = "missing"'));
+  assert.throws(()=>copyCandidate(root,path.join(base,'broken'),{preview}),/Missing Cargo version: neuralframe-engine/);
 });
 
 test('preview first launch, restart and rollback leave stable preferences and legacy recovery paths isolated',t=>{

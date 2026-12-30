@@ -24,10 +24,11 @@ test('renderer, ASI and Xbox probes reuse the walk and ignore a large mixed asse
   const bytes = fs.readFileSync(plugin);
   bytes.write('ReShade',0x320,'utf16le');
   fs.writeFileSync(plugin,bytes);
-  const real = fs.promises.readdir, sync = fs.readdirSync;
+  const reader = require('../src/core/scan-entries');
+  const real = reader.read, sync = fs.readdirSync;
   let asyncRoot = 0, syncRoot = 0, contentLists = 0;
   const assets = Array.from({length:50000},(_,i)=>({name:'asset'+i+(i%2?'.OGG':'.dds'),isDirectory:()=>false,isFile:()=>true}));
-  t.mock.method(fs.promises,'readdir',async(dir,opts)=>{
+  t.mock.method(reader,'read',async(dir,opts)=>{
     if(dir===content) contentLists++;
     const files = await real(dir,opts);
     if(dir!==root) return files;
@@ -40,6 +41,14 @@ test('renderer, ASI and Xbox probes reuse the walk and ignore a large mixed asse
     return sync(dir,opts);
   });
   const result = await scanGame(root);
+  // The Rust walker owns enumeration and never calls the JS reader. Exercise
+  // the injected 50k asset listing on the reference path as well in this case.
+  const engine = require('../src/core/native-engine');
+  if (engine.physical(root)) {
+    assert.equal(asyncRoot,0);
+    t.mock.method(engine,'physical',()=>null);
+    assert.deepEqual(result,await scanGame(root));
+  }
   assert.equal(result.chosen.name,'Game.ExE');
   assert.equal(result.chosen.api,'vulkan');
   assert.equal(result.reshade.file,'Plugin.aSi');

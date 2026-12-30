@@ -604,18 +604,10 @@ test('locks and library corruption block writes; preview detects game drift',asy
   await f.review.setLock(f.game,true);const plan=(await f.review.run(f.game,req,work)).preview;assert.ok(plan.conflicts.length);await assert.rejects(f.review.run(f.game,req,work,plan.token),{code:'errVersionLocked'});
   await f.review.setLock(f.game,false);const next=(await f.review.run(f.game,req,work)).preview;fs.appendFileSync(path.join(f.game,'nvngx_dlss.dll'),'changed');await assert.rejects(f.review.run(f.game,req,work,next.token),{code:'errPreviewChanged'});
   fs.appendFileSync(path.join(f.library.directory(p),'nvngx_dlss.dll'),'tampered');await assert.rejects(work(),/文件已变化/);
-  let busy = process.platform === 'win32';
   const target = path.join(f.library.directory(p), 'nvngx_dlss.dll');
-  const rename = fs.promises.rename.bind(fs.promises);
-  t.mock.method(fs.promises, 'rename', async (from, to) => {
-    if (busy && to === target) {
-      busy = false;
-      throw Object.assign(new Error('Temporary sharing violation'), {code:'EPERM'});
-    }
-    return rename(from, to);
-  });
+  const pending = require('./fixtures/storage-hooks').transientPublish(t, target, 'EPERM');
   assert.equal((await f.add(f.b)).id,p.id);await f.library.verify(p);assert.equal(f.library.catalog().packages.length,1,'redownload repairs without duplicating the version');
-  assert.equal(busy, false);
+  assert.equal(pending(), false);
 });
 test('normal installer tracked writes retain selected version and leave unrelated files alone',async t=>{const f=fixture(t),p=await f.add(f.b),selection={'dlss-sr':p.id};
   await deploy.managed(f.library,f.game,selection,()=>journal.transaction(f.game,async()=>{const m=apply.beginManifest(f.game,f.exe,'dxgi');await apply.copyTracked(m,f.game,f.a,path.join(f.game,'nvngx_dlss.dll'));await apply.copyTracked(m,f.game,f.a,path.join(f.game,'other.dll'));}));

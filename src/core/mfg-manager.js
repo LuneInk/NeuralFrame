@@ -19,6 +19,8 @@ const mfgFiles = require('./mfg-files');
 const componentDeploy = require('./component-deploy');
 const { scanGame } = require('./scan');
 const { detectGpuArchitecture } = require('./neural-models');
+const enhanced = require('./native-enhanced');
+const {physical} = require('./native-engine');
 const classicGpuReason = '当前经典补帧路线使用 NVIDIA DLSS-G，需要 NVIDIA 显卡。';
 
 function assertMfgGpu(nvidiaPresent) {
@@ -26,66 +28,19 @@ function assertMfgGpu(nvidiaPresent) {
 }
 
 // 经过验证的开源 MFG 解锁组件指纹表 (MIT License)
-const MFG_UNLOCKERS = Object.freeze({
-  renodxAddon: Object.freeze({
-    id: 'renodx-mfgunlock-1.5.5',
-    name: 'MFGAdaUnlock-RenoDx v1.5.5 (ReShade Add-on · 兼容 621.01+ 驱动)',
-    upstream: 'https://github.com/mavismmg/MFGAdaUnlock-RenoDx',
-    license: 'MIT',
-    version: '1.5.5',
-    releaseDate: '2026-10-23',
-    fileName: 'renodx-mfgunlock.addon64',
-    relPath: 'enhanced/mfg/renodx-mfgunlock.addon64',
-    size: 4556800,
-    sha256: 'e1529d0d20a5ec57c17beb740b14966e5d3ade24e229623d75029b900fd5943e',
-    previousSha256: '5a193d86c6f60a7f0f275799d66eef7f14bd0946cdbefd48a3237506c747d5cd', // v1.4.4
-    supportedDlssg: ['310.9.0.0', '310.9.1.0', '310.9.16.0'],
-    supportedStreamline: ['2.13.0.0', '2.14.1.0', '2.14.16.0']
-  }),
-  asiPlugin: Object.freeze({
-    id: 'mfg-unlocker-1.7.0',
-    name: 'MFG-Unlocker v1.7.0 (OptiScaler ASI / Universal)',
-    upstream: 'https://github.com/dashdogy/MFG-Unlocker',
-    license: 'MIT',
-    version: '1.7.0.1145',
-    releaseDate: '2026-10-25',
-    fileName: 'MFGUnlocker.dll',
-    // OptiScaler's ASI contract remains on its paired 1.7.0 build. Wuthering
-    // Waves selects the independent universal loader through engine-packages.
-    relPath: 'enhanced/mfg-optiscaler-170/MFGUnlocker.dll',
-    size: 14445568,
-    sha256: 'e6b6e6b70a6ed3af839c9647a32fc22660ae6b2d655062c5c072246c91fc10c7',
-    previousSha256: '4ac118f5cbb13a556c84979c2a2d2210a756dce172a9425ff62d870694747a2e', // v1.5.0 hotfix 1
-    supportedDlssg: ['310.9.0.0', '310.9.1.0', '310.9.16.0']
-  })
-});
+// The ASI contract stays pinned to 1.7.0. Universal selects its own build.
+const MFG_UNLOCKERS = Object.freeze(require('./mfg-unlockers.json'));
+for (const engine of Object.values(MFG_UNLOCKERS)) Object.freeze(engine);
 
 // 已知经过社区上游实测的 RTX 40 MFG 游戏兼容性知识库
-const TESTED_MFG_GAMES = Object.freeze([
-  { pattern: /cyberpunk\s*2077/i, title: 'Cyberpunk 2077', status: 'experimental', notes: '上游已实测通过 x3/x4 原生 DLSS-G 插帧，建议配合 DLSS-G 310.9.1+ 使用。' },
-  { pattern: /alan\s*wake\s*2/i, title: 'Alan Wake 2', status: 'experimental', notes: '上游已实测通过 x3/x4 多帧生成，8GB 显存下建议 1080p 开启 DLSS Quality。' },
-  { pattern: /s\.?t\.?a\.?l\.?k\.?e\.?r\.?\s*2|stalker2/i, title: 'S.T.A.L.K.E.R. 2: Heart of Chornobyl', status: 'experimental', notes: '支持原生 3x/4x 选择器与 OTA/内置 DLSS-G 310.9 提供程序。' },
-  { pattern: /black\s*myth.*wukong|b1-win64-shipping/i, title: 'Black Myth: Wukong (黑神话：悟空)', status: 'experimental', notes: '上游已验证支持 x3/x4 多帧生成。' },
-  { pattern: /hogwarts\s*legacy/i, title: 'Hogwarts Legacy', status: 'experimental', hdrFix: true, notes: '若开启 HDR 出现闪烁，请启用 Automatic Guard + UI Composition (HDR 兼容模式)。' },
-  { pattern: /jusant/i, title: 'Jusant', status: 'experimental', hdrFix: true, notes: '建议在 HDR 模式下启用 Automatic Guard + UI Composition。' },
-  { pattern: /mafia.*old\s*country/i, title: 'Mafia: The Old Country', status: 'experimental', hdrFix: true, notes: '建议在 HDR 模式下启用 Automatic Guard + UI Composition。' },
-  { pattern: /onimusha/i, title: 'Onimusha: Way of the Sword', status: 'experimental', notes: '上游 PresentMon 验证在 4x 模式下达到 3.998x 真实帧生成步进。' },
-  { pattern: /monster\s*hunter\s*wilds/i, title: 'Monster Hunter Wilds', status: 'experimental', notes: '首次安装或重建 shader.cache2 后请等待着色器编译完成并重启游戏。' },
-  { pattern: /god\s*of\s*war\s*ragnar/i, title: 'God of War Ragnarök', status: 'experimental', notes: '上游已实测通过 RTX 40 x3/x4 多帧生成。' },
-  { pattern: /spider-?man\s*2/i, title: "Marvel's Spider-Man 2", status: 'experimental', notes: '上游已实测通过 RTX 40 x3/x4 多帧生成。' },
-  { pattern: /silent\s*hill\s*2/i, title: 'Silent Hill 2', status: 'experimental', notes: '上游已实测通过 RTX 40 x3/x4 多帧生成。' },
-  { pattern: /ghost\s*of\s*tsushima/i, title: 'Ghost of Tsushima', status: 'experimental', notes: '上游已实测通过 RTX 40 x3/x4 多帧生成。' },
-  { pattern: /horizon\s*forbidden\s*west/i, title: 'Horizon Forbidden West', status: 'experimental', notes: '上游已实测通过 RTX 40 x3/x4 多帧生成。' },
-  { pattern: /starfield/i, title: 'Starfield', status: 'experimental', notes: '上游已实测通过 RTX 40 x3/x4 多帧生成。' },
-  { pattern: /witcher\s*3/i, title: 'The Witcher 3: Wild Hunt', status: 'experimental', notes: 'DX12 模式下支持 DLSS-G 310.9.x 升级与 x3/x4 解锁。' },
-  { pattern: /dying\s*light.*beast/i, title: 'Dying Light: The Beast', status: 'experimental', notes: '上游已实测通过 RTX 40 x3/x4 多帧生成。' },
-  { pattern: /indiana\s*jones/i, title: 'Indiana Jones and the Great Circle', status: 'experimental', notes: 'Vulkan 游戏：需添加启动参数 +r_allowBlackListedLayers 1 允许 ReShade 层加载。' },
-  { pattern: /doom.*dark\s*ages/i, title: 'DOOM: The Dark Ages', status: 'experimental', notes: 'Vulkan 游戏：需添加启动参数 +r_allowBlackListedLayers 1 允许 ReShade 层加载。' }
-]);
+const TESTED_MFG_GAMES = Object.freeze(require('./mfg-games.json').map(({pattern,...game}) => ({pattern:new RegExp(pattern,'i'),...game})));
 
 // 检测 GPU 对 NVIDIA DLSS-G 与 x3/x4 MFG 的底层硬件支持能力（支持笔记本 40 系、40 系桌面卡、50 系桌面卡三档）
 // 注意：遵循严格要求，x3/x4 在未经当前游戏运行时实测验证生效前，绝不提前标记为“已验证可用”！
 function evaluateMfgGpuSupport(gpuName = '', driverVersion = '', hardwareProfile = null, standaloneEngine = null, nvidiaPresent = null, userDataDir) {
+  if (enhanced && (!standaloneEngine || !require('./preview-fs').active())) {
+    return enhanced('mfgGpu',{gpuName,driverVersion,hardwareProfile,standaloneEngine,nvidiaPresent,userDataDir});
+  }
   const arch = detectGpuArchitecture(nvidiaPresent === false ? '' : gpuName);
   if (arch.code === 'blackwell') {
     return {
@@ -179,6 +134,7 @@ function evaluateMfgGpuSupport(gpuName = '', driverVersion = '', hardwareProfile
 
 // 检验单个 nvngx_dlssg.dll 是否为正版 NVIDIA DLSS-G 二进制文件，拒绝 dlssg_to_fsr3 等第三方替换件
 function inspectDlssgBinary(filePath) {
+  if (enhanced && physical(filePath)) return enhanced('dlssg',{filePath});
   if (!filePath || !fs.existsSync(filePath)) {
     return { exists: false, valid: false, isFakeWrapper: false, version: null, reason: '未检测到 nvngx_dlssg.dll' };
   }
@@ -247,6 +203,7 @@ function inspectDlssgBinary(filePath) {
 
 // 检测游戏目录中的注入器冲突与第三方补帧干扰
 function detectMfgInjectorConflicts(gameDir, exeDir, scan, primaryDlssg) {
+  if (enhanced && physical(exeDir)) return enhanced('conflicts',{gameDir,exeDir,scan,primary:primaryDlssg});
   const conflicts = [];
   if (!exeDir || !fs.existsSync(exeDir)) return conflicts;
 
@@ -315,6 +272,7 @@ function detectMfgInjectorConflicts(gameDir, exeDir, scan, primaryDlssg) {
 
 // 解析游戏目录与系统临时目录中的 MFG 运行时日志与遥测状态，验证 x2/x3/x4 是否真实生效
 function verifyMfgRuntimeStatus(gameDir, exeDir) {
+  if (enhanced && physical(gameDir)) return enhanced('mfgLogs',{gameDir,exeDir});
   const dirs = [...new Set([exeDir, gameDir].filter(Boolean))];
   let providerVerified = false;
   let temporalFixApplied = false;
@@ -445,6 +403,7 @@ function classicAsiInput(target, config, input) {
 }
 
 function classicMfgTarget(target, manifest, requested = 'auto', prepareDlssg = false) {
+  if (enhanced && physical(target.path)) return enhanced('mfgTarget',{target,manifest,requested,prepareDlssg});
   const dir = path.dirname(target.path), ini = path.join(dir, 'OptiScaler.ini');
   const canLoadAsi = fs.existsSync(ini) && require('./anr').hasMfgAsiHost(target.path, target.api);
   const optiRoute = manifest?.route === 'optiscaler' ||
@@ -464,6 +423,7 @@ function classicMfgTarget(target, manifest, requested = 'auto', prepareDlssg = f
   return {backend,issue:privateStreamlineIssue(dir,config,target,prepareDlssg)};
 }
 function readCurrentMfgConfiguration(exeDir) {
+  if (enhanced && physical(exeDir)) return enhanced('mfgConfig',{exeDir});
   if (!exeDir || !fs.existsSync(exeDir)) {
     return { installed: false, backend: null, mode: 'off', multiplier: 1, settings: {} };
   }
@@ -562,6 +522,11 @@ async function inspectGameMfgStatus(gameDir, {
   scanResult
 } = {}) {
   const scan = scanResult || await scanGame(gameDir);
+  if (enhanced && physical(gameDir)) {
+    const result=enhanced('mfgStatus',{gameDir,scan,options:{userDataDir,gpuName,nvidiaPresent,driverVersion,hardwareProfile}});
+    if (result.knownGame) result.knownGame=TESTED_MFG_GAMES.find(item=>item.title===result.knownGame.title);
+    return result;
+  }
   const exePath = scan.chosen ? scan.chosen.path : null;
   const exeDir = exePath ? path.dirname(exePath) : gameDir;
 

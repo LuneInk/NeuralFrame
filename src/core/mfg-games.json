@@ -1,0 +1,119 @@
+[
+  {
+    "pattern": "cyberpunk\\s*2077",
+    "title": "Cyberpunk 2077",
+    "status": "experimental",
+    "notes": "上游已实测通过 x3/x4 原生 DLSS-G 插帧，建议配合 DLSS-G 310.9.1+ 使用。"
+  },
+  {
+    "pattern": "alan\\s*wake\\s*2",
+    "title": "Alan Wake 2",
+    "status": "experimental",
+    "notes": "上游已实测通过 x3/x4 多帧生成，8GB 显存下建议 1080p 开启 DLSS Quality。"
+  },
+  {
+    "pattern": "s\\.?t\\.?a\\.?l\\.?k\\.?e\\.?r\\.?\\s*2|stalker2",
+    "title": "S.T.A.L.K.E.R. 2: Heart of Chornobyl",
+    "status": "experimental",
+    "notes": "支持原生 3x/4x 选择器与 OTA/内置 DLSS-G 310.9 提供程序。"
+  },
+  {
+    "pattern": "black\\s*myth.*wukong|b1-win64-shipping",
+    "title": "Black Myth: Wukong (黑神话：悟空)",
+    "status": "experimental",
+    "notes": "上游已验证支持 x3/x4 多帧生成。"
+  },
+  {
+    "pattern": "hogwarts\\s*legacy",
+    "title": "Hogwarts Legacy",
+    "status": "experimental",
+    "hdrFix": true,
+    "notes": "若开启 HDR 出现闪烁，请启用 Automatic Guard + UI Composition (HDR 兼容模式)。"
+  },
+  {
+    "pattern": "jusant",
+    "title": "Jusant",
+    "status": "experimental",
+    "hdrFix": true,
+    "notes": "建议在 HDR 模式下启用 Automatic Guard + UI Composition。"
+  },
+  {
+    "pattern": "mafia.*old\\s*country",
+    "title": "Mafia: The Old Country",
+    "status": "experimental",
+    "hdrFix": true,
+    "notes": "建议在 HDR 模式下启用 Automatic Guard + UI Composition。"
+  },
+  {
+    "pattern": "onimusha",
+    "title": "Onimusha: Way of the Sword",
+    "status": "experimental",
+    "notes": "上游 PresentMon 验证在 4x 模式下达到 3.998x 真实帧生成步进。"
+  },
+  {
+    "pattern": "monster\\s*hunter\\s*wilds",
+    "title": "Monster Hunter Wilds",
+    "status": "experimental",
+    "notes": "首次安装或重建 shader.cache2 后请等待着色器编译完成并重启游戏。"
+  },
+  {
+    "pattern": "god\\s*of\\s*war\\s*ragnar",
+    "title": "God of War Ragnarök",
+    "status": "experimental",
+    "notes": "上游已实测通过 RTX 40 x3/x4 多帧生成。"
+  },
+  {
+    "pattern": "spider-?man\\s*2",
+    "title": "Marvel's Spider-Man 2",
+    "status": "experimental",
+    "notes": "上游已实测通过 RTX 40 x3/x4 多帧生成。"
+  },
+  {
+    "pattern": "silent\\s*hill\\s*2",
+    "title": "Silent Hill 2",
+    "status": "experimental",
+    "notes": "上游已实测通过 RTX 40 x3/x4 多帧生成。"
+  },
+  {
+    "pattern": "ghost\\s*of\\s*tsushima",
+    "title": "Ghost of Tsushima",
+    "status": "experimental",
+    "notes": "上游已实测通过 RTX 40 x3/x4 多帧生成。"
+  },
+  {
+    "pattern": "horizon\\s*forbidden\\s*west",
+    "title": "Horizon Forbidden West",
+    "status": "experimental",
+    "notes": "上游已实测通过 RTX 40 x3/x4 多帧生成。"
+  },
+  {
+    "pattern": "starfield",
+    "title": "Starfield",
+    "status": "experimental",
+    "notes": "上游已实测通过 RTX 40 x3/x4 多帧生成。"
+  },
+  {
+    "pattern": "witcher\\s*3",
+    "title": "The Witcher 3: Wild Hunt",
+    "status": "experimental",
+    "notes": "DX12 模式下支持 DLSS-G 310.9.x 升级与 x3/x4 解锁。"
+  },
+  {
+    "pattern": "dying\\s*light.*beast",
+    "title": "Dying Light: The Beast",
+    "status": "experimental",
+    "notes": "上游已实测通过 RTX 40 x3/x4 多帧生成。"
+  },
+  {
+    "pattern": "indiana\\s*jones",
+    "title": "Indiana Jones and the Great Circle",
+    "status": "experimental",
+    "notes": "Vulkan 游戏：需添加启动参数 +r_allowBlackListedLayers 1 允许 ReShade 层加载。"
+  },
+  {
+    "pattern": "doom.*dark\\s*ages",
+    "title": "DOOM: The Dark Ages",
+    "status": "experimental",
+    "notes": "Vulkan 游戏：需添加启动参数 +r_allowBlackListedLayers 1 允许 ReShade 层加载。"
+  }
+]

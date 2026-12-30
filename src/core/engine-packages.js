@@ -4,67 +4,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const pe = require('./pe');
-const NOTICE = Object.freeze({name:'THIRD-PARTY-NOTICES.md', size:27855,
-  sha256:'6263f24f369203089e617aad6be05f0c1103891e4f928d0da66da51ba1dc3939'});
-const MFG_LICENSE = Object.freeze({name:'MFG-Unlocker-LICENSE.txt',size:1071,
-  sha256:'433da96087fd9b91afd44c6350ca92da53167c9636a0a71e428f71036d8c372f'});
-const MFG_180_STREAMLINE = Object.freeze([
-  Object.freeze({name:'RTXMFG-Streamline/sl.interposer.dll', size:652928,
-    sha256:'8c87c9499461da561edd529aa9bf7831d67d7b94ebb1c1a5ed54ef4934e1ea4c'}),
-  Object.freeze({name:'RTXMFG-Streamline/LICENSE-Streamline.txt', size:1591,
-    sha256:'7b6f23e7d6f3ad6292f9308d2b42cdc3d82ae4e9b2abb55f230279d83bedd43d'}),
-  Object.freeze({name:'RTXMFG-Streamline/Streamline-3rd-party-licenses.md', size:14682,
-    sha256:'cb251639994465f31d2178c16acedf1ff4f9cef1c370a09782ed36d4c86c1dca'})
-]);
-const ENGINES = Object.freeze({
-  'mfg-universal':Object.freeze({name:'MFGUnlocker.dll', marker:'MFGUnlocker', notice:MFG_LICENSE, noticePack:'mfg-license', versions:Object.freeze([
-    {version:'1.8.1',size:18609664,sha256:'9e2173a119684b0352f3390cd762905239ffcc23ad52b1011949700c5d1e8fa7',
-      archiveSha256:'76c935760981f9870f63d5d0295ae75d4eeb69c97ccc6bdfc32fcdfab414fd1a',recommended:false,optionalUpdate:true,
-      streamlineFiles:MFG_180_STREAMLINE,
-      capabilities:{neuralStrengths:true,neuralPresets:true,dx11NeuralRendering:true,diagnosticLogging:true,
-        xeMfgStreamline:true,modFolder:true,sceneFeed:true,sceneFeedStreamline:true,xemfgOffFrame:true,blockHudless:true,optiScalerPluginApi:true}},
-    {version:'1.8.0',size:18035712,sha256:'a47812c928da82cb759a4bb1da013d8a6cb3ccbbe75115b362f7b681f072f795',
-      archiveSha256:'c8a63cc6a20f42398d264d2af706adb47127389059e6ff4f0d64b71511e4189f',recommended:false,optionalUpdate:true,
-      streamlineFiles:MFG_180_STREAMLINE,
-      capabilities:{neuralStrengths:true,neuralPresets:true,dx11NeuralRendering:true,diagnosticLogging:true,
-        xeMfgStreamline:true,modFolder:true,sceneFeed:true,sceneFeedStreamline:true,xemfgOffFrame:true,blockHudless:true,optiScalerPluginApi:true}},
-    {version:'1.7.3',size:15880704,sha256:'ae31d1d40ad47c017e7a61c94b40ee828475ebc544bf4a84711c70b7fa46db7c',
-      archiveSha256:'004a22747fd00aa0ea906b5d9a6f2f7ef35578631b7f3849da73cba811cd1222',optionalUpdate:true,
-      capabilities:{neuralStrengths:true,neuralPresets:true,dx11NeuralRendering:true,diagnosticLogging:true,xeMfgStreamline:true}},
-    {version:'1.7.2', size:15782400, sha256:'a9b1c01727fa72763bef8f604e44ec165ce1c98272de00719572b766a11cf28f',
-      archiveSha256:'e002d624e3e7ba5cedab7211043c096fe8f555c30ff43500235a0686c7893f22', recommended:true,
-      capabilities:{neuralStrengths:true, neuralPresets:true, dx11NeuralRendering:true, diagnosticLogging:true, xeMfgStreamline:true}},
-    {version:'1.7.1', size:7389696, sha256:'5a389e6cad23b2b607e1dc224e9e86ee32d6ef46f0557b6c6f8137feadf0aa74',
-      archiveSha256:'c85cb2a9e74f39be744fada4a1a75d72c606f73315114f334ad7755a3a13005d', recommended:false,
-      capabilities:{neuralStrengths:true, neuralPresets:true, dx11NeuralRendering:true, diagnosticLogging:true}},
-    {version:'1.7.0', size:14445568, sha256:'e6b6e6b70a6ed3af839c9647a32fc22660ae6b2d655062c5c072246c91fc10c7',
-      archiveSha256:'5bd19d03288e1ece1d0bb2030ac072b36758045028da192044dcaad73fd901dd', recommended:false,
-      capabilities:{neuralStrengths:true, neuralPresets:false, dx11NeuralRendering:false, diagnosticLogging:false}}
-  ])}),
-  encore:Object.freeze({name:'rtx-encore.dll', marker:'RTX Encore', notice:NOTICE, versions:Object.freeze([
-    {version:'2.5.2',size:47324160,sha256:'6c0dc8c78f54c737e09ba06cbf1eea287e11833aa51dad4753cc74c07f94036c',
-      archiveSha256:'28f7e1c261e607c56fc847f9f176f685e018c3f711248bb264822b379eb4edd4',optionalUpdate:true,
-      notice:Object.freeze({name:NOTICE.name,size:29109,sha256:'57ce4dda7399aa824025afa6eee08a13dd77151ef11680728764a38a207758c1'}),
-      capabilities:{nrPassPlacement:true,dlssCustomScale:true,dlssCustomScaleMin:33,spatialUpscaling:true}},
-    {version:'2.5.1', size:47321600, sha256:'7701f6aec1561efada29e64aaedc9a7bf01721d481f29d333df0b682922b9758',
-      archiveSha256:'89bd4fa597276bb9c36a89f8bfad704d581cb8aa577ad1e6b47777933f151552', recommended:true,
-      notice:Object.freeze({name:NOTICE.name,size:29109,sha256:'57ce4dda7399aa824025afa6eee08a13dd77151ef11680728764a38a207758c1'}),
-      capabilities:{nrPassPlacement:true, dlssCustomScale:true, dlssCustomScaleMin:33, spatialUpscaling:true}},
-    {version:'2.5.0', size:47319040, sha256:'58fff4489e2222cb263e17142613693869acec458e0fa0b7ab260482fbf8c762',
-      archiveSha256:'249a22ff63bbbeedc29d1509c1f7bb21570e18cf09a1ae3eeba775855beacbda', recommended:false,
-      notice:Object.freeze({name:NOTICE.name,size:29109,sha256:'57ce4dda7399aa824025afa6eee08a13dd77151ef11680728764a38a207758c1'}),
-      capabilities:{nrPassPlacement:true, dlssCustomScale:true, dlssCustomScaleMin:33, spatialUpscaling:true}},
-    {version:'2.4.2', size:46874112, sha256:'13ab03f79d56743c5c2f4481c91adde549ddb57e2e8b1003ca864d6b5be83c82',
-      archiveSha256:'faea3e52dd2dbf2f1ea181a18bb4c7f604a12313292581014e9c6b525e0aa70d', recommended:false,
-      capabilities:{nrPassPlacement:true, dlssCustomScale:true, dlssCustomScaleMin:33}},
-    {version:'2.4.1', size:46694400, sha256:'9a6dcc15058919618959edfa4510f5ffb913f4facf265c99ca3c49bc49c170c2',
-      archiveSha256:'e5383604a9289c70c8a47e73e4c22503c9e5834d9ed0058dc4754b3d79409202', recommended:false,
-      capabilities:{nrPassPlacement:true, dlssCustomScale:true, dlssCustomScaleMin:33}},
-    {version:'2.3.0', size:46168064, sha256:'b668a747e5eba576b544e4c6a790ce9c2d52b80389fe4f6ec999b6020f612471',
-      archiveSha256:'6891cd827ec9dbadf2c4b2d14ab883e6e3e5b0c6a7914ea22cc9d55be79d64c6', recommended:false,
-      capabilities:{nrPassPlacement:false, dlssCustomScale:true, dlssCustomScaleMin:50}}
-  ])})
-});
+const ENGINES = Object.freeze(require('./engine-builds.json'));
+const NOTICE = ENGINES.encore.notice;
+for (const engine of Object.values(ENGINES)) {
+  Object.freeze(engine.notice);
+  Object.freeze(engine.versions);
+  Object.freeze(engine);
+}
 for (const engine of Object.values(ENGINES)) for (const version of engine.versions) {
   Object.freeze(version.capabilities); Object.freeze(version);
 }

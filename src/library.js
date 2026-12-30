@@ -10,6 +10,7 @@ const standaloneGames = require('./library-standalone');
 const {manifestIdentity, isReporter} = require('./core/steam-identity');
 const pe = require('./core/pe');
 const { pathKey } = require('./core/path-key');
+const { engine } = require('./core/native-engine');
 
 // Entries that are tooling rather than games.
 const NOT_A_GAME = /redistributabl|steamworks common|directx|vcredist|proton|steam linux runtime|soundtrack/i;
@@ -24,8 +25,22 @@ const defaultRegistryRunner = registryRunner;
 // Passing nothing puts the real reg.exe back, so a test cannot leave the
 // registry stubbed out for whatever runs after it.
 function setRegistryRunner(runner) { registryRunner = runner || defaultRegistryRunner; }
+// Tests can still supply a registry fixture. Native production discovery
+// reads only fixed launcher locations, in UTF-16, through the Rust binding.
+function nativeRegistry() {
+  return process.platform==='win32' && registryRunner===defaultRegistryRunner ? engine : null;
+}
+
+function launcherRecords(store,key,location,title) {
+  const native=nativeRegistry();
+  if (native) return native.gameRegistrations(store);
+  return regKeys(key).map(row=>({
+    name:row.split('\\').pop(),location:reg(row,location),title:title && reg(row,title)
+  }));
+}
 
 function reg(key, value) {
+  if (key==='HKCU\\Software\\Valve\\Steam' && nativeRegistry()) return engine.steamValue(value);
   try {
     const out = registryRunner(['query', key, '/v', value]);
     const m = out.match(new RegExp(value + '\\s+REG_\\w+\\s+(.+)'));
@@ -180,8 +195,7 @@ function steam(options = {}) {
 }
 
 // ---------- Epic ----------
-function epic() {
-  const dir = 'C:\\ProgramData\\Epic\\EpicGamesLauncher\\Data\\Manifests';
+function epic(dir = 'C:\\ProgramData\\Epic\\EpicGamesLauncher\\Data\\Manifests') {
   let files = [];
   try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.item')); } catch { return []; }
 
@@ -204,12 +218,11 @@ function epic() {
 // ---------- GOG ----------
 function gog() {
   const games = [];
-  for (const key of regKeys('HKLM\\SOFTWARE\\WOW6432Node\\GOG.com\\Games')) {
-    const dir = reg(key, 'path');
+  for (const {name:id,location:dir,title} of launcherRecords('gog','HKLM\\SOFTWARE\\WOW6432Node\\GOG.com\\Games','path','gameName')) {
     if (!dir || !fs.existsSync(dir)) continue;
-    const name = reg(key, 'gameName') || path.basename(dir);
+    const name = title || path.basename(dir);
     if (NOT_A_GAME.test(name)) continue;
-    games.push({ launcher: 'GOG', id: key.split('\\').pop(), name, dir, poster: null });
+    games.push({ launcher: 'GOG', id, name, dir, poster: null });
   }
   return games;
 }
@@ -222,15 +235,14 @@ function gog() {
 // only appeared for people who added the folder by hand.
 function ubisoft() {
   const games = [];
-  for (const key of regKeys('HKLM\\SOFTWARE\\WOW6432Node\\Ubisoft\\Launcher\\Installs')) {
-    const raw = reg(key, 'InstallDir');
+  for (const {name:id,location:raw} of launcherRecords('ubisoft','HKLM\\SOFTWARE\\WOW6432Node\\Ubisoft\\Launcher\\Installs','InstallDir')) {
     if (!raw) continue;
     const dir = path.resolve(raw);
     // The key outlives an uninstall, exactly like the Epic manifests.
     if (!fs.existsSync(dir)) continue;
     const name = path.basename(dir);
     if (NOT_A_GAME.test(name)) continue;
-    games.push({ launcher: 'Ubisoft', id: key.split('\\').pop(), name, dir, poster: null });
+    games.push({ launcher: 'Ubisoft', id, name, dir, poster: null });
   }
   return games;
 }
@@ -262,6 +274,7 @@ const NOT_A_GAME_EXE = /^(unins|setup|install|vcredist|dxsetup|dotnet|oalinst|cr
 // window on every launch with drive scanning on. PowerShell is still there for
 // the case the probe finds nothing at all.
 function drives() {
+  if (nativeRegistry()) return engine.driveRoots();
   const list = [];
   for (let c = 67; c <= 90; c++) {
     const root = String.fromCharCode(c) + ':\\';
@@ -427,7 +440,9 @@ function nameFromPackage(folder) {
 
 function xboxPackageRoots() {
   const roots = [];
-  for (const raw of regSearch('HKLM\\SOFTWARE\\Microsoft\\GamingServices\\PackageRepository\\Root', 'Root')) {
+  const paths = nativeRegistry() ? engine.xboxRoots()
+    : regSearch('HKLM\\SOFTWARE\\Microsoft\\GamingServices\\PackageRepository\\Root', 'Root');
+  for (const raw of paths) {
     const dir = raw.replace(/^\\\\\?\\/, '').replace(/[\\/]+$/, '');
     if (dir && fs.existsSync(dir)) roots.push(dir);
   }
@@ -601,8 +616,14 @@ function standalone(options = {}) {
 }
 
 function discover(extraFolders = [], scanDrives = false, excludedRoots = [], findAutoRoots = autoRoots) {
-  const found = [...steam(), ...epic(), ...gog(), ...ubisoft(), ...xbox(), ...standalone()];
-  const roots = (scanDrives ? findAutoRoots() : [])
+  const manualOnly = process.env.NEURALFRAME_MANUAL_ONLY === '1';
+  if (nativeRegistry() && findAutoRoots === autoRoots) {
+    return JSON.parse(engine.discoverGames(JSON.stringify({
+      folders:extraFolders, scanDrives:!!scanDrives, excludedRoots, manualOnly
+    })));
+  }
+  const found = manualOnly ? [] : [...steam(), ...epic(), ...gog(), ...ubisoft(), ...xbox(), ...standalone()];
+  const roots = (scanDrives && !manualOnly ? findAutoRoots() : [])
     .filter((root) => !excludedRoots.some((excluded) => isInside(root, excluded)));
   for (const dir of roots) found.push(...folder(dir, 'My folders', true));
   // A user-picked scan root can still contain ReShade assets, backups and
@@ -614,5 +635,5 @@ function discover(extraFolders = [], scanDrives = false, excludedRoots = [], fin
 
 module.exports = {
   discover, folder, dedupe, autoRoots, drives, isInside, filterExcluded,
-  steam, steamLibraries, linuxSteamRoots, gog, ubisoft, xbox, standalone, gamingRootFolder, setRegistryRunner, isBrokenSteamOrphan
+  steam, steamLibraries, linuxSteamRoots, epic, gog, ubisoft, xbox, standalone, gamingRootFolder, setRegistryRunner, isBrokenSteamOrphan
 };

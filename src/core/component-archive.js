@@ -6,6 +6,7 @@ const { randomUUID } = require('node:crypto');
 const { pipeline } = require('node:stream/promises');
 const { crc32 } = require('node:zlib');
 const publishFile = require('./publish-file');
+const {physical} = require('./native-engine');
 const { DEFINITIONS, requiredPackageFiles } = require('./component-definitions');
 const { safe, digest, fail } = require('./component-library');
 
@@ -16,6 +17,20 @@ const MAX_UNPACKED_BYTES = 1024 ** 3;
 // links, inherit archive permissions or write through an existing hard link.
 async function unpack(archive, destination, signal) {
   signal?.throwIfAborted();
+  const engine = physical(archive);
+  if (engine && process.platform === 'win32') {
+    const job = new engine.ArchiveJob();
+    const abort = () => job.cancel();
+    signal?.addEventListener('abort', abort, {once:true});
+    try {
+      await job.unpack(path.resolve(archive),path.resolve(destination));
+      signal?.throwIfAborted();
+      return;
+    } catch (error) {
+      signal?.throwIfAborted();
+      throw fail(error.message);
+    } finally { signal?.removeEventListener('abort', abort); }
+  }
   const zip = await require('yauzl').openPromise(archive, { autoClose: false });
   const paths = new Map();
   const entries = [];
@@ -95,6 +110,12 @@ function filesIn(root) {
 
 async function mapFiles(root, component) {
   const definition = DEFINITIONS[component];
+  const engine = physical(root);
+  if (engine && process.platform === 'win32') {
+    try {
+      return JSON.parse(await engine.mapFiles(path.resolve(root),component,definition?.files || [],definition?.optionalFiles || []));
+    } catch (error) { throw fail(error.message); }
+  }
   const files = filesIn(root);
   if (component === 'optiscaler') {
     if (!files.some(file => /^OptiScaler\.dll$/i.test(path.basename(file)))) throw fail('未找到 OptiScaler.dll');

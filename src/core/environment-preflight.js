@@ -238,7 +238,7 @@ function createEnvironmentProber(baseOptions = {}) {
     if (!forceRefresh && cachedSnapshot && age >= 0 && age < ttl) {
       return Promise.resolve(cachedSnapshot);
     }
-    const request = executeProbe(merged)
+    const request = (baseOptions.nativeProbe ? baseOptions.nativeProbe() : executeProbe(merged))
       .then((snapshot) => {
         if (inFlight === request) cachedSnapshot = snapshot;
         return snapshot;
@@ -259,10 +259,19 @@ function createEnvironmentProber(baseOptions = {}) {
     cachedSnapshot = null;
     inFlight = null;
   };
+  probe.accept = snapshot => {
+    if (cachedSnapshot && cachedSnapshot.checkedAt > snapshot.checkedAt) return;
+    inFlight = null;
+    cachedSnapshot = snapshot;
+  };
   return probe;
 }
 
-const defaultProber = createEnvironmentProber();
+const defaultProber = createEnvironmentProber(
+  process.platform === 'win32' && process.env.NEURALFRAME_NATIVE_HARDWARE === '1'
+    ? {nativeProbe: async () => JSON.parse(await require('./native-engine').engine.probeEnvironment())}
+    : {}
+);
 
 function probeEnvironment(options = {}) {
   const hasCustomDeps = Boolean(options && (options.runner || options.now || options.platform || options.osRelease !== undefined || options.systemRoot !== undefined || options.vcInspector || options.nvidiaQuery));
@@ -276,6 +285,7 @@ function resetEnvironmentCache() {
 
 module.exports = {
   probeEnvironment,
+  acceptEnvironmentSnapshot:defaultProber.accept,
   cachedEnvironment:defaultProber.cached,
   createEnvironmentProber,
   buildEnvironmentSnapshot,

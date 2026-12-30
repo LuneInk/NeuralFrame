@@ -35,19 +35,9 @@ const translated01016 = require('./optiscaler-01016-rtxfg.json');
 // pinned here is the DLSS5-Feeder author's fork of it, which fixes what the
 // model is handed below 100% and the motion-vector scale in games that upscale,
 // the two things that made every resolution under 100% flicker.
-const FORWARDED = Object.freeze({
-  forwarder: 'nvngx.dll_dlssnr.dll',
-  notes: 'READ ME - DLSS Neural Rendering.txt',
-  licenses: Object.freeze(['DirectX_LICENSE.txt', 'FidelityFX_v2_LICENSE.md', 'RenoDX_ATTRIBUTION.txt', 'XeSS_LICENSE.txt'])
-});
-const DIRECT = Object.freeze({
-  forwarder: null,
-  notes: 'INSTALL-DLSSNR.md',
-  // Its GPL text rides in the archive rather than being fetched beside it.
-  gpl: 'LICENSE',
-  licenses: Object.freeze(['DirectX_LICENSE.txt', 'FidelityFX_v1_LICENSE.md', 'FidelityFX_v2_LICENSE.md',
-    'PeripheralWarp_LICENSE.txt', 'RenoDX_ATTRIBUTION.txt', 'XeSS_LICENSE.txt'])
-});
+const pins = require('./optiscaler-pins.json');
+const FORWARDED = Object.freeze({...pins.layouts.forwarded, licenses:Object.freeze(pins.layouts.forwarded.licenses)});
+const DIRECT = Object.freeze({...pins.layouts.direct, licenses:Object.freeze(pins.layouts.direct.licenses)});
 function releaseMeta(id, { explicitOptionalUpdate = false } = {}) {
   const meta = getOptiBuild(id);
   if (!meta) throw fail('errOptiPayload', '未登记的 OptiScaler 构建：' + id);
@@ -62,13 +52,7 @@ function releaseMeta(id, { explicitOptionalUpdate = false } = {}) {
 const RELEASES = Object.freeze([
   Object.freeze({
     ...releaseMeta('0.2.0-patch1'),
-    size: 130480693,
-    host: {size:25863680, sha256:'114a1d18e79d90a011406b9467b4b6dc4d4948487c4b30289311def311174bce'},
-    forwarder: {size:114688, sha256:'17cf51d25d142d0be15fcac945cc928c37849a1cb61011cb9c742d72df86647c'},
-    url: 'https://github.com/Dagherbou/OptiScaler_DLSSNR/releases/download/v0.2.0-patch1/OptiScaler-DLSSNR-v0.2.0-onimusha-fix.zip',
-    sha256: '5db547216fa8a7dbd8ab0a193da1e3bce0ea4bd71f91189afa4ed2ede8bb9561',
-    licenseUrl: 'https://raw.githubusercontent.com/Dagherbou/OptiScaler_DLSSNR/393e070/LICENSE',
-    licenseHash: '3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986',
+    ...pins.archives['0.2.0-patch1'],
     layout: FORWARDED
   }),
   // The original builds include private Streamline files and explicitly retire
@@ -84,44 +68,36 @@ const RELEASES = Object.freeze([
   // The pre-SR multipass fork, pinned at the Feeder author's fixed build.
   Object.freeze({
     ...releaseMeta('0.8.92-presr'),
-    size: 130482960,
-    host: {size:26477568, sha256:'696308c0af61800124dcf59fb0cc131372024d275e2cdf8500e5b28dd9e494a7'},
-    url: 'https://github.com/jlrouzies-fr/OptiScaler-DLSSNR-PreSR-Multipass/releases/download/v0.8.92/OptiScaler-NR-v0.8.92.zip',
-    sha256: '9605352af2378eeb5ef96aedf69c648b36152eea40a388cb5413ca6a408bf728',
+    ...pins.archives['0.8.92-presr'],
     layout: DIRECT
   }),
   Object.freeze({
     ...releaseMeta('0.9.97'),
-    url:'https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/optiscaler-nr-0.9.97-base-78b7437958e2.zip',
-    sha256:'78b7437958e2493a613da09edfd73b9cff0cd165a78d939975fbf18361ede353',size:175575365,
+    ...pins.archives['0.9.97'],
     host:distribution.files.find(file=>file.path==='dxgi.dll'),
     layout:{files:[...distribution.files,...distribution.streamline.files],streamline:distribution.streamline}
   }),
   Object.freeze({
     ...releaseMeta('0.10.0'),
-    url:'https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/optiscaler-nr-0.10.0-base-5f3016a8998d.zip',
-    sha256:'5f3016a8998dadfe65414eacd749291a85ec786e712cac72601aaa16def2b096',size:175551372,
+    ...pins.archives['0.10.0'],
     host:distribution0100.files.find(file=>file.path==='dxgi.dll'),
     layout:{files:[...distribution0100.files,...distribution.streamline.files],streamline:distribution.streamline}
   }),
   Object.freeze({
     ...releaseMeta('0.10.16+rtxfg'),
-    url:'https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/optiscaler-nr-0.10.16-base-fb6e21051017.zip',
-    sha256:'fb6e210510178ba1eaa38bfb15c1cc6ddacb493105754815652fa0eda4dcbb5e',size:181411578,
+    ...pins.archives['0.10.16+rtxfg'],
     host:translated01016.files.find(file=>file.path==='dxgi.dll'),
     layout:{files:[...translated01016.files,...distribution.streamline.files],streamline:distribution.streamline}
   }),
   Object.freeze({
     ...releaseMeta('0.10.11+rtxfg'),
-    url:'https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/optiscaler-nr-0.10.11-base-f132bbcaf1e7.zip',
-    sha256:'f132bbcaf1e714dcb98f034d73b4f63be0c4c9786cdda4e93fd1bbeb25f909c4',size:181258188,
+    ...pins.archives['0.10.11+rtxfg'],
     host:translated01011.files.find(file=>file.path==='dxgi.dll'),
     layout:{files:[...translated01011.files,...distribution.streamline.files],streamline:distribution.streamline}
   }),
   Object.freeze({
     ...releaseMeta('0.10.10+rtxfg'),
-    url:'https://github.com/pandaligx/RTX-FG-Manager/releases/download/payloads/optiscaler-nr-0.10.10-base-4127c43edb1f.zip',
-    sha256:'4127c43edb1f43409b53d6c933d649ec25104c9f5b53e8351b08c8bdba7665f7',size:178766224,
+    ...pins.archives['0.10.10+rtxfg'],
     host:translated01010.files.find(file=>file.path==='dxgi.dll'),
     layout:{files:[...translated01010.files,...distribution.streamline.files],streamline:distribution.streamline}
   }),
@@ -129,13 +105,7 @@ const RELEASES = Object.freeze([
   // validation; kept for the titles the newer build regressed on.
   Object.freeze({
     ...releaseMeta('0.1.1.5-dlssnr'),
-    size: 130410246,
-    host: {size:25712640, sha256:'365fd117fdcceedc9a75311243c0a3ef06d54252420547947d5782595aa35294'},
-    forwarder: {size:108032, sha256:'528591737f2c049d1c88b42aa0a48398e3795d92ee786be3325879c89aa4d3ae'},
-    url: 'https://github.com/Dagherbou/OptiScaler_DLSSNR/releases/download/v0.1.1.5-dlssnr/OptiScaler-DLSSNR-v0.1.1.5-dlssnr.zip',
-    sha256: '735b10b4077bc187ba4d07d607e864349aca386344c6126aba61ced746d27ece',
-    licenseUrl: 'https://raw.githubusercontent.com/Dagherbou/OptiScaler_DLSSNR/393e070/LICENSE',
-    licenseHash: '3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986',
+    ...pins.archives['0.1.1.5-dlssnr'],
     layout: FORWARDED
   })
 ]);
@@ -202,12 +172,7 @@ function availableBuilds(cacheRoot,current,installedVersion) {
     return isBuildCached(cacheRoot,release);
   }).map(release=>({version:release.version,label:release.label || release.version}));
 }
-const LIBRARIES = [
-  'libxess.dll', 'libxess_dx11.dll', 'libxess_fg.dll', 'libxell.dll',
-  'amd_fidelityfx_vk.dll', 'amd_fidelityfx_upscaler_dx12.dll',
-  'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_framegeneration_dx12.dll',
-  'D3D12_OptiScaler/D3D12Core.dll'
-];
+const LIBRARIES = pins.libraries;
 // The GPL text is written under one name whichever build supplied it.
 const GPL_AS = 'OptiScaler/licenses/LICENSE.GPL-3.0.txt';
 function fail(code, message = code) { return Object.assign(new Error(message), { code }); }

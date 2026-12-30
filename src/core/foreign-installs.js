@@ -6,6 +6,8 @@ const path = require('node:path');
 const journal = require('./file-journal');
 const feederConfig = require('./feeder-config');
 const { pathKey } = require('./path-key');
+const enhanced = require('./native-enhanced');
+const {physical} = require('./native-engine');
 
 const MAX_JSON_BYTES = 512 * 1024;
 const MAX_LOG_TAIL = 256 * 1024;
@@ -21,6 +23,7 @@ const proxyProducts = new Map([
   ['dxvk', 'DXVK'], ['dgvoodoo', 'dgVoodoo']
 ]);
 function proxyProduct(file) {
+  if (enhanced && physical(file)) return enhanced('proxyProduct',{file});
   const name = require('./pe').productName(file);
   return name && proxyProducts.get(name.toLowerCase()) || null;
 }
@@ -52,6 +55,7 @@ function isInsideDir(targetPath, rootDir) {
 }
 
 function recordedRootForGame(exePath, gameDir) {
+  if (enhanced && physical(gameDir)) return enhanced('recordedRoot',{gameDir,exePath});
   if (typeof exePath !== 'string' || !exePath.trim()) return null;
   try {
     const fullExe = path.resolve(exePath);
@@ -144,6 +148,10 @@ function readDlss5ManagerInstalls(gameDir, localAppData) {
 // RHI records the original DLL name separately from its installed proxy name.
 // The per-folder marker also survives a moved game or an unavailable RHI profile.
 function rhiCustomDlls(gameDir, folders = [], localAppData = defaultLocalAppData()) {
+  if (enhanced && physical(gameDir)) {
+    const rows = enhanced('customDlls',{gameDir,folders,localAppData});
+    return new Map(rows.map(row=>[pathKey(row.file),row]));
+  }
   const records = new Map();
   const directories = new Set([gameDir, ...folders.filter(Boolean)]);
   const dllName = name => typeof name === 'string' && /^[^\\/:*?"<>|\x00-\x1f]{1,240}\.dll$/i.test(name);
@@ -217,6 +225,7 @@ function readRhiInstalls(gameDir, localAppData, exePath) {
 }
 
 function inspectForeignInstalls(gameDir, { scan = null, hasOwnManifest = false, localAppData = defaultLocalAppData() } = {}) {
+  if (enhanced && physical(gameDir)) return enhanced('foreign',{gameDir,scan,hasOwnManifest,localAppData});
   if (typeof gameDir !== 'string' || !path.isAbsolute(gameDir)) return [];
   const results = [];
   const master = readDlss5MasterInstall(gameDir);
@@ -253,6 +262,7 @@ function inspectForeignInstalls(gameDir, { scan = null, hasOwnManifest = false, 
 }
 
 function parseEarlyLoadCandidatesFromLog(logText) {
+  if (enhanced) return enhanced('earlyCandidates',{logText:String(logText||'')});
   const addons = new Set();
   for (const line of String(logText || '').split(/\r?\n/)) {
     if (!/\b1114\b/.test(line)) continue;
@@ -294,6 +304,7 @@ function readLogTail(file, sinceMs = 0) {
 }
 
 function inspectReShadeEarlyLoad(gameDir, scan, manifest) {
+  if (enhanced && physical(gameDir)) return enhanced('earlyLoad',{gameDir,scan,manifest});
   if (typeof gameDir !== 'string' || !path.isAbsolute(gameDir)) {
     return { needed: false, addons: [], targets: [] };
   }

@@ -304,6 +304,7 @@ test('adding a future original-only build runs real indexing and catalog queries
 
   // Use the real evidence table. An unrelated row with the same version must
   // not appear unless this build explicitly names it as evidence.
+  copy('src/shared/component-evidence-sources.json');
   const evidenceFile = copy('src/shared/component-evidence.js');
   fs.appendFileSync(evidenceFile,
     `\nadd('optiscaler', ['${futureVersion}'], 'fixture', 'fixture', [], [], '2099-01-01');\n`);

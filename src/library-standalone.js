@@ -80,6 +80,8 @@ function commandDirectory(value) {
 }
 // Read both Windows registry views in one process; reg.exe uses the active code page.
 function uninstallRecords() {
+  const {engine} = require('./core/native-engine');
+  if (process.platform==='win32' && engine) return engine.gameRegistrations('standalone');
   const query = String.raw`
     [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
     $base = 'Microsoft\Windows\CurrentVersion\Uninstall'

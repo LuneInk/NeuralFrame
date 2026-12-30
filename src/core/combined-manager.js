@@ -43,16 +43,28 @@ function runCmd(file, args, timeout = 8000) {
 async function detectHardwareEnvironment(forceRefresh = false) {
   if (hardwareInFlight) return hardwareInFlight;
   if (cachedHardwareInfo && !forceRefresh) return cachedHardwareInfo;
-  hardwareInFlight = probeHardware();
-  try {
-    cachedHardwareInfo = await hardwareInFlight;
-    return cachedHardwareInfo;
-  } finally {
-    hardwareInFlight = undefined;
-  }
+  const request = probeHardware().then(snapshot => {
+    // A desktop refresh may have superseded this worker probe.
+    if (hardwareInFlight === request) cachedHardwareInfo = snapshot;
+    return cachedHardwareInfo || snapshot;
+  }).finally(() => {
+    if (hardwareInFlight === request) hardwareInFlight = undefined;
+  });
+  hardwareInFlight = request;
+  return request;
+}
+
+function acceptHardwareSnapshot(snapshot) {
+  if (cachedHardwareInfo && cachedHardwareInfo.checkedAt > snapshot.checkedAt) return false;
+  cachedHardwareInfo = snapshot;
+  hardwareInFlight = undefined;
+  return true;
 }
 
 async function probeHardware() {
+  if (typeof process !== 'undefined' && process.platform === 'win32' && process.env?.NEURALFRAME_NATIVE_HARDWARE === '1') {
+    return JSON.parse(await require('./native-engine').engine.probeHardware());
+  }
   const cpus = os.cpus() || [];
   const cpuModel = cpus[0] ? cpus[0].model.trim() : 'Unknown CPU';
   const totalRamGB = Math.round((os.totalmem() / (1024 ** 3)) * 10) / 10;
@@ -147,6 +159,8 @@ function resolveHardwareProfile(requestedProfile, gpuName = '', manifestProfile 
 function estimateVramBudget({
   neuralMode = 'off', mfgMode = 'off', vramTotalMB, hardwareProfile = 'rtx40_laptop', resourceTier = null
 } = {}) {
+  const policy = require('./native-hardware');
+  if (policy) return policy('budget', {neuralMode, mfgMode, vramTotalMB, hardwareProfile, resourceTier});
   const desktop = resourceTier ? resourceTier === 'full' : (hardwareProfile === 'rtx40_desktop' || hardwareProfile === 'rtx50_desktop');
   const baseGame1080pMB = desktop ? 6800 : 5400;
   const neuralOverheadMB = neuralMode === 'off' ? 0 : (desktop ? 920 : 680);
@@ -1133,6 +1147,7 @@ async function applyCombinedStages(gameDir, config, onLog) {
 module.exports = {
   resolveHardwareProfile,
   detectHardwareEnvironment,
+  acceptHardwareSnapshot,
   estimateVramBudget,
   evaluateCoExecutionChecks,
   inspectCombinedStatus,

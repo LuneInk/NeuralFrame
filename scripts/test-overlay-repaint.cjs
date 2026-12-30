@@ -12,11 +12,12 @@ const {root:payloadDir} = require('../test/fixtures/payload');
 const profile = require('../package.json').distribution.userDataDirectory;
 const root = path.join(__dirname,'..');
 const output = path.join(root,'build-output');
-const addon = path.join(root,'dist/overlay-smoke/dlss5-lab-overlay.addon64');
 
-function prepareSmokeTest() {
+function prepareSmokeTest(native=false) {
+  const folder = native ? 'overlay-native-smoke' : 'overlay-smoke';
+  const addon = path.join(root,'dist',folder,'dlss5-lab-overlay.addon64');
   if (!fs.statSync(addon,{throwIfNoEntry:false})?.isFile()) {
-    throw Error('Missing smoke add-on: '+addon+'. Run scripts/build-overlay.ps1 -Smoke first.');
+    throw Error('Missing smoke add-on: '+addon+'. Run scripts/build-overlay.ps1 -Smoke'+(native?' -NativeDesktop':'')+' first.');
   }
   const pack = require('../src/core/runtime-catalog.json').packs.find(p=>p.id==='reshade');
   const file = pack.files.find(f=>f.path==='reshade-vulkan/ReShade64.dll');
@@ -35,23 +36,28 @@ function prepareSmokeTest() {
   }
   assert.equal(version,'0.14.1','Set NEURALFRAME_ZIG to the Zig 0.14.1 executable.');
   fs.mkdirSync(output,{recursive:true});
-  return {zig,reshade};
+  return {zig,reshade,addon};
 }
 
-async function verify({zig,reshade}, api, withoutFence = false, tcp = false) {
+function prepareHost({zig,reshade,addon},api,dir) {
+  const host = path.join(dir,'host.exe');
+  const source = api === 'd3d11' ? 'smoke-host.cpp' : 'smoke-host-dx12.cpp';
+  execFileSync(zig,['c++','-O2','-static','-fms-extensions',
+    path.join(root,'overlay',source),'-o',host,'-l'+api,'-ldxgi','-luuid','-luser32'],{windowsHide:true});
+  fs.writeFileSync(path.join(dir,'ReShade64.dll'),reshade);
+  fs.copyFileSync(addon,path.join(dir,'panel.addon64'));
+  fs.writeFileSync(path.join(dir,'ReShade.ini'),'[GENERAL]\n');
+  return host;
+}
+
+async function verify(inputs, api, withoutFence = false, tcp = false) {
   const dir = fs.mkdtempSync(path.join(output,'nf-repaint-'));
   const token = crypto.randomBytes(16).toString('hex');
   const server = net.createServer();
   const colors = [[12,25,240,255],[200,30,90,255],[42,184,66,255]];
   let received = 0;
   try {
-    const host = path.join(dir,'host.exe');
-    const source = api === 'd3d11' ? 'smoke-host.cpp' : 'smoke-host-dx12.cpp';
-    execFileSync(zig,['c++','-O2','-static','-fms-extensions',
-      path.join(root,'overlay',source),'-o',host,'-l'+api,'-ldxgi','-luuid','-luser32'],{windowsHide:true});
-    fs.writeFileSync(path.join(dir,'ReShade64.dll'),reshade);
-    fs.copyFileSync(addon,path.join(dir,'panel.addon64'));
-    fs.writeFileSync(path.join(dir,'ReShade.ini'),'[GENERAL]\n');
+    const host = prepareHost(inputs,api,dir);
     server.on('connection', socket => {
       let input = Buffer.alloc(0);
       let authenticated = !tcp;
@@ -115,4 +121,5 @@ async function main() {
   await verify(inputs,'d3d12',true);
   await verify(inputs,'d3d11',false,true);
 }
-main().catch(error=>{console.error(error);process.exitCode=1;});
+module.exports = {prepareSmokeTest,prepareHost};
+if (require.main===module) main().catch(error=>{console.error(error);process.exitCode=1;});

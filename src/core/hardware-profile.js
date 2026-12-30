@@ -1,6 +1,7 @@
 'use strict';
 
 const { HARDWARE_PROFILES, detectGpuArchitecture } = require('./neural-models');
+const policy = require('./native-hardware');
 
 const RESOURCE_PRESETS = Object.freeze(['auto', 'saving', 'full']);
 
@@ -24,6 +25,7 @@ function resourceBudgetChanged(previous, preset, tier, autoTier) {
 }
 
 function autoResourceTier(gpu = {}) {
+  if (policy) return policy('autoTier', {gpu});
   const detected = gpu?.detected !== false;
   const vram = detected ? gpu?.vramTotalMB : null;
   if (Number.isFinite(vram) && vram > 0) {
@@ -42,6 +44,7 @@ function autoResourceTier(gpu = {}) {
 }
 
 function defaultRuntimeStackForGpu(gpu = {}, fallbackProfile = null) {
+  if (policy) return policy('runtimeStack', {gpu, fallbackProfile});
   const name = gpu?.detected === false ? '' : gpu?.name;
   const arch = detectGpuArchitecture(name);
   return arch.code === 'blackwell' || fallbackProfile === 'rtx50_desktop'
@@ -50,6 +53,7 @@ function defaultRuntimeStackForGpu(gpu = {}, fallbackProfile = null) {
 }
 
 function resolveResourcePreset({ requestedPreset, manifestPreset, manifestProfile, gpu = {} } = {}) {
+  if (policy) return policy('preset', {requestedPreset, manifestPreset, manifestProfile, gpu});
   const auto = autoResourceTier(gpu);
   let preset = 'auto';
   let source = auto.source;
@@ -86,6 +90,7 @@ function resolveResourcePreset({ requestedPreset, manifestPreset, manifestProfil
 // Keep the deployed preset ID separate from why it was selected. A borrowed
 // preset describes the settings to use, not the physical model of the GPU.
 function selectHardwareProfile({ requestedProfile, manifestProfile, defaultProfile, gpu = {} } = {}) {
+  if (policy) return policy('profile', {requestedProfile, manifestProfile, defaultProfile, gpu});
   for (const [id, source] of [[requestedProfile, 'selected'], [manifestProfile, 'manifest'], [defaultProfile, 'default']]) {
     if (typeof id === 'string' && Object.hasOwn(HARDWARE_PROFILES, id)) return { id, source };
   }

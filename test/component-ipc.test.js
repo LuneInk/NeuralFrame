@@ -36,11 +36,9 @@ test('preset component undo previews only its files, rechecks edits and preserve
   const normal = token => handlers.get('library-apply')(event,game,token,{'dlss-sr':sr3.id},'patch');
   const normalPreview = await normal();
   assert.equal(normalPreview.ok,true,normalPreview.message);
-  const rename = fs.promises.rename;
-  const fault = t.mock.method(fs.promises,'rename',async (from,to) => {
+  const fault = require('./fixtures/storage-hooks').beforePublish(t, async to => {
     if (to === library.profileFile(game)) throw Object.assign(Error('profile disk full'),{code:'ENOSPC'});
-    return rename(from,to);
-  });
+  }, true);
   let failed;
   try { failed = await normal(normalPreview.preview.token); }
   finally { fault.mock.restore(); }

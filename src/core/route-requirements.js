@@ -17,6 +17,14 @@ function parseDriverNumber(driverVersion) {
 
 function evaluateRequirements(context = {}, environment = null, deps = {}) {
   if (!context || typeof context !== 'object') return [];
+  const systemRoot = Object.hasOwn(deps, 'systemRoot') ? deps.systemRoot : process.env.SystemRoot;
+  // Virtual previews and injected filesystem probes see a different view
+  // of the game. Only query real on-disk DLLs through the Windows engine.
+  const native = process.platform === 'win32' && !deps.inspectVCRuntime && !deps.fs && !deps.getBitness &&
+    !require('./preview-fs').active() && require('./native-engine').engine;
+  if (native) {
+    return JSON.parse(native.evaluateHardwareRequirements(JSON.stringify({context,environment,systemRoot})));
+  }
   const kind = String(context.kind || '').trim();
   const route = String(context.route || '').trim();
 
@@ -87,7 +95,6 @@ function evaluateRequirements(context = {}, environment = null, deps = {}) {
 
   // 2. VC++ runtime prerequisites (local-first, then SystemRoot; unreadable never hard-blocks).
   const vcProbe = deps.inspectVCRuntime || inspectVCRuntime;
-  const systemRoot = Object.hasOwn(deps, 'systemRoot') ? deps.systemRoot : process.env.SystemRoot;
 
   const evaluateVcTarget = ({ idPrefix, feature, bitness, dir, extra = [] }) => {
     const hasDir = typeof dir === 'string' && dir.trim().length > 0;

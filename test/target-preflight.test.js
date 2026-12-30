@@ -9,6 +9,7 @@ const journal = require('../src/core/file-journal');
 const preview = require('../src/core/preview-fs');
 const {canWrite} = require('../src/core/target-preflight');
 const {writePe} = require('./fixtures/pe');
+const {interceptProbe} = require('./fixtures/storage-hooks');
 
 function setup(t, checks) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'nf-target-'));
@@ -39,15 +40,13 @@ const denied = () => Object.assign(Error('permission denied'),{code:'EACCES'});
 for (const deniedTarget of ['game','bin','backup','target']) {
   test('real access failure in '+deniedTarget+' leaves the preview and original files untouched',async t=>{
     const f=setup(t), bytes=fs.readFileSync(f.target), events=[];
-    const open=fs.openSync;
-    t.mock.method(fs,'openSync',(file,flags,...args)=>{
+    interceptProbe(t,{open(file,flags) {
       if (isProbe(file) || flags==='r+') {
         events.push(file);
         if ((isProbe(file) && path.dirname(file)===f[deniedTarget]) ||
             (flags==='r+' && file===f[deniedTarget])) throw denied();
       }
-      return open(file,flags,...args);
-    });
+    }});
     const {preview:plan} = await f.review.run(f.game,f.request,f.work);
     assert.deepEqual(events,[]);
     assert.equal(f.writes,0);
@@ -67,11 +66,9 @@ for (const deniedTarget of ['game','bin','backup','target']) {
 
 test('names alone never deny access and shared directories are probed at most once',async t=>{
   const f=setup(t), seen=[];
-  const open=fs.openSync;
-  t.mock.method(fs,'openSync',(file,flags,...args)=>{
+  interceptProbe(t,{open(file) {
     if (isProbe(file)) seen.push(path.dirname(file));
-    return open(file,flags,...args);
-  });
+  }});
   const {preview:plan} = await f.review.run(f.game,f.request,f.work);
   const result=await f.review.run(f.game,f.request,f.work,plan.token);
   assert.ok(result.ok);
@@ -112,11 +109,7 @@ test('a previously blocked review cannot authorize an install after the prerequi
 
 test('failed probe writes are cleaned',t=>{
   const f=setup(t);
-  const write=fs.writeSync;
-  t.mock.method(fs,'writeSync',(fd,text,...rest)=>{
-    if(text==='x') throw denied();
-    return write(fd,text,...rest);
-  });
+  interceptProbe(t,{write() { throw denied(); }});
   assert.equal(canWrite(f.game),false);
   assert.equal(fs.readdirSync(f.game).some(isProbe),false);
 });
@@ -130,12 +123,10 @@ test('a name collision cannot remove another file and cleanup tolerates one tran
   assert.equal(canWrite(f.game),false);
   assert.equal(fs.readFileSync(occupied,'utf8'),'not ours');
   uuid.mock.restore();
-  const remove=fs.unlinkSync;
   let attempts=0;
-  t.mock.method(fs,'unlinkSync',file=>{
+  interceptProbe(t,{remove(file) {
     if(isProbe(file)&&!attempts++) throw denied();
-    return remove(file);
-  });
+  }});
   assert.ok(canWrite(f.game));
   assert.equal(attempts,2);
   assert.equal(fs.readdirSync(f.game).filter(isProbe).length,1);
@@ -144,11 +135,9 @@ test('a name collision cannot remove another file and cleanup tolerates one tran
 test('persistent cleanup failure prevents the first business write',async t=>{
   const f=setup(t);
   const {preview:plan}=await f.review.run(f.game,f.request,f.work);
-  const remove=fs.unlinkSync;
-  const mock=t.mock.method(fs,'unlinkSync',file=>{
+  const restore=interceptProbe(t,{remove(file) {
     if(isProbe(file)) throw denied();
-    return remove(file);
-  });
+  }});
   await assert.rejects(f.review.run(f.game,f.request,f.work,plan.token),error=>{
     assert.equal(error.code,'errNoWriteAccess');
     assert.equal(error.outcome,'notStarted');
@@ -160,7 +149,7 @@ test('persistent cleanup failure prevents the first business write',async t=>{
   });
   assert.equal(f.writes,0);
   assert.equal(fs.existsSync(journal.pendingPath(f.game)),false);
-  mock.mock.restore();
+  restore();
 });
 
 test('a real replacement can still be refused after an otherwise successful probe',async t=>{

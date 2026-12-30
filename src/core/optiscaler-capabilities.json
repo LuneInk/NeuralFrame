@@ -1,0 +1,414 @@
+{
+  "builds": [
+    {
+      "id": "0.2.0-patch1",
+      "upstreamVersion": "0.2.0-patch1",
+      "channel": "forwarded",
+      "label": null,
+      "optionalUpdate": false,
+      "optionalModel": false,
+      "capabilities": {
+        "nativeVulkanNr": true
+      }
+    },
+    {
+      "id": "0.10.17",
+      "upstreamVersion": "0.10.17",
+      "channel": "original",
+      "label": "0.10.17 · ShyVortex 原版 · Pre-SR / MFG",
+      "optionalUpdate": false,
+      "optionalModel": true,
+      "capabilities": {
+        "controls": true,
+        "presets": true,
+        "passes": true,
+        "acceleration": true,
+        "nativeVulkanNr": true,
+        "xemfgGameMaxFrames": true
+      }
+    },
+    {
+      "id": "0.10.16",
+      "upstreamVersion": "0.10.16",
+      "channel": "original",
+      "label": "0.10.16 · ShyVortex 原版 · Pre-SR / MFG",
+      "optionalUpdate": false,
+      "optionalModel": true,
+      "capabilities": {
+        "controls": true,
+        "presets": true,
+        "passes": true,
+        "acceleration": true,
+        "nativeVulkanNr": true
+      }
+    },
+    {
+      "id": "0.10.11",
+      "upstreamVersion": "0.10.11",
+      "channel": "original",
+      "label": "0.10.11 · ShyVortex 原版 · Pre-SR / MFG",
+      "optionalUpdate": false,
+      "optionalModel": true,
+      "capabilities": {
+        "controls": true,
+        "presets": true,
+        "acceleration": true,
+        "nativeVulkanNr": true
+      }
+    },
+    {
+      "id": "0.10.10",
+      "upstreamVersion": "0.10.10",
+      "channel": "original",
+      "label": "0.10.10 · ShyVortex 原版 · Pre-SR / MFG",
+      "optionalUpdate": false,
+      "optionalModel": true,
+      "capabilities": {
+        "controls": true,
+        "nativeVulkanNr": true
+      }
+    },
+    {
+      "id": "0.10.0+shyvortex",
+      "upstreamVersion": "0.10.0",
+      "channel": "original",
+      "label": "0.10.0 · ShyVortex 原版 · Pre-SR / MFG",
+      "optionalUpdate": true,
+      "optionalModel": true,
+      "capabilities": {
+        "controls": true,
+        "nativeVulkanNr": true
+      }
+    },
+    {
+      "id": "0.9.97+shyvortex",
+      "upstreamVersion": "0.9.97",
+      "channel": "original",
+      "label": "0.9.97 · ShyVortex 原版 · Pre-SR / MFG",
+      "optionalUpdate": true,
+      "optionalModel": true,
+      "capabilities": {
+        "controls": true,
+        "nativeVulkanNr": true
+      }
+    },
+    {
+      "id": "0.8.92-presr",
+      "upstreamVersion": "0.8.92",
+      "channel": "feeder-presr",
+      "label": "0.8.92 - pre-SR multipass",
+      "optionalUpdate": false,
+      "optionalModel": false,
+      "capabilities": {
+        "dlss12VulkanBridge": true,
+        "nativeVulkanNr": true
+      }
+    },
+    {
+      "id": "0.9.97",
+      "upstreamVersion": "0.9.97",
+      "channel": "localized",
+      "label": "0.9.97 · RTXManager · 简体中文菜单",
+      "optionalUpdate": false,
+      "optionalModel": true,
+      "capabilities": {
+        "controls": true
+      }
+    },
+    {
+      "id": "0.10.0",
+      "upstreamVersion": "0.10.0",
+      "channel": "localized",
+      "label": "0.10.0 · RTXManager · 简体中文菜单",
+      "optionalUpdate": true,
+      "optionalModel": true,
+      "capabilities": {
+        "controls": true
+      }
+    },
+    {
+      "id": "0.10.16+rtxfg",
+      "upstreamVersion": "0.10.16",
+      "channel": "localized",
+      "label": "0.10.16 · RTXManager · 简体中文菜单",
+      "optionalUpdate": true,
+      "optionalModel": true,
+      "capabilities": {
+        "controls": true,
+        "presets": true,
+        "passes": true
+      }
+    },
+    {
+      "id": "0.10.11+rtxfg",
+      "upstreamVersion": "0.10.11",
+      "channel": "localized",
+      "label": "0.10.11 · RTXManager · 简体中文菜单",
+      "optionalUpdate": true,
+      "optionalModel": true,
+      "capabilities": {
+        "controls": true,
+        "presets": true
+      }
+    },
+    {
+      "id": "0.10.10+rtxfg",
+      "upstreamVersion": "0.10.10",
+      "channel": "localized",
+      "label": "0.10.10 · RTXManager · 简体中文菜单",
+      "optionalUpdate": true,
+      "optionalModel": true,
+      "capabilities": {
+        "controls": true
+      }
+    },
+    {
+      "id": "0.1.1.5-dlssnr",
+      "upstreamVersion": "0.1.1.5-dlssnr",
+      "channel": "forwarded",
+      "label": null,
+      "optionalUpdate": false,
+      "optionalModel": false,
+      "capabilities": {}
+    }
+  ],
+  "fields": {
+    "RunBeforeSR": [
+      "auto",
+      "true",
+      "false"
+    ],
+    "WorkingScale": [
+      "auto",
+      "0.5",
+      "0.67",
+      "0.75",
+      "0.85",
+      "1"
+    ],
+    "Passes": [
+      "auto",
+      "1",
+      "2",
+      "3"
+    ],
+    "Intensity": [
+      "auto",
+      "0.25",
+      "0.5",
+      "0.75",
+      "1"
+    ]
+  },
+  "passOptions": {
+    "Reapply": [
+      "auto",
+      "true",
+      "false"
+    ],
+    "BorrowTransformer": [
+      "auto",
+      "true",
+      "false"
+    ],
+    "BorrowBelow": [
+      "auto",
+      "true",
+      "false"
+    ],
+    "BorrowLevel": [
+      "auto",
+      "32",
+      "16",
+      "8",
+      "4",
+      "2"
+    ],
+    "Preset": [
+      "auto",
+      "0",
+      "1",
+      "2"
+    ],
+    "Style": [
+      "auto",
+      "0",
+      "1",
+      "2"
+    ],
+    "Intensity": [
+      "auto",
+      "0",
+      "0.25",
+      "0.5",
+      "0.75",
+      "1",
+      "1.25",
+      "1.5",
+      "1.75",
+      "2"
+    ],
+    "LocalStructure": [
+      "auto",
+      "0",
+      "0.25",
+      "0.5",
+      "0.75",
+      "1",
+      "1.25",
+      "1.5",
+      "1.75",
+      "2"
+    ],
+    "LocalTone": [
+      "auto",
+      "0",
+      "0.25",
+      "0.5",
+      "0.75",
+      "1",
+      "1.25",
+      "1.5",
+      "1.75",
+      "2"
+    ],
+    "SkinStructure": [
+      "auto",
+      "-1",
+      "0",
+      "0.25",
+      "0.5",
+      "0.75",
+      "1",
+      "1.25",
+      "1.5",
+      "1.75",
+      "2"
+    ],
+    "AutoMask": [
+      "auto",
+      "true",
+      "false"
+    ],
+    "WorkingScale": [
+      "auto",
+      "0.25",
+      "0.33",
+      "0.5",
+      "0.58",
+      "0.67",
+      "0.75",
+      "0.85",
+      "1",
+      "1.25",
+      "1.5",
+      "1.75",
+      "2"
+    ],
+    "ScalingDownscaler": [
+      "auto",
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7"
+    ],
+    "Transfer": [
+      "auto",
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5"
+    ],
+    "PrivateUpscaler": [
+      "auto",
+      "0",
+      "1",
+      "2",
+      "3"
+    ],
+    "SpatialCompression": [
+      "auto",
+      "true",
+      "false"
+    ],
+    "SpatialCenterX": [
+      "auto",
+      "60",
+      "70",
+      "80"
+    ],
+    "SpatialCenterY": [
+      "auto",
+      "60",
+      "70",
+      "80"
+    ],
+    "SpatialWorkX": [
+      "auto",
+      "80",
+      "85",
+      "90"
+    ],
+    "SpatialWorkY": [
+      "auto",
+      "80",
+      "85",
+      "90"
+    ],
+    "SpatialOffsetX": [
+      "auto",
+      "0"
+    ],
+    "SpatialOffsetY": [
+      "auto",
+      "0"
+    ],
+    "SpatialShiftX": [
+      "auto",
+      "0"
+    ],
+    "SpatialShiftY": [
+      "auto",
+      "0"
+    ]
+  },
+  "resolutionKeys": [
+    "WorkingScale",
+    "ScalingDownscaler",
+    "Transfer",
+    "PrivateUpscaler",
+    "SpatialCompression",
+    "SpatialCenterX",
+    "SpatialCenterY",
+    "SpatialWorkX",
+    "SpatialWorkY",
+    "SpatialOffsetX",
+    "SpatialOffsetY",
+    "SpatialShiftX",
+    "SpatialShiftY"
+  ],
+  "accelerationFields": {
+    "AmpereMfgSrMode": [
+      "Off",
+      "Auto-PERF",
+      "Auto-INT8",
+      "M-PERF",
+      "L-PERF",
+      "M-INT8",
+      "L-INT8",
+      "M-FP16",
+      "L-FP16"
+    ],
+    "AmpereMfgRrMode": [
+      "Off",
+      "Performance",
+      "Mixed"
+    ]
+  }
+}

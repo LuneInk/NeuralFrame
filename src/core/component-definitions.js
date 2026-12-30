@@ -1,31 +1,7 @@
 'use strict';
 // Component identities are independent of app versions and file version resources.
 // Native panel adapters remain pinned until their ABI has been checked.
-const DEFINITIONS = Object.freeze({
-  anr: {name:'ANR FG', files:[], online:'anr', managedRoute:true},
-  'xemfg-intel': {name:'Intel XeSS 帧生成与 XeLL', files:['libxess_fg.dll','libxell.dll','LICENSE.txt','third-party-programs.txt'], online:'intel-xefg', managedRoute:true},
-  'anr-addon': {name:'ANR FG · OptiScaler Add-on', files:[], online:'anr-addon', managedRoute:true},
-  sm86: {name:'Dlssg_for_sm86', files:[], online:'sm86', managedRoute:true},
-  'sm86-delta': {name:'Dlssg_for_sm86 R3 · 三角洲 / 迈尔斯', files:[], online:'sm86-delta', managedRoute:true},
-  encore: {name:'RTX Encore', files:['rtx-encore.dll'], optionalFiles:['THIRD-PARTY-NOTICES.md'], online:'encore', managedRoute:true},
-  'dlss-sr': {name:'DLSS 超分辨率', files:['nvngx_dlss.dll'], online:'rhi-sr'},
-  'dlss-fg': {name:'DLSS 帧生成运行库', files:['nvngx_dlssg.dll'], online:'rhi-fg'},
-  'streamline': {name:'Streamline 配套运行库',files:[],managedRoute:true,online:'rhi-streamline'},
-  'dlss-rr': {name:'DLSS 光线重建',files:['nvngx_dlssd.dll'],managedRoute:true,online:'rhi-rr'},
-  'dlss-nr': {name:'DLSS 神经渲染模型', files:['nvngx_dlssnr.dll'], online:'rhi-nr'},
-  'renodx-nr': {name:'RenoDX 神经渲染插件', files:['renodx-dlss5.addon64'], online:'renodx'},
-  'renodx-multipass': {name:'RenoDX 多通道插件', files:['renodx-dlss.addon64'], online:'multipass'},
-  'mfg-renodx': {name:'MFG 多帧生成插件 · RenoDX', files:['renodx-mfgunlock.addon64'], online:'mfg'},
-  'mfg-universal': {name:'MFG 多帧生成插件 · Universal', files:['MFGUnlocker.dll'],
-    optionalFiles:['RTXMFG-Streamline/sl.interposer.dll','RTXMFG-Streamline/LICENSE-Streamline.txt','RTXMFG-Streamline/Streamline-3rd-party-licenses.md'],
-    online:'universal', managedRoute:true},
-  feeder: {name:'Feeder 配套组件', files:['dlss5-feed.addon32','dlss5-feed.addon64','dlss5-feed-host64.exe','DLSS5_Feed.fx'], online:'feeder'},
-  reshade: {name:'ReShade 加载器', files:['ReShade32.dll','ReShade64.dll','ReShade32.json','ReShade64.json'],online:'reshade'},
-  preloader: {name:'32 位老游戏预加载器', files:['winmm.dll'], internal:true},
-  localization: {name:'中文面板适配层', files:['dlss5-zh-cn.addon32','dlss5-zh-cn.addon64'], pinned:true, internal:true},
-  overlay: {name:'F8 紧凑叠加层', files:['dlss5-lab-overlay.addon64'], pinned:true, internal:true},
-  optiscaler: {name:'OptiScaler', files:[], online:'optiscaler', additionalOnline:['shyvortex-presr','feeder-presr','optiscaler-presr'], managedRoute:true}
-});
+const DEFINITIONS = Object.freeze(require('./component-definitions.json'));
 const {PROVIDERS}=require('./component-sources');
 function requiredPackageFiles(component, names) {
   // Universal releases through v1.4.x used this DLL name. Preserve it in the
@@ -37,26 +13,22 @@ function requiredPackageFiles(component, names) {
   return DEFINITIONS[component].files;
 }
 // The release ZIP and the model DLL inside it have distinct fingerprints.
-function rankFtwModel(version, integrity) {
+function rankFtwModel(version) {
+  const sha256 = require('./component-model-archives.json')[version];
   const repo = PROVIDERS['rhi-nr'].repo;
   const tag = 'dlssnr-' + version;
   const name = 'nvngx_dlssnr_' + version + '.zip';
+  const id = 'rankftw-nr-' + version;
+  const model = require('./neural-catalog.json').models.find(item => item.downloadId === id);
   return Object.freeze({
-    id:'rankftw-nr-' + version, provider:'rhi-nr', component:'dlss-nr', repo, tag, name, downloadable:true,
+    id, provider:'rhi-nr', component:'dlss-nr', repo, tag, name, downloadable:true,
     url:`https://github.com/${repo}/releases/download/${tag}/${name}`,
-    releaseUrl:`https://github.com/${repo}/releases/tag/${tag}`, ...integrity
+    releaseUrl:`https://github.com/${repo}/releases/tag/${tag}`,
+    size:model.downloadSize, sha256, modelSha256:model.sha256
   });
 }
-const RANKFTW_NR_SFV2 = rankFtwModel('310.8.SF-v2', {
-  size:116693212,
-  sha256:'1da35941894994eb087e017577829e492454e9bae3a6a9397027069ceb74955c',
-  modelSha256:'6eb209e764f39872625debd6abaf45e2bb6322f6f270f781f70c059ae30b3927'
-});
-const RANKFTW_NR_310916 = rankFtwModel('310.9.16', {
-  size:192378839,
-  sha256:'dbeb1f2790b5c621887db99b1a56ac8bd5cb35207e8c074cbb806710f7460cab',
-  modelSha256:'cdfa6c1ec784867182164c7836f324f087b5c9f374d0c9fe46f54999feabf3ed'
-});
+const RANKFTW_NR_SFV2 = rankFtwModel('310.8.SF-v2');
+const RANKFTW_NR_310916 = rankFtwModel('310.9.16');
 const engineVersionCache = new Map();
 function builtins(payload, overlayDir, bundledRoot = payload) {
   const path=require('path'),fs=require('fs'),result=[];

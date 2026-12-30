@@ -63,13 +63,21 @@ function statusContext(dir, status) {
 // Game switching stays on the existing fast path. Only opening a diagnostic
 // panel requests the full snapshot. A short-lived opaque ID binds the reply
 // to the selected game/EXE without accepting arbitrary paths over IPC.
-function createGamePreflight({probe = probeEnvironment, cached = cachedEnvironment, display, platform = process.platform} = {}) {
+function createGamePreflight({probe = probeEnvironment, cached = cachedEnvironment, display, platform = process.platform, publish} = {}) {
   const contexts = new Map();
   const targets = new Map();
   function remember(map, value) {
     const id = randomUUID();
     if (map.size >= 64) map.delete(map.keys().next().value);
     map.set(id, value);
+    // Publish from the trusted scan before returning its ID. The desktop
+    // never takes an executable path or route permissions from the renderer.
+    if (publish) {
+      publish(id,map === targets ? {
+        dir:value.dir,
+        exes:value.exes.map(exe=>({rel:path.relative(value.dir,exe.path),bitness:exe.bitness,routes:exe.routes})),
+      } : {context:value});
+    }
     return id;
   }
   async function evaluate(ctx) {

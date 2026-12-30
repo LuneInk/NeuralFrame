@@ -8,6 +8,7 @@ const path = require('path');
 const crypto = require('crypto');
 const replaceFile = require('./replace-file');
 const publishFile = require('./publish-file');
+const { physical, translate } = require('./native-engine');
 const { pathKey } = require('./path-key');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const ownership = new AsyncLocalStorage();
@@ -39,6 +40,14 @@ function safePath(root, rel) {
   const dest = path.resolve(root, rel);
   const relative = path.relative(path.resolve(root), dest);
   if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) throw error('errUnsafeTarget');
+  const rust = physical(dest);
+  if (rust && process.platform === 'win32') {
+    try { return rust.checkedChild(path.resolve(root), relative); }
+    catch (cause) {
+      if (cause.message.startsWith('EINVAL:')) throw error('errUnsafeTarget');
+      translate(cause, dest);
+    }
+  }
   // Refuse junctions/symlinks, including the selected root. A lexical prefix
   // alone does not guarantee that a write stays in the selected game folder.
   const rootKey = pathKey(root);
@@ -53,8 +62,13 @@ function safePath(root, rel) {
   return dest;
 }
 async function atomicJson(file, data) {
-  await fs.promises.mkdir(path.dirname(file), { recursive: true });
   const json = JSON.stringify(data, null, 2);
+  const rust = physical(file);
+  if (rust) {
+    try { return await rust.publishJson(path.resolve(file), json); }
+    catch (cause) { translate(cause, file); }
+  }
+  await fs.promises.mkdir(path.dirname(file), { recursive: true });
   if (require('./preview-fs').active()) {
     // The copy-on-write preview needs only the final bytes.
     await fs.promises.writeFile(file, json, 'utf8');
@@ -87,6 +101,21 @@ async function captureFile(gameDir, target, {state, captured, unwritten}, expect
       first.expected = expected;
       await atomicJson(pendingPath(gameDir), state);
     }
+    return;
+  }
+  const rust = physical(gameDir);
+  if (rust?.journalCapture) {
+    let snapshot;
+    try {
+      snapshot = JSON.parse(await rust.journalCapture(path.resolve(gameDir), rel, state.folder, state.files.length, expected));
+    } catch (cause) { translate(cause, target); }
+    for (const dir of snapshot.missing) {
+      if (!state.dirs.includes(dir) && !state.removedDirs?.includes(dir)) state.dirs.push(dir);
+    }
+    state.files.push(snapshot.entry);
+    if (deferred) unwritten.add(key);
+    await atomicJson(pendingPath(gameDir), state);
+    captured.set(key, snapshot.entry);
     return;
   }
   let parent = path.dirname(target);
@@ -221,6 +250,12 @@ async function removeEmptyDirectory(gameDir, target) {
   }
 }
 async function cleanup(gameDir, state) {
+  const rust = physical(gameDir);
+  if (rust?.journalCleanup) {
+    try { await rust.journalCleanup(path.resolve(gameDir), state.folder, state.files.length); }
+    catch (cause) { translate(cause, pendingPath(gameDir)); }
+    return;
+  }
   // Only our numbered snapshots and now-empty transaction folder.
   for (const item of state.files) {
     const file = safePath(gameDir, item.snapshot);
@@ -238,9 +273,30 @@ async function recoverForRestore(gameDir, options = {}) {
   try { return await recoverPending(gameDir, options); }
   finally { active.delete(key); }
 }
+// The rules process supplies the live ownership set and performs external
+// detach callbacks. A persisted receipt can never mark a file as unwritten.
+async function recoverNative(gameDir, options, rust) {
+  const root = path.resolve(gameDir);
+  const unwritten = active.get(pathKey(gameDir))?.unwritten;
+  let recovery;
+  try {
+    recovery = JSON.parse(await rust.journalRecover(root, !!options?.forRestore, !!options?.verifyRollback,
+      !!options, [...(unwritten || [])], 'restore-' + crypto.randomUUID()));
+  } catch (cause) { translate(cause, pendingPath(gameDir)); }
+  if (!recovery) return false;
+  if (recovery.external) {
+    await require('./journal-recovery').prepare(gameDir, recovery.external, options || {});
+  }
+  // Keep the journal until the last external operation has succeeded.
+  await fs.promises.unlink(pendingPath(gameDir));
+  await rust.journalCleanup(root, recovery.folder, recovery.count).catch(() => {});
+  return recovery.external ? {expectManifest:true} : recovery.result;
+}
 async function recoverPending(gameDir, options) {
   const pending = pendingPath(gameDir);
   if (!fs.existsSync(pending)) return false;
+  const rust = physical(gameDir);
+  if (rust?.journalRecover) return recoverNative(gameDir, options, rust);
   safePath(gameDir, path.relative(gameDir, pending));
   const json = await fs.promises.readFile(pending, 'utf8');
   let state;

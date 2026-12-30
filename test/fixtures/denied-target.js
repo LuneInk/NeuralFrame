@@ -7,15 +7,14 @@ const assert = require('node:assert/strict');
 // Do not change Windows ACLs or lock a user's executable.
 async function assertDeniedTarget(t, dir, target, run) {
   const names = () => fs.readdirSync(dir, {recursive:true}).sort();
-  const before = names(), open = fs.openSync;
+  const before = names();
   let attempts = 0;
-  const mock = t.mock.method(fs,'openSync',(file, flags, ...args) => {
+  const restore = require('./storage-hooks').interceptProbe(t,{ open(file, flags) {
     if (flags === 'wx' && path.dirname(file) === target && path.basename(file).startsWith('.dlss5_write_test_')) {
       attempts++;
       throw Object.assign(Error('fixture: directory not writable'), {code:'EACCES'});
     }
-    return open(file,flags,...args);
-  });
+  }});
   try {
     const {preview} = await run();
     assert.equal(attempts,0);
@@ -27,7 +26,7 @@ async function assertDeniedTarget(t, dir, target, run) {
     assert.equal(failure.outcome,'notStarted');
     assert.equal(failure.issues[0].rel,path.relative(dir,target) || '.');
     assert.deepEqual(names(),before);
-  } finally { mock.mock.restore(); }
+  } finally { restore(); }
 }
 
 module.exports = {assertDeniedTarget};

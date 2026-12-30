@@ -20,8 +20,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Setup-x64.exe"><strong>下载安装版</strong></a>　·　<a href="https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Portable-x64.exe"><strong>下载便携版</strong></a>　·　<a href="https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/SHA256SUMS.txt">SHA-256 校验清单</a>
+  <a href="https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Native-Setup-x64.exe"><strong>下载安装版</strong></a>　·　<a href="https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Native-Portable-x64.exe"><strong>下载便携版</strong></a>　·　<a href="https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Native-x64.zip">解压版 ZIP</a>　·　<a href="https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/SHA256SUMS.txt">SHA-256 校验清单</a>
 </p>
+
+**[1.0.0 正式版](https://github.com/LuneInk/NeuralFrame/releases/tag/v1.0.0)** 将 Windows 后端迁至 Rust 和 Tauri 2，沿用 React 界面与 C++ F8 插件。请使用装有 WebView2 Runtime 的 Windows 10 / 11 x64。
+
+> [!IMPORTANT]
+> **从 0.x 切换时请手动下载。** 退出游戏，用旧版还原已部署的游戏、移除独立 F8，再从托盘退出旧版。新版使用独立的 `%APPDATA%\NeuralFrame-Native`，不会自动导入旧版配置、历史或凭据。启动后请重新扫描游戏。[切换步骤](docs/native-windows.md#运行与版本切换)
 
 使用 **RTX 20–50、Radeon 或 Intel Arc** 时，NeuralFrame 会根据显卡和游戏的图形接口推荐方案。你可以让一款游戏跟随最新兼容版本，另一款固定在已验证的组合。应用前预览文件变更，运行后核对补帧效果，需要时再从备份恢复。
 
@@ -30,9 +35,7 @@
   <img src="docs/screenshots/game-light.png" width="100%" alt="NeuralFrame 0.2.0 游戏页，按目标程序和渲染 API 比较原生 DLSS、Feeder、OptiScaler 与帧生成方案">
 </picture>
 
-上图和下载链接对应 **[正式版 0.2.0](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.0)**。想体验新版液态玻璃和封面背景，可手动下载 [0.2.1-beta.1 测试版](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.1-beta.1)。两版配置独立。如果要换版本管理同一款游戏，请先用原版本还原部署。
-
-**从 0.2.0 升级**　仓库已迁至 LuneInk。下一版正式版发布后，请从[最新正式版](https://github.com/LuneInk/NeuralFrame/releases/latest)手动下载对应的安装版或便携版。0.2.0 内置的更新器仍按旧仓库地址核对文件。
+上图为 0.2.0 的游戏页示例。液态玻璃和封面背景实验保留在独立的 [0.2.1-beta.1 测试版](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.1-beta.1)。
 
 ## 我的显卡可以用什么？
 
@@ -99,10 +102,10 @@
 <details>
 <summary><strong>下载后出现 SmartScreen 或安全软件提示，如何核对文件？</strong></summary>
 
-当前 Windows 包未签名。在下载目录打开 PowerShell，用以下命令计算安装包的 SHA-256，逐字核对[同一正式版的校验清单](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/SHA256SUMS.txt)。便携版请换成对应文件名。
+当前 Windows 包未签名。在下载目录打开 PowerShell，用以下命令计算安装包的 SHA-256，逐字核对[同一正式版的校验清单](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/SHA256SUMS.txt)。便携版和 ZIP 请换成对应文件名。
 
 ~~~powershell
-Get-FileHash .\NeuralFrame-0.2.0-Setup-x64.exe -Algorithm SHA256
+Get-FileHash .\NeuralFrame-1.0.0-Native-Setup-x64.exe -Algorithm SHA256
 ~~~
 
 校验值一致仅表示文件与发布记录匹配。若来源不明、校验不符或安全告警尚未查明，请暂停运行并保留防护。[Microsoft 校验命令说明](https://learn.microsoft.com/zh-cn/powershell/module/microsoft.powershell.utility/get-filehash)
@@ -111,13 +114,16 @@ Get-FileHash .\NeuralFrame-0.2.0-Setup-x64.exe -Algorithm SHA256
 
 ## 从源码运行
 
-要自行打包，下载 [0.2.0 完整源码资源包](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Source.zip)，其中包含原生启动组件与 F8 桥接。GitHub 自动生成的 Source code 归档只含仓库文件。使用 Node.js 26，在解压后的项目目录运行以下命令。
+Windows x64 默认使用 [Tauri 2 和 Rust 后端](docs/native-windows.md)，沿用 React 界面和 C++ F8 插件。程序直接在本机处理扫描、组件下载、预览、安装、回滚和恢复。运行发行包需要 WebView2，无需安装 Node.js。原生版使用独立的 `%APPDATA%\NeuralFrame-Native` 配置。切换版本前请用原管理器恢复已部署的游戏，尤其是 Vulkan 共享图层和独立 F8 插件。
+
+开发环境需要 Node.js 26、Rust 的 MSVC x64 工具链、Visual Studio C++ 构建工具和 Windows SDK。在当前分支根目录运行以下命令。
 
 ~~~powershell
 npm ci
-node node_modules/electron/install.js
 npm run dev
 ~~~
+
+`npm start` 使用本地构建的界面。`npm run build` 生成原生 ZIP、安装版和单文件便携版。打包前按[原生版构建说明](docs/native-windows.md#准备组件与打包)导入经过校验的启动资源并构建 C++ 插件。GitHub 自动生成的源码归档不含这些二进制文件。旧版对照入口为 `npm run dev:electron`，Linux / Proton 暂沿用 Electron。
 
 [使用手册](docs/README.md) · [画质与补帧参数](docs/README.md#画质与补帧参数) · [开发与构建](docs/development.md) · [版本记录](docs/README.md#版本记录) · [待实机验证](docs/README.md#待实机验证)
 

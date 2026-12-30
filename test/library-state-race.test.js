@@ -62,8 +62,7 @@ test('cold scan batches persist once per chunk, preserve newer writes and discar
   const electron={app:{setAppUserModelId(){},whenReady:()=>({then(){}}),on(){},getPath:()=>root},ipcMain:{handle:(key,fn)=>handlers.set(key,fn)}};
   let wait, writes=0;
   const file=path.join(root,'library.json');
-  const rename=fs.renameSync;
-  t.mock.method(fs,'renameSync',(from,to)=>{if(to===file)writes++;return rename(from,to);});
+  require('./fixtures/storage-hooks').beforePublish(t,to=>{if(to===file)writes++;});
   const inspection={run:async(_task,dir)=>{
     await wait;
     return {chosen:{path:path.join(dir,'game.exe'),rel:'game.exe',api:'dxgi',apiLabel:'DirectX 12',bitness:64},dlssFiles:[],reshade:{}};

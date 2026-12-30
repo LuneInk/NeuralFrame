@@ -114,11 +114,14 @@ test('rollback distinguishes a vacant target claimed externally from our own par
 test('rollback waits for a concurrent snapshot before reading and retiring the journal', async t => {
   const root = gameFolder(t), target = path.join(root, 'settings.ini');
   fs.writeFileSync(target, 'original');
-  const copy = fs.promises.copyFile;
+  const engine = require('../src/core/native-engine').engine;
+  const owner = engine?.journalCapture ? engine : fs.promises;
+  const operation = owner === engine ? 'journalCapture' : 'copyFile';
+  const copy = owner[operation];
   const started = Promise.withResolvers();
   let capture;
-  t.mock.method(fs.promises, 'copyFile', async (source, ...args) => {
-    if (source === target) {
+  t.mock.method(owner, operation, async (source, ...args) => {
+    if ((owner === engine ? path.resolve(source, args[0]) : source) === target) {
       started.resolve();
       await new Promise(resolve => setTimeout(resolve, 100));
     }

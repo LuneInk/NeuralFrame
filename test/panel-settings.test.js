@@ -19,10 +19,8 @@ function load(root, overrides = {}) {
 }
 
 function blockSettingsWrite(t, root) {
-  const rename = fs.renameSync;
-  return t.mock.method(fs, 'renameSync', (from, to) => {
+  return require('./fixtures/storage-hooks').beforePublish(t, to => {
     if (to === path.join(root, 'library.json')) throw Error('index unavailable');
-    return rename(from, to);
   });
 }
 
@@ -547,6 +545,27 @@ test('failed hardware detection does not invent an NVIDIA GPU, driver or monitor
   const hardware = await context.module.exports.detectHardwareEnvironment(true);
   assert.equal(hardware.gpu.detected, false); assert.equal(hardware.gpu.name, ''); assert.equal(hardware.gpu.driver, '');
   assert.equal(hardware.gpu.vramTotalMB, null); assert.equal(hardware.display, null);
+});
+
+test('native display preserves exact monitor pixels at fractional DPI, on monitor changes and without a known refresh rate', async () => {
+  const {createDisplayReader} = require('../src/core/display-info');
+  let selected = {
+    id:1, scaleFactor:1.5, displayFrequency:165,
+    bounds:{x:-1707,y:0,width:1707,height:1067}, physicalSize:{width:2560,height:1600}
+  };
+  const screen = {
+    getDisplayMatching:()=>selected,
+    getPrimaryDisplay:()=>null,
+    dipToScreenPoint:()=>assert.fail('must not re-probe physical bounds')
+  };
+  const read = createDisplayReader(screen);
+  const win = {isDestroyed:()=>false,getBounds:()=>selected.bounds};
+  assert.deepEqual(await read(win),{resolution:'2560x1600',refreshRateHz:165});
+  selected = {id:2,scaleFactor:1.25,physicalSize:{width:3840,height:2160},displayFrequency:null};
+  assert.deepEqual(await read(win),{resolution:'3840x2160'});
+  selected = {id:3,scaleFactor:1.5,physicalSize:{width:0,height:1600},displayFrequency:60};
+  assert.deepEqual(await read(win),{refreshRateHz:60});
+  assert.equal(await read(null),null);
 });
 
 test('display snapshot uses the window monitor and keeps unavailable pixel size separate from refresh rate', async () => {

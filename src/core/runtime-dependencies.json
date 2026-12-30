@@ -1,0 +1,14 @@
+{
+  "dgvoodoo": {
+    "version": "2.87.5",
+    "size": 9268078,
+    "url": "https://github.com/dege-diosg/dgVoodoo2/releases/download/v2.87.5/dgVoodoo2_87_5.zip",
+    "sha256": "5ffde6927f7355ca3fdd5d785b581256a8e6539fa13e395a891ade6ba1040850"
+  },
+  "lumenite": {
+    "commit": "f8cbbb4eccfcb7adf0d74bb358ba349272e3c1e9",
+    "size": 321062,
+    "url": "https://codeload.github.com/umar-afzaal/LumeniteFX/zip/f8cbbb4eccfcb7adf0d74bb358ba349272e3c1e9",
+    "sha256": "43220f99fc0ffa0216e01ebd657180f8c9d043c939f760283b896ea257f1b6a2"
+  }
+}

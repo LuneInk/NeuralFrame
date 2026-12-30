@@ -1,7 +1,7 @@
 # NeuralFrame 使用手册
 <a id="neuralframe-使用与开发手册"></a>
 
-适用于 **NeuralFrame 0.2.0 · Windows x64**。第一次使用时，先添加游戏并选中实际渲染的 EXE；游戏页会按它的图形 API、可用输入和本机显卡列出方案。[项目首页](../README.md) · [English](../README.en.md) · [下载与校验](#下载安装) · [开发与构建指南](development.md)
+适用于 **NeuralFrame 1.0.0 · Windows x64**。第一次使用时，先添加游戏并选中实际渲染的 EXE；游戏页会按它的图形 API、可用输入和本机显卡列出方案。[项目首页](../README.md) · [English](../README.en.md) · [下载与校验](#下载安装) · [开发与构建指南](development.md)
 
 ## 目录
 
@@ -22,18 +22,24 @@
 
 ### 下载安装
 
-| 0.2.0 发布文件 | 什么时候选 |
-| --- | --- |
-| [Windows x64 安装版](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Setup-x64.exe) | 需要选择安装目录、创建快捷方式、从系统卸载。 |
-| [Windows x64 便携版](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Portable-x64.exe) | 直接运行单个 EXE。用户设置和组件缓存仍使用应用数据目录。 |
-| [带原生组件的源码包](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Source.zip) | 从源码运行或重新打包时，需要中文面板、预加载器和 F8 桥接。[构建步骤](development.md) |
+请在装有 WebView2 Runtime 的 Windows 10 / 11 x64 上运行。安装版、单文件便携版和解压版任选一种即可。
 
-需要核对文件时，在 PowerShell 运行 `Get-FileHash .\NeuralFrame-0.2.0-Setup-x64.exe -Algorithm SHA256`，按文件名对照发行清单。便携版和源码包用相同方法。[SHA-256 清单](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/SHA256SUMS.txt)
+| 1.0.0 发布文件 | 什么时候选 |
+| --- | --- |
+| [Windows x64 安装版](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Native-Setup-x64.exe) | 需要选择安装目录、创建快捷方式、从系统卸载。 |
+| [Windows x64 便携版](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Native-Portable-x64.exe) | 直接运行单个 EXE。用户设置和组件缓存仍使用应用数据目录。 |
+| [Windows x64 解压版](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Native-x64.zip) | 想自行管理程序目录。完整解压后运行 `NeuralFrame.exe`，保留同目录的 `runtime`。 |
+| [带原生组件的源码包](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Source.zip) | 从源码运行或重新打包，包含启动组件、两种 F8 桥接和许可。[构建步骤](development.md) |
+
+程序未签名。请在 PowerShell 运行 `Get-FileHash .\NeuralFrame-1.0.0-Native-Setup-x64.exe -Algorithm SHA256`，按文件名对照 [SHA-256 清单](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/SHA256SUMS.txt)。其他文件请替换命令中的文件名。
+
+> [!IMPORTANT]
+> **从 0.x 切换到 1.0.0 请手动下载。** 先退出游戏，用安装组件的旧版还原已部署的游戏和共享 Vulkan 图层，移除独立 F8，再从托盘退出。保留原配置和游戏备份。首次运行 1.0.0 后重新扫描游戏。避免让两个版本交替修改同一部署。
 
 ### 找游戏与检查兼容性
 
 - **首页 → 扫描游戏库** 会发现可识别的本机游戏。首页支持按游戏名或已收录的别名搜索，按回车打开首个结果。「继续配置」打开上次配置的游戏，下方保留最近配置的另外 8 款和收藏。两个列表可独立滚动。小窗口下可点按或拖动「最近配置 / 收藏」切换，切回时会保留各自的滚动位置。「查看全部游戏」进入游戏页，可按平台分组、更换封面或隐藏游戏。
-- **找回已隐藏的游戏**。正式版 0.2.0 在「设置 → 游戏库与扫描 → 已隐藏的游戏」中恢复。使用[液态玻璃 Beta 版](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.1-beta.1)时，打开「游戏 → 筛选 → 已隐藏」。
+- **找回已隐藏的游戏**。在「设置 → 游戏库与扫描 → 已隐藏的游戏」中恢复，或手动添加原游戏目录。使用[液态玻璃 Beta 版](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.1-beta.1)时，打开「游戏 → 筛选 → 已隐藏」。
 - **游戏 → 添加游戏** 用来选单个游戏目录；**添加扫描文件夹** 用来长期扫描整个库。商店不同或路径不同的副本要分别配置。每个游戏若有多个 EXE，优先核对实际进入场景的程序。
 - **游戏 → 批量扫描** 在部署前检查多款游戏的位数、API、已识别输入和候选路线。可导出 JSON 或 CSV，也可保留未完成的报告。「待确认」的条目适合到游戏详情检查 EXE 或图形 API。
 - **画质与补帧 → 更多操作 → 重新检测文件** 会重新检查当前游戏。游戏升级、改用 DX12 启动或装入新的宿主后，可用它更新识别结果。联网游戏和带反作弊的程序按游戏方规则操作；部分路线会直接阻止部署。
@@ -235,7 +241,7 @@ Encore 用于 Windows 上的 64 位离线 RTX 游戏，支持 DX11、DX12 和 Vu
 | MFG 多帧生成插件 · RenoDX | `renodx-mfgunlock.addon64` 通过 ReShade 插件管理社区补帧。配套 1.5.5。RTX 20–40 的支持依后端和游戏而异，RTX 50 使用原生 MFG 控制。详情中的测试机型与驱动对应具体版本。 | [mavismmg / MFGAdaUnlock-RenoDx](https://github.com/mavismmg/MFGAdaUnlock-RenoDx) · [1.5.5 版本说明](https://github.com/mavismmg/MFGAdaUnlock-RenoDx/blob/1.5.5/docs/releases/1.5.5.md) |
 | MFG 多帧生成插件 · Universal | `MFGUnlocker.dll` 提供独立加载、游戏内补帧控制和部分路线的 NR。《鸣潮》推荐 1.7.2，保留原游戏运行库。OptiScaler 的 DLSS MFG 插件有单独的 1.7.0 配套包；XeMFG 默认使用 1.7.2。《鸣潮》独立加载器、独立 XeMFG 和 XeMFG 的 OptiScaler 插件路线均可手动选择已验证的 1.7.3、1.8.0 或 1.8.1。实验性场景输入需选择已验证且支持该功能的 1.8 系列包。 | [1.8.1](https://github.com/dashdogy/MFG-Unlocker/releases/tag/v1.8.1) · [1.8.0](https://github.com/dashdogy/MFG-Unlocker/releases/tag/v1.8.0) · [1.7.3](https://github.com/dashdogy/MFG-Unlocker/releases/tag/v1.7.3) · [dashdogy / MFG-Unlocker 1.7.2](https://github.com/dashdogy/MFG-Unlocker/releases/tag/v1.7.2) · [1.7.0](https://github.com/dashdogy/MFG-Unlocker/releases/tag/v1.7.0) |
 | Intel XeSS 帧生成与 XeLL | SDK 3.0.2 的 `libxess_fg.dll` 提供 XeFG 帧生成，`libxell.dll` 提供低延迟运行库。独立 XeMFG 搭配 MFG Unlocker 工作；插件模式还须识别可用的 OptiScaler 10 宿主与配套 Intel 文件。Radeon 能否使用取决于游戏开放的输入。 | [Intel XeSS SDK 3.0.2](https://github.com/intel/xess/releases/tag/v3.0.2) · [XeMFG 接入说明](https://github.com/dashdogy/MFG-Unlocker/blob/v1.7.2/docs/xemfg.md) |
-| ANR FG · 完整包 | 带宿主、ANR 提供程序、模型与配置。0.2.0 配套 B20，目标是有原生 DLSS-G 输入的 64 位 DX12 / Vulkan 游戏。支持的 Radeon 等 FP16 显卡可使用 ANR 补帧；联用 DLSS 神经渲染还须原生 DLSS 超分和兼容 NVIDIA GPU。 | [apex-compute / ANR](https://github.com/apex-compute/ANR) · [B20 完整包与插件包](https://github.com/apex-compute/ANR/releases/tag/FG-V.B20) |
+| ANR FG · 完整包 | 带宿主、ANR 提供程序、模型与配置。当前配套 B20，目标是有原生 DLSS-G 输入的 64 位 DX12 / Vulkan 游戏。支持的 Radeon 等 FP16 显卡可使用 ANR 补帧；联用 DLSS 神经渲染还须原生 DLSS 超分和兼容 NVIDIA GPU。 | [apex-compute / ANR](https://github.com/apex-compute/ANR) · [B20 完整包与插件包](https://github.com/apex-compute/ANR/releases/tag/FG-V.B20) |
 | ANR FG · OptiScaler Add-on | 同作者的轻量插件包，只补齐 ANR 提供程序与模型。管理器先检查目标 EXE 能加载的现有宿主是否支持自定义提供程序。完整包和 Add-on 分别记录 B01–B20 历史。 | [apex-compute / ANR 发布历史](https://github.com/apex-compute/ANR/releases) |
 | Dlssg_for_sm86 · 标准版 | 适用于有 DLSS-G 输入的 64 位 DX12 游戏。新配置默认选择作者的 0.4.3-bugfix2。也可选择 0.4.3、0.4.2 原版。已使用 RTXManager 标准版的游戏可在原程序上继续修改参数、切换到原版或还原。组件库仅在本地保留缓存时展示旧版，切换后无法重新选择旧定制版。回退到 0.4.2 时隐藏新版专有的补帧质量、光线重建和扩展超分选项。 | [sdli1995 原包](https://github.com/sdli1995/dlssg_for_sm86/releases/tag/0.4.3-bugfix2) · [历史定制包来源](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/payloads) |
 | Dlssg_for_sm86 R3 · 三角洲 / 迈尔斯 | 默认配套 `0.4.2+rtxfg.3`，也可下载并选择 `0.4.3+rtxfg.1`。三角洲渲染程序可走 DX12 或 Vulkan，使用私有运行库。Steam 版《迈尔斯》走 DX12，并可同步该游戏的 NVIDIA 倍率。Pipo sm86-10 另有独立的版本资料。 | [pandaligx / RTX-FG-Manager](https://github.com/pandaligx/RTX-FG-Manager/releases/tag/payloads) · [Pipo 独立发布](https://github.com/pipotoufikxyz-lgtm/dlssg_for_sm86-MFG-version/releases/tag/sm86-10) |
@@ -257,7 +263,7 @@ Encore 用于 Windows 上的 64 位离线 RTX 游戏，支持 DX11、DX12 和 Vu
 | 中文面板适配层 / F7 性能监控 | 内置 `dlss5-zh-cn.addon32/64` 提供中文控件、单遍调校和 F7 浮窗。F7 源自 skyi7943-cmd 的 DLSS5-Swapper-Enhanced 2.3.5，NeuralFrame 维护适配实现。 | [Enhanced F7 原始源码（分叉存档）](https://github.com/JellyFish747/DLSS5-Swapper-Enhanced/blob/ea23fd10f1c66aa8224fbeefbba89ae7026e6db1/overlay/zh-cn-overlay.cpp#L1111) · [Yukikaze20170315 翻译](https://github.com/Yukikaze20170315/RenoDX-DLSS5-Generic) · [本版 F7 源码](../overlay/performance-panel.hpp) |
 | F8 紧凑叠加层 | 内置 64 位 ReShade 桥接 `dlss5-lab-overlay.addon64`，把游戏当前可用的参数连接到管理器绘制的面板。需要管理器运行。 | [本项目 F8 源码](../overlay/overlay.cpp) · [ReShade](https://github.com/crosire/reshade) · [Dear ImGui](https://github.com/ocornut/imgui) |
 | 模拟器与 Vulkan 部署档案 | 部分模拟器识别和 Feeder 安装逻辑源于 DLSS5-Autopilot，已整合进管理器。 | [Kizzuwatnaa / DLSS5-Autopilot](https://github.com/Kizzuwatnaa/DLSS5-Autopilot) |
-| 桌面界面与配置编辑 | Electron 运行桌面应用，React 绘制主界面，Lucide 提供图标，jsonc-parser 让 Encore 配置可在保留注释的情况下更新。 | [Electron](https://github.com/electron/electron) · [React](https://github.com/facebook/react) · [Lucide](https://github.com/lucide-icons/lucide) · [Microsoft / jsonc-parser](https://github.com/microsoft/node-jsonc-parser) |
+| 桌面界面与配置编辑 | Windows 版由 Rust 和 Tauri 2 处理桌面请求与配置，WebView2 显示 React 界面，Lucide 提供图标。Linux / Proton 和旧版对照入口沿用 Electron。 | [Tauri](https://github.com/tauri-apps/tauri) · [React](https://github.com/facebook/react) · [Lucide](https://github.com/lucide-icons/lucide) · [Electron](https://github.com/electron/electron) |
 
 ## 画质与补帧参数
 
@@ -436,9 +442,9 @@ Encore 用于 Windows 上的 64 位离线 RTX 游戏，支持 DX11、DX12 和 Vu
 
 「设置」可查看物理显卡、显存和显示器，设置简体中文或 English、主题、12–18 px 正文字号、托盘行为和窗口位置。**界面兼容模式**会在重启管理器后关闭桌面界面的硬件加速，适用于管理器窗口出现残影时。
 
-扫描目录、排除目录、平台分组和自动扫描其他磁盘控制游戏发现范围。Windows 默认将设置、游戏列表和组件库存放在 `%APPDATA%\NeuralFrame`，游戏原始文件的备份存放在各自游戏目录。
+扫描目录、排除目录、平台分组和自动扫描其他磁盘控制游戏发现范围。Windows 原生版默认将设置、游戏列表和组件库存放在 `%APPDATA%\NeuralFrame-Native`，游戏原始文件的备份存放在各自游戏目录。
 
-首次升级时，请先退出旧版。NeuralFrame 会将旧目录 `dlss5-swapper-enhanced` 中的数据复制到临时目录，校正封面和自定义模型路径，再一次性启用新目录。已有独立 NeuralFrame 配置时优先使用该配置。迁移后仍应保留旧目录，先前安装的 F8 插件和已注册的共享 Vulkan 层可能继续使用其中的文件。[迁移与路径规则](../src/core/user-profile.js)
+原生版的安装版、便携版和解压版共用配置。旧版 Electron 的 `%APPDATA%\NeuralFrame` 保持独立，游戏库、版本锁、历史、凭据和 F8 登记不会自动导入。切换版本前请先在原版还原部署，详见[切换步骤](native-windows.md#运行与版本切换)。
 
 单独清理组件缓存请前往「组件 → 缓存管理」。在「设置 → 数据与缓存」选择「清理缓存并恢复初始状态」，会同时清理可释放的组件缓存、重置管理器设置和游戏库索引，默认保留游戏部署。手动导入的组件、回滚备份、操作历史和叠加层配置会保留。
 
@@ -448,7 +454,7 @@ Encore 用于 Windows 上的 64 位离线 RTX 游戏，支持 DX11、DX12 和 Vu
 
 当 GitHub 明确返回 API 额度已用尽时，应用会从本项目的[正式发布页](https://github.com/LuneInk/NeuralFrame/releases/latest)核对版本。本次运行期间，额度恢复前再次检查也会使用该页面。无法确认版本、文件大小或校验值时，应用不会自动下载更新。
 
-Windows x64 按运行方式选择安装包或便携包。手动下载的文件通过大小与 SHA-256 校验后保存在系统下载目录的 `NeuralFrame` 子目录。自动预下载使用专用缓存，点击「打开安装程序」或「显示便携版文件」后才会再次校验并导出。Linux AppImage 使用 SHA-512 校验，支持确认后重启安装与恢复上一版本。程序会先检查可用空间，清理过期的临时下载和旧版预下载缓存时保留回滚备份。
+Windows 原生安装版和便携版按运行方式选择同类型的 `Native` 更新包。ZIP 解压版需要手动下载新版并完整解压到新目录。手动下载的文件通过大小与 SHA-256 校验后保存在系统下载目录的 `NeuralFrame` 子目录。自动预下载使用专用缓存，点击「打开安装程序」或「显示便携版文件」后才会再次校验并导出。Linux AppImage 使用 SHA-512 校验，支持确认后重启安装与恢复上一版本。程序会先检查可用空间，清理过期的临时下载和旧版预下载缓存时保留回滚备份。
 
 ## 开发与构建
 
@@ -469,6 +475,7 @@ Windows x64 按运行方式选择安装包或便携包。手动下载的文件�
 
 | 版本 | 主要变化 | 完整发行说明 |
 | --- | --- | --- |
+| 1.0.0 | Windows x64 后端迁至 Rust 和 Tauri 2，沿用 React 界面和 C++ F8 面板。优化首次绘制和常用只读请求，新增独立配置与原生更新通道。 | [v1.0.0](https://github.com/LuneInk/NeuralFrame/releases/tag/v1.0.0) |
 | 0.2.0 | 支持按游戏跟随推荐、跟随最新兼容或固定组件版本，接入 OptiScaler 0.10.16 / 0.10.17 和 MFG Unlocker 1.8.0 / 1.8.1。新增无 DLSS 游戏的实验性场景输入，整合鸣潮参数回读，修复换版、回退与跨游戏状态问题。 | [v0.2.0](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.0) |
 | 0.1.9 | 加强首次备份和还原中断后的文件校验。修复组件停用、游戏切换、目标程序选择、模型索引保存和诊断状态刷新问题。 | [v0.1.9](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.1.9) |
 | 0.1.8 | 增加安装前检查、部署文件复核和精简诊断报告。改进组件版本来源与限流提示、游戏配置草稿、恢复流程和液态玻璃交互，支持可选后台预下载。 | [v0.1.8](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.1.8) |

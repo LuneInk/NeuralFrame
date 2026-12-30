@@ -63,4 +63,22 @@ async function flush() {
   });
   return cache.pending;
 }
-module.exports = {configure,probe,remember,flush};
+// The physical walker validates its own Windows volume, file ID, change time,
+// size and write time. The same single writer publishes both readers' results.
+function nativeSession() {
+  const cache = current;
+  if (!cache) return null;
+  return {
+    snapshot:JSON.stringify([...cache.entries].filter(([,row]) => row.stamp.startsWith('win1:'))),
+    accept(rows) {
+      if (current !== cache || !rows?.length) return;
+      for (const [key, row] of rows) {
+        cache.entries.delete(key);
+        cache.entries.set(key,row);
+        if (cache.entries.size > limit) cache.entries.delete(cache.entries.keys().next().value);
+      }
+      cache.dirty = true;
+    },
+  };
+}
+module.exports = {configure,probe,remember,flush,nativeSession};

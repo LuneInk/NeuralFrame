@@ -2,13 +2,25 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+const native = process.env.NEURALFRAME_NATIVE_UI === "1";
 const { version } = JSON.parse(
   readFileSync(new URL("./package.json", import.meta.url), "utf8"),
 );
 export default defineConfig({
   root: "ui",
   base: "./",
-  plugins: [react(), {
+  plugins: [react(), native && {
+    name: "neuralframe-webview2",
+    apply: "build",
+    transformIndexHtml(html,ctx) {
+      // Only the desktop and the companion panel use IPC. Keep Electron and
+      // the static design preview on their original restrictive policies.
+      if (!/\/(?:index|overlay-panel)\.html$/.test(ctx.path)) return html;
+      if (!html.includes("connect-src 'none'")) throw Error("Unexpected desktop content security policy");
+      return html.replace("connect-src 'none'", "connect-src ipc: http://ipc.localhost")
+        .replace("img-src 'self' file:", "img-src 'self' nf-art: http://nf-art.localhost");
+    },
+  }, {
     name: "electron-dev-entry-refresh",
     apply: "serve",
     configureServer(server) {
@@ -27,7 +39,7 @@ export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version) },
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
   build: {
-    outDir: "../src/ui-dist",
+    outDir: native ? "../src-tauri/ui-dist" : "../src/ui-dist",
     emptyOutDir: true,
     rollupOptions: {
       input: {

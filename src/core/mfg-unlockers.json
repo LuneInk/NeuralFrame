@@ -1,0 +1,43 @@
+{
+  "renodxAddon": {
+    "id": "renodx-mfgunlock-1.5.5",
+    "name": "MFGAdaUnlock-RenoDx v1.5.5 (ReShade Add-on · 兼容 621.01+ 驱动)",
+    "upstream": "https://github.com/mavismmg/MFGAdaUnlock-RenoDx",
+    "license": "MIT",
+    "version": "1.5.5",
+    "releaseDate": "2026-10-23",
+    "fileName": "renodx-mfgunlock.addon64",
+    "relPath": "enhanced/mfg/renodx-mfgunlock.addon64",
+    "size": 4556800,
+    "sha256": "e1529d0d20a5ec57c17beb740b14966e5d3ade24e229623d75029b900fd5943e",
+    "previousSha256": "5a193d86c6f60a7f0f275799d66eef7f14bd0946cdbefd48a3237506c747d5cd",
+    "supportedDlssg": [
+      "310.9.0.0",
+      "310.9.1.0",
+      "310.9.16.0"
+    ],
+    "supportedStreamline": [
+      "2.13.0.0",
+      "2.14.1.0",
+      "2.14.16.0"
+    ]
+  },
+  "asiPlugin": {
+    "id": "mfg-unlocker-1.7.0",
+    "name": "MFG-Unlocker v1.7.0 (OptiScaler ASI / Universal)",
+    "upstream": "https://github.com/dashdogy/MFG-Unlocker",
+    "license": "MIT",
+    "version": "1.7.0.1145",
+    "releaseDate": "2026-10-25",
+    "fileName": "MFGUnlocker.dll",
+    "relPath": "enhanced/mfg-optiscaler-170/MFGUnlocker.dll",
+    "size": 14445568,
+    "sha256": "e6b6e6b70a6ed3af839c9647a32fc22660ae6b2d655062c5c072246c91fc10c7",
+    "previousSha256": "4ac118f5cbb13a556c84979c2a2d2210a756dce172a9425ff62d870694747a2e",
+    "supportedDlssg": [
+      "310.9.0.0",
+      "310.9.1.0",
+      "310.9.16.0"
+    ]
+  }
+}

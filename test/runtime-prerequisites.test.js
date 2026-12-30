@@ -39,8 +39,11 @@ test('a header read failure after a successful open keeps the runtime state unkn
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const names = ['msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'];
   for (const name of names) dll(path.join(root, name), 64);
+  const {engine} = require('../src/core/native-engine');
   const readSync = fs.readSync;
-  const read = t.mock.method(fs, 'readSync', (...args) => {
+  const read = engine ? t.mock.method(engine, 'bitness', () => {
+    throw Error('EACCES: locked PE header');
+  }) : t.mock.method(fs, 'readSync', (...args) => {
     if (args[2] === 0 && args[3] === 64 && args[4] === 0)
       throw Object.assign(Error('locked PE header'), {code:'EACCES'});
     return readSync(...args);

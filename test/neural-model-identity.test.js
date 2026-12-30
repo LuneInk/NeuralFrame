@@ -283,21 +283,27 @@ test('payload: NR Off rechecks legacy consumers against the released plugin befo
   assert.equal(fs.existsSync(target),false);
 });
 
-test('model index read failures allow browsing but stop imports before copying', t => {
+test('model index read failures allow browsing but stop imports before copying', async t => {
   const root = scratch(t), dir = path.join(root,'neural-models'), index = path.join(dir,'index.json');
   const file = writeNr(path.join(root,'source.dll'));
   fs.mkdirSync(dir);
   const read = fs.readFileSync;
+  const native=!!require('../src/core/native-engine').engine?.neuralModel;
   let failure;
-  t.mock.method(fs,'readFileSync',(name,...args) => {
+  if (!native) t.mock.method(fs,'readFileSync',(name,...args) => {
     if (name === index && failure) throw Object.assign(Error(failure), {code:failure});
     return read(name,...args);
   });
   for (const [code,data] of [['EIO','[{"notes":"keep"}]'],['EACCES','[]'],[null,'['],[null,'{}'],[null,'null']]) {
     fs.writeFileSync(index,data);
     failure = code;
-    assert.equal(models.listNeuralModels({userDataDir:root,payloadDir:root}).some(m => m.availableOnDisk),false);
-    assert.throws(() => models.importNeuralModel(file,root), {code:code || 'errProfileCorrupt'});
+    // The native importer reads and publishes the index within the same call.
+    // A real Windows sharing violation exercises the actual failure boundary.
+    const release = native && code && await require('./fixtures/storage-hooks').holdForRename(index,{denyRead:true});
+    try {
+      assert.equal(models.listNeuralModels({userDataDir:root,payloadDir:root}).some(m => m.availableOnDisk),false);
+      assert.throws(() => models.importNeuralModel(file,root), {code:release ? 'EBUSY' : code || 'errProfileCorrupt'});
+    } finally { if (release) await release(); }
     assert.equal(read(index,'utf8'),data);
     assert.deepEqual(fs.readdirSync(dir),['index.json']);
   }
@@ -321,12 +327,18 @@ test('model index with BOM retains offline history and notes across imports and 
   assert.equal(again.name,'test');
   const before = fs.readFileSync(index,'utf8');
   assert.deepEqual(JSON.parse(before),[offline,again]);
-  const rename = fs.renameSync;
-  t.mock.method(fs,'renameSync',(from,to) => {
-    if (to === index) throw Object.assign(Error('EIO'),{code:'EIO'});
-    return rename(from,to);
-  });
-  assert.throws(() => models.importNeuralModel(file,root,{notes:'changed'}),{code:'EIO'});
+  const hooks=require('./fixtures/storage-hooks');
+  if (require('../src/core/native-engine').engine?.neuralModel) {
+    const release=await hooks.holdForRename(index);
+    try {
+      assert.throws(() => models.importNeuralModel(file,root,{notes:'changed'}),e=>['EACCES','EBUSY'].includes(e.code));
+    } finally { await release(); }
+  } else {
+    hooks.beforePublish(t,to => {
+      if (to === index) throw Object.assign(Error('EIO'),{code:'EIO'});
+    });
+    assert.throws(() => models.importNeuralModel(file,root,{notes:'changed'}),{code:'EIO'});
+  }
   assert.equal(fs.readFileSync(index,'utf8'),before);
   assert.ok(!fs.readdirSync(dir).some(name => name.endsWith('.tmp')));
 });

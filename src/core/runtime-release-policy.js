@@ -23,31 +23,8 @@ function feederVersion(p) {
     if ((p.trustedAdapter || p.archiveSha256===hash || p.releaseArchives?.some(a=>a.sha256===hash)) && matches({component:'feeder',files},p)) return version;
   }
 }
-const nvidiaKey = '1V8o/2oqZqGMVmyccM3QSO3hzQ7C5m5Wmi1HtpngBKA=';
-const intelKey = 'wk8c3omXdvodLrRj8nBY68o4i3VC+Nu1pjoNJpj5ehA=';
-const reno=require('./renodx-release');
-const plugins={
-  renodx:{component:'renodx-nr',pin:reno.CONSUMER,name:/^renodx-dlss5_(\d+(?:\.\d+){2}(?:-rc\d+)?)\.zip$/,tag:'renodx-dlss5-'},
-  multipass:{component:'renodx-multipass',pin:reno.MULTIPASS,name:/^renodx-dlss_SF_(\d+(?:\.\d+){2})\.zip$/,tag:'renodx-dlss-SF-'}
-};
-// Public import/export interfaces from the shipped, signed NGX and Intel DLLs.
-const ngx = {
-  'rhi-sr':{component:'dlss-sr',stem:'dlss',feature:'sr',abi:'f5a4a71ecafad6e21a567635583eeae2221cb794c010bf11ad8fc285e2b52d79'},
-  'rhi-fg':{component:'dlss-fg',stem:'dlssg',feature:'fg',abi:'2fd8b14ba1858fb37e3229a755bbc2b8ed1c0df19a90aae3e74c31a81960bcc7'},
-  'rhi-rr':{component:'dlss-rr',stem:'dlssd',feature:'rr',abi:'ada43c2d0d2d0935efe0902f1553a1012b7ae810ddc2b3501250a451202301ac'}
-};
-const intelDlls = {
-  'bin/libxell.dll':{abi:'5894f9e40a4b1fdf7342972d2020135ecc61c7754b07e621cf3a47db186c4196',minimum:'1.3.2.10'},
-  'bin/libxess_fg.dll':{abi:'95cfb88c133cccdae29b927737176436b86b533b7d672a139a857e3550155626',minimum:'1.3.1.78'}
-};
-// A PE export list alone cannot detect changed arguments or public struct layouts.
-const headers = {
-  'inc/xell/xell.h':'0a65a677001edf473156e6ed1d6cf97150fa12ff9930811bbaf4613b080c11b2',
-  'inc/xell/xell_d3d12.h':'e3b07f2f3adc317416a6aaa2343ae9b56c7707a34bb0e56fbefea14463a76bce',
-  'inc/xess_fg/xefg_swapchain.h':'39f20fc1eef0b5d3fd41e25a2c5c04734d1a2cbdcf3f3da1c86cefef181ce976',
-  'inc/xess_fg/xefg_swapchain_d3d12.h':'1aa9a1c31214aaefb2c4ca4fd3bce29a166c8384148466d69f679ea554cf2dbc',
-  'inc/xess_fg/xefg_swapchain_debug.h':'3600f2698fc747810948deb6fe568f105a8f40c003c73b6940262ae311f33aeb'
-};
+const {nvidiaKey,intelKey,plugins:pluginContracts,ngx,intelDlls,headers}=require('./component-patch-rules.json').runtime;
+const plugins=Object.fromEntries(Object.entries(pluginContracts).map(([k,v])=>[k,{...v,name:new RegExp(v.name)}]));
 function offer(c) {
   if (c.prerelease || c.withdrawn || c.stale || !/^[a-f0-9]{64}$/.test(c.sha256) ||
       !Number.isSafeInteger(c.size) || c.size <= 0 || c.size > 512*1024*1024) return null;

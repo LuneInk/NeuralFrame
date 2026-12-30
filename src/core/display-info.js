@@ -25,7 +25,14 @@ function createDisplayReader(screen, readBounds = windowsPixelBounds) {
     if (!display || display.detected === false) return null;
     const result = {};
     if (Number.isFinite(display.displayFrequency) && display.displayFrequency > 0) result.refreshRateHz = display.displayFrequency;
-    const { bounds, scaleFactor } = display;
+    const { bounds, scaleFactor, physicalSize } = display;
+    // Tauri supplies the physical dimensions of the monitor that owns the
+    // window. Keep these exact pixels even when DIP coordinates are rounded.
+    if (Number.isSafeInteger(physicalSize?.width) && physicalSize.width > 0 &&
+        Number.isSafeInteger(physicalSize?.height) && physicalSize.height > 0) {
+      result.resolution = `${physicalSize.width}x${physicalSize.height}`;
+      return result;
+    }
     if (!(bounds?.width > 0 && bounds.height > 0)) return result;
     if (scaleFactor === 1) {
       result.resolution = `${bounds.width}x${bounds.height}`;

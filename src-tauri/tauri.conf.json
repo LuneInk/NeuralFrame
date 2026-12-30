@@ -1,0 +1,20 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "NeuralFrame",
+  "version": "1.0.0",
+  "identifier": "io.github.luneink.neuralframe",
+  "build": {
+    "frontendDist": "ui-dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' http://nf-art.localhost nf-art: data: blob:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; frame-src 'self'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["../assets/neuralframe/mark-ui.png", "../assets/neuralframe/app.ico"]
+  }
+}

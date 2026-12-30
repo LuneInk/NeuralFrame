@@ -75,15 +75,13 @@ test('overlapping symbol cache flushes coalesce writes and keep results found du
   fs.writeFileSync(file,'first second third');
   cache.configure(index);
   const started = Promise.withResolvers(), resume = Promise.withResolvers();
-  const rename = fs.promises.rename;
   let writes = 0;
-  t.mock.method(fs.promises,'rename',async (from,to) => {
+  require('./fixtures/storage-hooks').beforePublish(t,async to => {
     if (to === index && ++writes === 1) {
       started.resolve();
       await resume.promise;
     }
-    return rename(from,to);
-  });
+  }, true);
   findMarkers(file,['first']);
   const pending = [cache.flush()];
   await started.promise;
@@ -108,7 +106,8 @@ test('browsing symbol cache survives restart, notices changed bytes and is disab
   cache.configure(index);
   assert.deepEqual(findMarkers(file,symbols),new Set([symbols[0]]));
   await cache.flush();cache.configure(null);cache.configure(index);
-  const open = t.mock.method(fs,'openSync',()=>{throw Error('Unexpected full binary read');});
+  const {engine} = require('../src/core/native-engine');
+  const open = t.mock.method(engine || fs,engine ? 'findMarkers' : 'openSync',()=>{throw Error('Unexpected full binary read');});
   assert.deepEqual(findMarkers(file,symbols),new Set([symbols[0]]));
   open.mock.restore();
   fs.writeFileSync(file,'D3D11CreateDevice updated');

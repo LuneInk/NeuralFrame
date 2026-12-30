@@ -31,16 +31,24 @@
       "scripts/overlay-zig.ps1",
       "scripts/prepare-overlay.ps1"
     ],
-    "sourceSha256": "17db89899eed1fd4b559ca9d2970a394ab4169cc414370ff94633b4e046d6e91",
+    "sourceSha256": "65c17c5dcdd2bba3c3c15b3f5bd1d92eba090a25916399a5aeff30b799f6f383",
     "binary": "dlss5-lab-overlay.addon64",
     "profiles": {
       "NeuralFrame": {
         "size": 619008,
         "sha256": "874a68ed970d7858f51d24b81fa23408b72ca625cd401dfe80637f95f3db1170"
       },
+      "NeuralFrame-Native": {
+        "size": 619008,
+        "sha256": "e8489867b0dac8164201f54cf11beb43a30d20c0cb45a45c4586a4169bf6af85"
+      },
       "NeuralFrame-Preview": {
         "size": 619008,
         "sha256": "220988dcb91de9b80c729c4fc2dd8cd0a9fc6325a89fdf8f62c6987bafd65a18"
+      },
+      "NeuralFrame-Preview-Native": {
+        "size": 619008,
+        "sha256": "05897d39a0964510b543a8a8595803a51ba7c374f345632e69b8bc09f72aee50"
       }
     },
     "prebuilt": {

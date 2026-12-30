@@ -5,32 +5,11 @@ const {fs, active:previewActive} = require('./preview-fs');
 const {safePath} = require('./file-journal');
 const pe = require('./pe');
 const ini = require('./feeder-config');
-const {matches, defaultPath, configText, hostFilterKeys, acceptsFrameGenInput} = require('./xemfg-optiscaler');
+const {matches, defaultPath, configText, acceptsFrameGenInput} = require('./xemfg-optiscaler');
 
 // Both fixed releases ship these three AMD binaries. The host forwards the
 // selected upscaler's inputs to FSR FG; no separate MFG plugin is involved.
-const hosts = [
-  {version:'0.2.0-patch1',size:25863680,sha256:'114a1d18e79d90a011406b9467b4b6dc4d4948487c4b30289311def311174bce'},
-  {version:'0.8.92-presr',size:26477568,sha256:'696308c0af61800124dcf59fb0cc131372024d275e2cdf8500e5b28dd9e494a7'},
-];
-const libraries = [
-  {key:'FfxDx12Path',name:'amd_fidelityfx_loader_dx12.dll',size:26376,sha256:'e2d85aa05a9bd9ed8b38935fdf5199372cca6f74c12015143bb6f945ee1608aa'},
-  {key:'FfxDx12SRPath',name:'amd_fidelityfx_upscaler_dx12.dll',size:28761864,sha256:'d0dcccc74a43c44ba435b7a369b456e0970d8a4464e4bd683119b374f2c9fb46'},
-  {key:'FfxDx12FGPath',name:'amd_fidelityfx_framegeneration_dx12.dll',size:40085776,sha256:'02297beedd285e822d3a64f314cf00faf378dcec0edc47ff0c4dd71b3a8c2f18'},
-];
-const xeSr = {key:'XeSSPath',name:'libxess.dll',size:77795704,sha256:'251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7'};
-const proxies = ['dxgi.dll','winmm.dll','version.dll','d3d12.dll','dbghelp.dll','wininet.dll','winhttp.dll'];
-const inputs = {
-  dlss:['EnableDlssInputs'], xess:['EnableXeSSInputs'], ffx:['EnableFfxInputs','UseFfxInputs'],
-  fsr2:['EnableFsr2Inputs','UseFsr2Inputs'], fsr3:['EnableFsr3Inputs','UseFsr3Inputs'],
-};
-const keys = {
-  ...hostFilterKeys,
-  libraries:['optidllpath','xesspath',...libraries.map(x => x.key.toLowerCase())],
-  framegen:['fginput','fgoutput','enabled'], dlssnr:['enabled'], upscalers:['dx12upscaler'],
-  inputs:[...Object.values(inputs).flat().map(x => x.toLowerCase()),'usefsr2dx11inputs','usefsr2vulkaninputs'],
-  plugins:['loadasiplugins','loadreshade','path'],
-};
+const {hosts, libraries, xeSr, proxies, inputs, keys} = require('./scan-hosts.json').optifg;
 const fail = message => Object.assign(new Error(message), {code:'errGraphicsRoute'});
 const field = (text, section, key) => (ini.getIni(text, section, key) ?? 'auto').trim().toLowerCase();
 function flag(text, section, key, fallback = false) {

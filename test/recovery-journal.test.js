@@ -108,14 +108,22 @@ test('retry after a second interruption reuses preserved files and completes the
   const replace = require('../src/core/replace-file');
   const copyFile = replace.copyFile;
   fs.writeFileSync(f.file('prefs.ini'),'edited');
-  const fault = t.mock.method(replace,'copyFile',async (source,target,...rest) => {
-    if (target === f.file('prefs.ini')) throw Error('interruption');
-    return copyFile(source,target,...rest);
-  });
-  await assert.rejects(f.restore(), /interruption/);
+  if (require('../src/core/native-engine').engine?.journalRecover) {
+    // The entire rollback now runs inside one worker call. Allow the initial
+    // preservation read, then force a real file sharing error on overwrite.
+    const release = await require('./fixtures/storage-hooks').holdForRename(f.file('prefs.ini'), {denyWrite:true});
+    try { await assert.rejects(f.restore(), err => ['EBUSY','EACCES'].includes(err.code)); }
+    finally { await release(); }
+  } else {
+    const fault = t.mock.method(replace,'copyFile',async (source,target,...rest) => {
+      if (target === f.file('prefs.ini')) throw Error('interruption');
+      return copyFile(source,target,...rest);
+    });
+    try { await assert.rejects(f.restore(), /interruption/); }
+    finally { fault.mock.restore(); }
+  }
   assert.equal(fs.existsSync(f.file('extra.ini')),false);
   assert.ok(fs.existsSync(f.pending) && fs.existsSync(f.snap));
-  fault.mock.restore();
   const {preview:retry} = await f.run();
   assert.ok((await f.run(retry.token)).ok);
   const copies = f.file('_DLSS5_Backup/recovery-copies');

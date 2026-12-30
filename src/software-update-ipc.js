@@ -20,7 +20,9 @@ module.exports = function registerSoftwareUpdates({
   ipcMain, app, shell, net, getWindow, applicationVersion, releaseDistribution,
   loadState, saveState, exclusiveMutation, recordCrash, restart, uiText, runtime = process,
 }) {
-  const manualOnly = require('./core/distribution').isPreview(applicationVersion,releaseDistribution);
+  // Native builds have their own release format. An Electron installer must
+  // never replace a Tauri installation, even if its version is newer.
+  const manualOnly = app?.native === true || require('./core/distribution').isPreview(applicationVersion,releaseDistribution);
   const previewMessage = () => uiText('预览版请从原分发渠道手动获取更新。', 'Get preview updates manually from the original distribution channel.');
   const autoDownloadEnabled = () => !manualOnly && loadState().backgroundUpdates === true;
   let closing = false;

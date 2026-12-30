@@ -1,6 +1,6 @@
 # NeuralFrame 开发与构建指南
 
-验证平台为 Windows x64，Node.js 26.15.0、Electron 45.8.2、electron-builder 26.18.0。依赖以 [package-lock.json](../package-lock.json) 为准。[项目首页](../README.md) · [使用手册](README.md) · [预览版检查清单](preview-checklist.md)
+Windows x64 默认入口使用 Rust、Tauri 2 和 React。构建依赖以 [Cargo.lock](../src-tauri/Cargo.lock) 和 [package-lock.json](../package-lock.json) 为准。[项目首页](../README.md) · [使用手册](README.md) · [预览版检查清单](preview-checklist.md)
 
 [仓库与发行文件](#仓库与发行文件) · [代码入口](#代码入口) · [运行桌面应用](#运行桌面应用) · [应用图标](#应用图标) · [原生资源](#原生小组件与按需组件) · [F8 桥接](#f8-桥接开发) · [测试](#桌面与组件测试) · [制作发行包](#制作发行包) · [工作区清理](#工作区清理)
 
@@ -8,26 +8,31 @@
 
 | 需要什么 | 在哪里找 |
 | --- | --- |
-| 直接运行 | [最新正式版](https://github.com/LuneInk/NeuralFrame/releases/latest) 提供 Windows x64 安装版、便携版和 `SHA256SUMS.txt`。只需下载一种 EXE，再按文件名核对清单。 |
-| 重新打包 | 选择同一发行页的 `NeuralFrame-版本号-Source.zip`。解压后保留 `dist/runtime-bootstrap/` 和 `dist/overlay/`，再安装依赖。GitHub 自动生成的源码归档不含这两组原生文件。 |
-| 修改程序 | `main.js`、`preload.js` 和 `overlay-preload.js` 是 Electron 入口。`src/` 放核心逻辑与共享代码，`ui/` 放桌面界面，`overlay/` 放原生桥接源码。 |
+| 直接运行 | [最新正式版](https://github.com/LuneInk/NeuralFrame/releases/latest) 提供 Windows x64 安装版、单文件便携版、解压版和 `SHA256SUMS.txt`。任选一种，按文件名核对清单。 |
+| 重新打包 | 选择 [1.0.0 源码包](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Source.zip)。解压后保留 `dist/runtime-bootstrap/`、`dist/overlay-native/` 和 `dist/overlay/`，再安装依赖。GitHub 自动生成的源码归档不含这些原生文件。 |
+| 修改程序 | `src-tauri/src/main.rs` 是原生桌面入口，`src-tauri/crates/engine` 实现后端逻辑。`main.js` 是 Electron 入口。`preload.js` 定义共用的页面接口。`src/` 放核心逻辑与共享代码，`ui/` 放桌面界面，`overlay/` 放原生桥接源码。 |
 | 维护构建资源 | `assets/` 放图标和许可，`build/` 放安装脚本和原生文件指纹，`scripts/` 放开发、测试及打包工具，`test/` 放测试代码与样本。 |
 | 更新文档 | [中文首页](../README.md)和[英文首页](../README.en.md)共用 `docs/screenshots/` 下的截图。使用手册和构建说明放在 `docs/`。更新截图时使用隔离的示例游戏库，避免公开本机路径或真实日志。 |
 
-发布时从干净的 Git 工作区运行 `npm run candidate:source -- ..\NeuralFrame-source`，目标路径必须尚不存在。脚本只复制筛选后的项目文件并生成 `candidate-sources.json`。制作可构建源码包时，另行添加同版本的两组原生文件，按下文步骤校验。请将安装包、便携包、源码包和校验清单上传到对应 Release。
+发布时从干净的 Git 工作区运行 `npm run candidate:source -- ..\NeuralFrame-source`，目标路径必须尚不存在。脚本只复制筛选后的项目文件并生成 `candidate-sources.json`。制作可构建源码包时，另行添加同版本的启动资源、两套 F8 插件和许可，按下文步骤校验。将安装包、便携包、解压包、源码包和校验清单上传到对应 Release。
 
 ## 代码入口
 
 | 开发任务 | 从这里开始 |
 | --- | --- |
-| 窗口、托盘、进程间通信 | [Electron 主进程](../main.js) · [桌面预加载脚本](../preload.js) · [窗口状态](../src/core/window-state.js) |
+| Windows 原生后端 | [请求入口](../src-tauri/src/main.rs) · [后端分发](../src-tauri/src/backend.rs) · [Rust 核心](../src-tauri/crates/engine/src/lib.rs) · [面板](../src-tauri/src/panel.rs) |
+| Electron 窗口、托盘、进程间通信 | [Electron 主进程](../main.js) · [桌面预加载脚本](../preload.js) · [窗口状态](../src/core/window-state.js) |
 | 桌面页面与交互 | [React 应用](../ui/src/App.tsx) · [游戏页](../ui/src/features/Games.tsx) · [游戏组件面板](../ui/src/features/GameComponents.tsx) · [运行诊断面板](../ui/src/features/RuntimePanel.tsx) · [组件页](../ui/src/features/LibraryComponents.tsx) · [液态玻璃](../ui/src/liquid-glass/) |
 | 组件说明、兼容性与版本 | [详情文案](../ui/src/features/componentSpecs.ts) · [组件定义](../src/core/component-definitions.js) · [兼容性判断](../src/core/component-compatibility.js) · [版本检索](../src/core/component-updates.js) |
 | 构建与回归 | [项目命令](../package.json) · [构建配置](../vite.config.mjs) · [桌面测试脚本](../scripts/) · [自动化测试与样本](../test/) |
 
-桌面界面从 `ui/` 构建到 `src/ui-dist/`。开发模式会重新生成 `dist/dev-ui/` 下的入口文件。直接修改源文件，避免下次构建覆盖改动。
+桌面界面从 `ui/` 构建到原生版的 `src-tauri/ui-dist/` 或 Electron 版的 `src/ui-dist/`。直接修改源文件，避免下次构建覆盖改动。
 
 ## 运行桌面应用
+
+在 Windows x64 上运行 `npm ci` 后，`npm run dev` 启动 Rust 主进程与 React 热更新，`npm start` 使用本地编译的界面。需要 MSVC、Windows SDK、Rust 和 WebView2。详见[原生桌面开发、打包与验证](native-windows.md)。
+
+### Electron 对照版与 Linux / Proton
 
 开发时可用 `npm run refresh:game-names` 直接从 Wikidata 刷新离线名称表。生成器会排除冲突的商店标识，并在写入前检查数据覆盖范围。
 
@@ -36,14 +41,14 @@ git clone https://github.com/LuneInk/NeuralFrame.git
 cd NeuralFrame
 npm ci
 node node_modules/electron/install.js
-npm start
+npm run start:electron
 ~~~
 
 `npm ci` 安装锁定的依赖，下一条命令会检查并补齐 Electron 运行环境。首次安装需要访问 Electron 的下载源。
 
-桌面 UI 开发用 `npm run dev`。如果正在运行正式版，先从系统托盘退出。开发窗口沿用本机游戏库和设置；需要隔离时可设置 `NEURALFRAME_USER_DATA`。保存 CSS 或 React 组件后会自动刷新。修改 Electron 主进程后，可用 `npm run dev -- --restart-debug` 重启当前项目的开发窗口并继续热刷新。若有部署操作正在进行，请在操作完成后运行重启命令。从托盘退出开发窗口也会停止 Vite。
+Electron 界面开发用 `npm run dev:electron`。如果正在运行正式版，先从系统托盘退出。开发窗口沿用本机游戏库和设置；需要隔离时可设置 `NEURALFRAME_USER_DATA`。保存 CSS 或 React 组件后会自动刷新。修改 Electron 主进程后，可用 `npm run dev:electron '--' --restart-debug` 重启当前项目的开发窗口并继续热刷新。若有部署操作正在进行，请在操作完成后运行重启命令。从托盘退出开发窗口也会停止 Vite。
 
-在仓库根目录运行命令，以 [package.json](../package.json) 的脚本为准。`npm start` 先通过 `prestart` 准备许可、检查类型并构建 [React 主界面](../ui/src/)，再启动 Electron 加载 `src/ui-dist/index.html`。`npm run dev:ui` 只启动 Vite，不启动 Electron 或提供本机接口。[游戏列表](../ui/src/features/GameBrowser.tsx)和[首页](../ui/src/features/Home.tsx)共用 [game-filters.js](../src/shared/game-filters.js) 的搜索与筛选逻辑。F8 另行加载[游戏内面板](../ui/overlay-panel.html)，桌面预览与它共用 `ui/src/overlay/` 下的脚本和样式。
+在仓库根目录运行命令，以 [package.json](../package.json) 的脚本为准。`npm run start:electron` 先通过 `prestart:electron` 准备许可、检查类型并构建 [React 主界面](../ui/src/)，再启动 Electron 加载 `src/ui-dist/index.html`。`npm run dev:ui` 只启动 Vite，不启动 Electron 或提供本机接口。[游戏列表](../ui/src/features/GameBrowser.tsx)和[首页](../ui/src/features/Home.tsx)共用 [game-filters.js](../src/shared/game-filters.js) 的搜索与筛选逻辑。F8 另行加载[游戏内面板](../ui/overlay-panel.html)，桌面预览与它共用 `ui/src/overlay/` 下的脚本和样式。
 
 ## 应用图标
 
@@ -53,13 +58,11 @@ npm start
 
 准备 Windows x64 公测时，请先核对[预览版检查清单](preview-checklist.md)，包括源码、原生资源、独立配置、手动更新和恢复验证。
 
-配套源码包 `NeuralFrame-<版本>-Source.zip` 另带 `dist/runtime-bootstrap/` 和 `dist/overlay/`，用于中文适配、预加载器、F8 桥接及许可证。GitHub 自动生成的 Source code 归档只含仓库文件。使用 Git 克隆时，也可以从同版本程序的 `resources/payload/` 和 `resources/overlay/` 复制到上述两个目录。
+配套的 [NeuralFrame-1.0.0-Source.zip](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Source.zip) 提供中文适配、预加载器、F8 桥接和许可证。先核对[发行校验值](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/SHA256SUMS.txt)。使用 Git 克隆时，把 `dist/runtime-bootstrap/`、`dist/overlay-native/` 和 `dist/overlay/` 按原路径复制到工作区。Windows 原生版使用 `overlay-native`，Electron 与 Linux 入口使用 `overlay`，两套插件的管道及配置目录不同。
 
-**在 Git 工作区复用 0.2.0 资源。** 从[正式版源码资源包](https://github.com/LuneInk/NeuralFrame/releases/download/v0.2.0/NeuralFrame-0.2.0-Source.zip)取出上述两个目录，保留它们在 `dist/` 下的结构。仓库改名后，F8 随包说明里的链接已更新。请在仓库根目录用 PowerShell 同步这份说明，保留其余原生文件。直接构建原版源码包时可跳过这一步。
+原生版解压源码包并运行 `npm ci` 后，可以直接运行 `npm run build` 与 `npm run test:native:windows`。从源码重建 C++ 面板时请参阅[准备组件与打包](native-windows.md#准备组件与打包)。
 
-~~~powershell
-Copy-Item -LiteralPath .\overlay\README.md -Destination .\dist\overlay\README.md
-~~~
+### 验证 Electron 构建输入
 
 完成依赖安装和 `npm run build:ui` 后，运行 `npm run verify:inputs` 检查文件指纹和 F8 配置目录。
 
@@ -128,6 +131,7 @@ npm run check:optiscaler '--' --zip ".\OptiScaler-NR-v0.10.17.zip" --baseline 0.
 | --- | --- |
 | 类型检查与界面构建 | `npm run check:ui`（仅类型检查） · `npm run build:ui`（类型检查并构建 `src/ui-dist/`） |
 | 发行输入与原生指纹校验 | `npm run verify:inputs`（依次校验发行输入清单、原生启动资源与 F8 插件配置目录） |
+| Linux / Proton 兼容性 | `npm run test:linux`，覆盖 Electron 入口、Proton 启动参数、大小写、F8 和 AppImage 更新与回滚。CI 在 Ubuntu 上另行构建原版 React 产物。 |
 | Windows CI 使用的核心回归 | `npm run test:ci`，含运行库缓存、状态、前置依赖、引擎指纹、发行兼容性、批量扫描、原生图形输入识别与显卡能力判断，不需要完整游戏载荷。 |
 | 可选的运行库集成回归 | 按下文设置 `NEURALFRAME_TEST_PAYLOAD_DIR` 后运行 `npm run test:runtime:integration`，包含 CI 中标记为 `payload:` 的真实文件用例和 IPC 部署恢复。另可设置 `NEURALFRAME_TEST_XESS_SDK` 指向 Intel XeSS SDK 3.0.2 原版 ZIP。 |
 | 界面、草稿、预览、确认与诊断 | `npm run test:ui`（通过 `pretest:workflow` 先构建 React 界面，再按序运行全部自动化 Electron 回归，包含游戏搜索与历史脱敏 `qa-library-actions.cjs`、右键/键盘菜单与大库及更新状态守卫 `qa-desktop-guards.cjs`、画质与运行诊断证据 `qa-graphics-evidence.cjs`、诊断分享预览与索引冷却 `qa-diagnostics-export.cjs`、大库封面 `qa-artwork.cjs`、场景输入显卡分支和手动选包 `qa-mfg-scene-feed.cjs` 等 21 组工作流）。 |
@@ -181,6 +185,18 @@ node scripts/test-overlay-repaint.cjs
 
 烟测版桥接位于 `dist/overlay-smoke/`。测试脚本核对 ReShade 文件的 SHA-256，自动创建 `build-output/`，每项结束后清理对应的临时目录。四项检查覆盖 DX11 和 DX12 命名管道、DX12 无上传围栏时的回退，以及 DX11 带身份验证的本机 TCP 连接。
 
+### Rust 主进程与 C++ 面板联调
+
+准备好上文的 Zig、ReShade 测试载荷和[原生 ZIP](native-windows.md#准备组件与打包)，在支持 DX11 和 DX12 的 Windows 上运行以下命令。
+
+~~~powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-overlay.ps1 -Smoke -NativeDesktop
+if ($LASTEXITCODE -ne 0) { throw '原生 F8 烟测版构建失败' }
+node scripts/qa-native-package.cjs --directx-only
+~~~
+
+测试使用 ZIP 中的 Rust 程序和嵌入式界面，连接独立 DX11、DX12 测试进程内的 C++ 插件。脚本先切换临时宿主的 ReShade 效果并等待插件回传状态，再从渲染结果核对 WebView2 的颜色标记。DX12 同时验证上传围栏不可用的情况。该测试只使用临时配置，不连接玩家的游戏。测试插件会自动打开面板，存放在 `dist/overlay-native-smoke/`，发行包只使用 `dist/overlay-native/`。
+
 ### 集中保存界面测试结果
 
 在单独的 PowerShell 会话中从项目根目录运行以下命令，截图和临时配置就会留在项目所在盘的同一批次目录中。默认情况下 Electron 工作流会显示测试窗口；在自动化回归或不希望弹出可见窗口时，可在同一会话设置 `$env:NEURALFRAME_QA_OFFSCREEN = '1'` 启用离屏窗口模式（由 [qa-window.cjs](../test/fixtures/qa-window.cjs) 读取）。只检查某一项时，可以把最后一行替换为表中对应的构建和测试命令。
@@ -202,18 +218,21 @@ npm run test:ui
 
 | 目标 | 在仓库根目录运行 |
 | --- | --- |
-| Windows x64 安装版和便携版 | `npm run build -- --publish never` |
-| Windows x64 便携版 | `npm run build:portable -- --publish never` |
-| Linux AppImage 和 deb | `npm run build:linux -- --publish never` |
+| Windows x64 原生 ZIP、安装版和便携版 | `npm run build` |
+| Windows x64 原生 ZIP 和便携版 | `npm run build:portable` |
+| Windows x64 原生 ZIP | `npm run build:native` |
+| Windows x64 Electron 安装版和便携版 | `npm run build:electron '--' --publish never` |
+| Windows x64 Electron 便携版 | `npm run build:electron:portable '--' --publish never` |
+| Linux AppImage 和 deb | `npm run build:linux '--' --publish never` |
 
-产物写入 `dist/`。三个入口都先运行 `npm run build:prepare`，准备许可、构建桌面界面、核对原生启动文件的 SHA-256，并检查 F8 插件使用的应用配置目录。
+产物写入 `dist/`。原生版使用专用的 `dist/overlay-native`，按[原生构建指南](native-windows.md)准备资源和验证。Electron 入口继续先运行 `npm run build:prepare`，准备许可、构建界面、检查启动资源和 F8 配置目录。PowerShell 示例中的 `'--'` 用于把后续参数传给打包工具。
 
 ## 工作区清理
 
 | 类别 | 处理方式 |
 | --- | --- |
-| 可重建 | 停止开发进程后，`node_modules/` 可用 `npm ci` 恢复；`src/ui-dist/` 可用 `npm run build:ui` 重建。`ui/.vite/` 是开发缓存。 |
+| 可重建 | 停止开发进程后，`node_modules/` 可用 `npm ci` 恢复；`src/ui-dist/` 可用 `npm run build:ui` 重建。`src-tauri/target/`、`src-tauri/gen/`、`src-tauri/ui-dist/`、`src-tauri/neuralframe.node` 和 `dist/native-dev/` 可通过原生构建重新生成。`ui/.vite/` 是开发缓存。 |
 | 原生编译缓存 | 编译结束后可清理 `tools/zig-cache/`、`tools/zig-local-cache/` 和 `tools/zh-tests/`。下次编译会重新生成。Zig 工具链及 ReShade SDK 位于同级目录。 |
 | 按需保留 | `qa-output/`、`build-output/`、`test-results/` 仅在本机保存。清理前确认日志、截图和实测数据是否仍需留档。[历史实测记录](https://github.com/LuneInk/NeuralFrame/tree/v0.2.0/test-results)可在正式版标签下查阅。 |
-| 构建与测试输入 | `dist/` 混有发行产物和 `runtime-bootstrap/`、`overlay/` 两个原生输入；`payload/`、`vendor/` 可含完整回归所需文件。确认有可恢复副本后再按项处理，不按忽略规则整批删除。 |
+| 构建与测试输入 | `dist/` 混有发行产物和 `runtime-bootstrap/`、`overlay-native/`、`overlay/` 三个原生输入；`payload/`、`vendor/` 可含完整回归所需文件。确认有可恢复副本后再按项处理，不按忽略规则整批删除。 |
 | 不作为缓存清理 | `build/installer.nsh` 是安装脚本；用户配置、游戏目录的 `_DLSS5_Backup` 和回滚记录不是构建产物。撤销部署请使用游戏页的恢复功能。 |

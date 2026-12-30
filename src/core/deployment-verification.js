@@ -4,6 +4,7 @@ const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { pathKey } = require('./path-key');
 const journal = require('./file-journal');
+const { physical, translate } = require('./native-engine');
 const { binary } = require('../shared/component-files');
 
 const deployKinds = new Set(['install', 'enhanced', 'component-update', 'managed-batch-update']);
@@ -13,6 +14,13 @@ const retryable = new Set(['EBUSY', 'EPERM', 'EACCES', 'ETXTBSY']);
 // Only verified, reviewed game-local writes belong here. A skipped dependency
 // has no add/replace row. An optional file actually written must still match.
 function buildVerificationTargets(dir, rows) {
+  const rust = physical(dir);
+  if (rust?.deploymentTargets) {
+    try {
+      const targets = JSON.parse(rust.deploymentTargets(path.resolve(dir), JSON.stringify(rows)));
+      return new Map(targets.map(target => [target.key, target]));
+    } catch (cause) { translate(cause, dir); }
+  }
   const targets = new Map();
   for (const row of rows) {
     if (row.scope !== 'game' || row.purpose === 'reuse' || !binary(row.rel) ||
@@ -35,8 +43,12 @@ function verificationError(issues) {
   });
 }
 
-async function readTarget(dir, target, read, phase) {
+async function readTarget(dir, target, read, phase, intent) {
   const {rel, expected} = target;
+  if (!read) {
+    return JSON.parse(await physical(dir).verifyDeploymentTarget(path.resolve(dir), rel, expected, phase === 'afterCommit', intent));
+  }
+  if (intent && intent !== expected) return { issue:{rel, phase, kind:'changed'} };
   for (let attempt = 0; ; attempt++) {
     try {
       const actual = await read(journal.safePath(dir, rel));
@@ -62,11 +74,7 @@ async function verifyDeployment(dir, targets, captured, read, wait = delay) {
   async function inspect() {
     for (const target of pending) {
       const intent = captured.get(target.key)?.expected;
-      if (intent && intent !== target.expected) {
-        issues.push({rel:target.rel, phase:'beforeCommit', kind:'changed'});
-        continue;
-      }
-      const {issue} = await readTarget(dir, target, read, 'beforeCommit');
+      const {issue} = await readTarget(dir, target, read, 'beforeCommit', intent);
       if (issue) issues.push(issue);
     }
   }

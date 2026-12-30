@@ -76,7 +76,7 @@ function fingerprint(root,record) {
   assert.equal(content.length,record.size,'Unexpected size: '+record.path);
   assert.equal(sha(content),record.sha256,'SHA-256 mismatch: '+record.path);
 }
-function verifyNative(root,pkg,{rebuild=false}={}) {
+function verifyNative(root,pkg,{rebuild=false,nativeDesktop=false}={}) {
   const {overlay,bootstrap}=json(path.join(root,'build/native-inputs.json'));
   const catalog=json(path.join(root,'src/core/runtime-catalog.json'));
   assert.equal(bootstrap.release,catalog.release);
@@ -87,11 +87,11 @@ function verifyNative(root,pkg,{rebuild=false}={}) {
   for (const entry of entries) fingerprint(payload,entry);
   const source=overlay.sources.map(f=>[f,sha(regular(path.join(root,f)).toString('utf8').replace(/\r\n/g,'\n'))]);
   assert.equal(sha(JSON.stringify(source)),overlay.sourceSha256,'Rebuild and review native overlay inputs');
-  const dir=path.join(root,'dist/overlay');
+  const dir=path.join(root,nativeDesktop?'dist/overlay-native':'dist/overlay');
   const included=files(dir).filter(f=>!f.includes('/') && (/\.(?:addon64|txt|md)$/i.test(f) || f==='LICENSE'));
   assert.deepEqual(included.sort(),[overlay.binary,...Object.keys(overlay.notices)].sort(),'Unexpected or missing F8 resources');
   for (const [name,value] of Object.entries(overlay.notices)) fingerprint(dir,{path:name,...value});
-  const profile=pkg.distribution.userDataDirectory;
+  const profile=pkg.distribution.userDataDirectory+(nativeDesktop?'-Native':'');
   const binary=regular(path.join(dir,overlay.binary));
   const hash=sha(binary);
   const current=overlay.profiles[profile];
@@ -127,6 +127,9 @@ function verifyEntries(root) {
     const content=regular(path.join(root,file));
     if (!file.endsWith('.js')) continue;
     for (const [,relative] of content.toString('utf8').matchAll(/\brequire(?:\.resolve)?\(\s*['"](\.[^'"]+)['"]\s*\)/g)) {
+      // The Node-API binding only ships with the native host. The Electron
+      // build runs this adapter with its JavaScript implementation.
+      if (file==='src/core/native-engine.js' && relative==='../../src-tauri/neuralframe.node') continue;
       const target=require.resolve(path.resolve(root,path.dirname(file),relative));
       assert.ok(allowed.has(path.relative(root,target).split(path.sep).join('/')),file+' references an unpackaged file: '+relative);
     }

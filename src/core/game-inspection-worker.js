@@ -32,6 +32,8 @@ function titleEvidence(dir,rel,knownBitness) {
 // Feeder distribution, which belongs to installation and integrity checks.
 function bundledDlssVersion(payloadDir) {
   if (!payloadDir) return null;
+  const native = process.platform === 'win32' && require('./native-engine').physical(payloadDir);
+  if (native) return native.bundledDlssVersion(payloadDir) ?? null;
   const streamline = path.join(payloadDir, 'streamline');
   const dir = fs.existsSync(streamline) ? streamline : payloadDir;
   try {

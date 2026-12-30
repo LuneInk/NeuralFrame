@@ -13,6 +13,15 @@ function candidateFile(file) {
   if (file==='README.en.md' || file==='.github/CODE_OF_CONDUCT.md') return true;
   if (file==='overlay/LICENSE' || /^\.github\/workflows\/[\w.-]+\.yml$/.test(file)) return true;
   if (/(?:^|\/)\.|^src\/ui-dist\/|^docs\/nexus\/|[\\:]/.test(file)) return false;
+  // Keep the reproducible Rust workspace, excluding target/, generated
+  // schemas, compiled bindings and local WebView builds.
+  if (file.startsWith('src-tauri/')) {
+    const name=file.slice('src-tauri/'.length);
+    return ['Cargo.toml','Cargo.lock','build.rs','tauri.conf.json'].includes(name)
+      || /^capabilities\/[\w-]+\.json$/.test(name)
+      || /^src\/(?:[\w-]+\/)*[\w-]+\.(?:rs|js)$/.test(name)
+      || /^crates\/[\w-]+\/(?:Cargo\.toml|build\.rs|src\/(?:[\w-]+\/)*[\w-]+\.rs)$/.test(name);
+  }
   return /^(?:src|test|ui|scripts|overlay|build|assets|docs)\/.*(?:\.(?:[mc]?js|tsx?|json|css|html|ico|png|md|cpp|hpp|c|cs|def|py|ps1|nsh)|\/LICENSE)$/.test(file) ||
     /^assets\/licenses\/[^/]+\.txt$/.test(file);
 }
@@ -26,6 +35,44 @@ function previewConfig(pkg,lock,version) {
   Object.assign(pkg.distribution,{channel:'preview',userDataDirectory:previewProfile});
   Object.assign(pkg.build,{appId:applicationId(version,pkg.distribution),productName:previewName,publish:null});
   pkg.build.nsis.shortcutName=previewName;
+}
+
+// Only edit versions in the three local Cargo.lock records and the workspace
+// package table. Keep the dependency graph, checksums and line endings intact.
+function previewVersions(text,version,packages) {
+  const remaining=new Set(packages);
+  const output=text.split(/(?=^\[)/m).map(section=>{
+    let name;
+    if (section.startsWith('[workspace.package]')) name='workspace.package';
+    else if (section.startsWith('[[package]]') && !/^source\s*=/m.test(section)) {
+      name=section.match(/^name\s*=\s*"([^"]+)"/m)?.[1];
+    }
+    if (!packages.includes(name)) return section;
+    const pattern=/^(version[ \t]*=[ \t]*")[^"\r\n]+"/gm;
+    if (!remaining.delete(name) || section.match(pattern)?.length!==1) {
+      throw Error('Ambiguous Cargo version: '+name);
+    }
+    return section.replace(pattern,(_,prefix)=>prefix+version+'"');
+  }).join('');
+  if (remaining.size) throw Error('Missing Cargo version: '+[...remaining].join(', '));
+  return output;
+}
+
+function previewNative(destination,version) {
+  const dir=path.join(destination,'src-tauri');
+  if (!fs.existsSync(dir)) return; // Electron-only sources.
+  const [manifest,lock,config]=['Cargo.toml','Cargo.lock','tauri.conf.json'].map(name=>path.join(dir,name));
+  const workspace=previewVersions(fs.readFileSync(manifest,'utf8'),version,['workspace.package']);
+  const packages=previewVersions(fs.readFileSync(lock,'utf8'),version,[
+    'neuralframe','neuralframe-engine','neuralframe-bindings'
+  ]);
+  const tauri=JSON.parse(fs.readFileSync(config,'utf8'));
+  if (!tauri.identifier) throw Error('Missing Tauri identifier');
+  tauri.version=version;
+  if (!tauri.identifier.endsWith('.preview')) tauri.identifier+='.preview';
+  fs.writeFileSync(manifest,workspace);
+  fs.writeFileSync(lock,packages);
+  fs.writeFileSync(config,JSON.stringify(tauri,null,2)+'\n');
 }
 
 function copyCandidate(root, destination, {workingTree=false,preview}={}) {
@@ -57,6 +104,7 @@ function copyCandidate(root, destination, {workingTree=false,preview}={}) {
     const configs=['package.json','package-lock.json'].map(name=>path.join(destination,name));
     const data=configs.map(file=>JSON.parse(fs.readFileSync(file,'utf8')));
     previewConfig(...data,preview);
+    previewNative(destination,preview);
     configs.forEach((file,i)=>fs.writeFileSync(file,JSON.stringify(data[i],null,2)+'\n'));
   }
   const sources=entries.map(file=>{

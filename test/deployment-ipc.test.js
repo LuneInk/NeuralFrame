@@ -656,16 +656,13 @@ test('install IPC preserves structured rollback diagnostics across Feeder+F8 con
   const preflightRun = await runInstallScenario({
     route: 'native',
     inject() {
-      const origOpenSync = fs.openSync;
-      const mock = t.mock.method(fs, 'openSync', (file, flags, ...rest) => {
+      return require('./fixtures/storage-hooks').interceptProbe(t, {open(file) {
         if (!previewFs.active() && path.basename(String(file)).startsWith('.dlss5_write_test_')) {
           throw Object.assign(new Error(`EACCES: probe denied ${file}`), {
             code: 'EACCES', syscall: 'open', path: String(file),
           });
         }
-        return origOpenSync.call(fs, file, flags, ...rest);
-      });
-      return () => mock.mock.restore();
+      }});
     },
   });
   assert.equal(preflightRun.result.ok, false);
@@ -689,7 +686,18 @@ test('install IPC preserves structured rollback diagnostics across Feeder+F8 con
         }
         return origWrite(file, text);
       });
-      const m2 = t.mock.method(rf, 'copyFile', async (src, dst, opts) => {
+      const { engine } = require('../src/core/native-engine');
+      const recover = engine?.journalRecover;
+      const m2 = recover ? t.mock.method(engine, 'journalRecover', async (dir, ...args) => {
+        // Rust restores the whole transaction within one worker. Block only
+        // the destination being rolled back, after both config writes ran.
+        if (cfgWrites !== 2) return recover(dir, ...args);
+        const release = await require('./fixtures/storage-hooks').holdForRename(
+          path.join(dir, 'nvngx_dlss.dll'), {denyWrite:true}
+        );
+        try { return await recover(dir, ...args); }
+        finally { await release(); }
+      }) : t.mock.method(rf, 'copyFile', async (src, dst, opts) => {
         if (!previewFs.active() && opts?.clearReadOnly && path.basename(dst).toLowerCase() === 'nvngx_dlss.dll') {
           throw Object.assign(new Error(`EBUSY: rollback locked ${dst}`), {
             code: 'EBUSY', syscall: 'copyfile', dest: dst,

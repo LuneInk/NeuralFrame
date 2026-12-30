@@ -1,10 +1,11 @@
-param([switch]$Smoke, [switch]$RenoDxProbe)
+param([switch]$Smoke, [switch]$RenoDxProbe, [switch]$NativeDesktop)
 $ErrorActionPreference = 'Stop'
 $appRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 # The add-on reads its endpoint, hotkey file and pipe name from this %APPDATA%
 # folder. It must match the app's userData directory or the overlay loads in the
 # game and then waits for a bridge that is writing somewhere else.
 $overlayProfile = (Get-Content -LiteralPath (Join-Path $appRoot 'package.json') -Raw | ConvertFrom-Json).distribution.userDataDirectory
+if ($NativeDesktop) { $overlayProfile += '-Native' }
 if ($overlayProfile -cnotmatch '^[A-Za-z0-9-]+$') { throw 'Unsupported application profile name.' }
 # The SDK and compiler normally sit in tools/ here; a checkout that shares one
 # toolchain with a sibling project is searched second.
@@ -13,7 +14,7 @@ $zig = & (Join-Path $PSScriptRoot 'overlay-zig.ps1')
 $sdk = $toolRoots | ForEach-Object { Join-Path $_ 'tools/reshade-6.8.0' } | Where-Object { Test-Path -LiteralPath (Join-Path $_ 'reshade.hpp') } | Select-Object -First 1
 if (!(Test-Path -LiteralPath $zig -PathType Leaf) -or !$sdk) { throw 'Run npm run overlay:prepare first.' }
 $profileDefine = '-DLAB_OVERLAY_PROFILE=' + $overlayProfile
-$output = Join-Path $appRoot $(if ($RenoDxProbe) { 'dist/renodx-probe' } elseif ($Smoke) { 'dist/overlay-smoke' } else { 'dist/overlay' })
+$output = Join-Path $appRoot $(if ($RenoDxProbe) { 'dist/renodx-probe' } elseif ($Smoke -and $NativeDesktop) { 'dist/overlay-native-smoke' } elseif ($Smoke) { 'dist/overlay-smoke' } elseif ($NativeDesktop) { 'dist/overlay-native' } else { 'dist/overlay' })
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 # Compile the tiny ImVec2 return adapter with ReShade's MSVC ABI, without CRT.
 $abiObject = Join-Path $output 'imgui-abi.obj'

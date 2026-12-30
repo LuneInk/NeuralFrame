@@ -27,10 +27,8 @@ test('replacing a custom cover preserves the previous image and index if saving 
   const neighbor = path.join(root, 'other-settings.json');
   fs.writeFileSync(neighbor, 'untouched');
   fs.linkSync(neighbor, index + '.tmp');
-  const rename = fs.renameSync;
-  const blocked = t.mock.method(fs, 'renameSync', (from, to) => {
+  const blocked = require('./fixtures/storage-hooks').beforePublish(t, to => {
     if (to === index) throw Error('index unavailable');
-    return rename(from, to);
   });
   await assert.rejects(setCover);
   assert.equal(fs.readFileSync(index,'utf8'), before);

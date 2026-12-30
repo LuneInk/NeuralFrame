@@ -27,3 +27,7 @@ qa-output/
 src/ui-dist/
 ui/.vite/
 awesome-design-md/
+/src-tauri/target/
+/src-tauri/gen/
+/src-tauri/ui-dist/
+/src-tauri/*.node

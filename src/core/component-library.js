@@ -17,6 +17,11 @@ function presetMarker(dir,id) {
   return journal.safePath(dir,`_DLSS5_Backup/.transactions/${id}/preset-committed.json`);
 }
 async function digest(file) {
+  const {engine, translate} = require('./native-engine');
+  if (engine && typeof file === 'string') {
+    try { return await engine.fileSha256(file); }
+    catch (error) { translate(error, file); }
+  }
   const hash = crypto.createHash('sha256');
   const input = fs.createReadStream(file, { highWaterMark: 1024 * 1024 });
   const closed = finished(input, { cleanup: true });

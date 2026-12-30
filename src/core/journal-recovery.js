@@ -5,6 +5,7 @@
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {fs, active} = require('./preview-fs');
+const {physical, translate} = require('./native-engine');
 const {safePath, atomicJson, pendingPath, validRestoreAdded} = require('./file-journal');
 const {pathKey} = require('./path-key');
 const {digest} = require('./component-deploy');
@@ -34,6 +35,11 @@ function readReceipt(gameDir, file) {
 // Used only if both the active receipt and the normal process query are
 // unavailable. A path in an old, unverified journal is insufficient evidence.
 async function previousExecutable(gameDir) {
+  const rust = physical(gameDir);
+  if (rust?.previousExecutable) {
+    try { return JSON.parse(await rust.previousExecutable(path.resolve(gameDir))); }
+    catch (cause) { translate(cause, pendingPath(gameDir)); }
+  }
   const pending = safePath(gameDir, path.relative(gameDir, pendingPath(gameDir)));
   if (fs.existsSync(pending)) {
     const state = JSON.parse(await fs.promises.readFile(pending, 'utf8'));
@@ -83,6 +89,11 @@ async function previousExecutable(gameDir) {
 // A committed installation restores from its permanent originals, not the
 // short-lived rollback snapshots. Bind both to the same handoff.
 async function handoff(gameDir, state) {
+  const rust = physical(gameDir);
+  if (rust?.journalHandoff) {
+    try { return JSON.parse(await rust.journalHandoff(path.resolve(gameDir), JSON.stringify(state))); }
+    catch (cause) { translate(cause, pendingPath(gameDir)); }
+  }
   const file = safePath(gameDir, manifestRel);
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) throw incomplete(null, '当前部署清单缺失。');
   const manifestSha256 = await digest(file);
@@ -141,6 +152,12 @@ async function checkHandoff(gameDir, state, options) {
 }
 
 async function preserveChanges(gameDir, state, files = state.files) {
+  const rust = physical(gameDir);
+  if (rust?.journalPreserve) {
+    try { await rust.journalPreserve(path.resolve(gameDir), JSON.stringify({...state, files})); }
+    catch (cause) { translate(cause, pendingPath(gameDir)); }
+    return;
+  }
   const external = state.phase === 'external-commit';
   for (const item of files) {
     const target = safePath(gameDir, item.rel);
@@ -519,6 +536,13 @@ async function stageRestoreCheckpoint(gameDir, state, verifiedOriginals) {
 
 async function markRestoreCheckpointCommitted(gameDir, checkpoint, { retiredArchive = null, detachPending = false, detachManifestSha256 = null, removed = [], shared = [] } = {}) {
   if (!checkpoint) return null;
+  const rust = physical(gameDir);
+  if (rust?.commitCheckpoint) {
+    // Some owners return their validated descriptor as the truthy detach flag.
+    const details = {retiredArchive, detachPending:!!detachPending, detachManifestSha256, removed, shared};
+    try { return JSON.parse(await rust.commitCheckpoint(path.resolve(gameDir), JSON.stringify(checkpoint), JSON.stringify(details))); }
+    catch (cause) { translate(cause, checkpointPath(gameDir)); }
+  }
   const dedupeRels = list => {
     const seen = new Set();
     const out = [];
@@ -626,6 +650,11 @@ async function verifyCommittedCheckpoint(gameDir, checkpoint) {
 }
 
 async function verifyRestoreCheckpoint(gameDir) {
+  const rust = physical(gameDir);
+  if (rust?.verifyCheckpoint) {
+    try { return JSON.parse(await rust.verifyCheckpoint(path.resolve(gameDir))); }
+    catch (cause) { translate(cause, checkpointPath(gameDir)); }
+  }
   const checkpoint = readRestoreCheckpoint(gameDir);
   if (!checkpoint) return null;
   if (checkpoint.phase === 'committed') {
@@ -672,6 +701,12 @@ async function clearRestoreCheckpoint(gameDir, checkpoint) {
   if (!activeCheckpoint) return;
   const file = safePath(gameDir, checkpointRel);
   if (fs.existsSync(file)) await fs.promises.unlink(file);
+  const rust = physical(gameDir);
+  if (rust?.removeCheckpointCopies) {
+    try { await rust.removeCheckpointCopies(path.resolve(gameDir), JSON.stringify(activeCheckpoint)); }
+    catch (cause) { translate(cause, file); }
+    return;
+  }
   const recoveryRoot = safePath(gameDir, path.join(backup, 'recovery-copies'));
   const copyRoot = safePath(gameDir, path.join(backup, 'recovery-copies', activeCheckpoint.id));
   assertInsideDir(recoveryRoot, copyRoot);

@@ -52,6 +52,23 @@ function transferSize(p) {
 }
 
 function requiredPacks({kind, config = {}, route, mfgRoute, target, scan = {}, customModel = false, modelDownload, reuseSr = false, reuseProxy = false} = {}) {
+  const {engine}=require('./native-engine');
+  if (engine && process.platform==='win32') {
+    const validatedBuild = kind!=='restore' && (route==='sm86' || route==='sm86-delta')
+      ? require('./sm86-builds').sm86Pack(route,config.graphics?.buildId,config.userDataDir).id : undefined;
+    // Do not serialize logs, manifests, credentials or full scan results here.
+    const chosen=target || scan.chosen;
+    const {gpuName,nvidiaPresent,runtimeStack,hardwareProfile,backend,neuralMode,mfgMode,encorePackageId,mfgPackageId}=config;
+    const {intelPackageId,mfgPackageId:graphicsMfg,upgradeHost,nativeRuntimes,neural}=config.graphics || {};
+    const {runtimeFiles,upscaling,neuralMode:encoreNr,mfgMode:encoreMfg}=config.encore || {};
+    return engine.requiredPacks(JSON.stringify({kind,route,mfgRoute,customModel:!!customModel,modelDownload:!!modelDownload,
+      reuseSr:!!reuseSr,reuseProxy:!!reuseProxy,validatedBuild,
+      config:{gpuName,nvidiaPresent,runtimeStack,hardwareProfile,backend,neuralMode,mfgMode,encorePackageId,mfgPackageId,
+        graphics:{intelPackageId,mfgPackageId:graphicsMfg,upgradeHost,nativeRuntimes,neural},
+        encore:{runtimeFiles,upscaling,neuralMode:encoreNr,mfgMode:encoreMfg}},
+      target:chosen && {api:chosen.api,apiLabel:chosen.apiLabel,bitness:chosen.bitness},
+      scan:{install:!!scan.install,streamlineFiles:scan.streamlineFiles?.map(({name,bitness,featureMismatch})=>({name,bitness,featureMismatch}))}}));
+  }
   if (kind === 'restore' || route === 'optifg') return [];
   if (kind === 'optiscaler-acceleration' && route === 'optiscaler') return [require('./optiscaler-acceleration').packId];
   if (route === 'mfg-scene-feed') {

@@ -291,3 +291,19 @@ module.exports = {
   configurePreset, configureFeed, configureDgVoodoo, presetPath, readText,
   configureSearchPath, configureConsumer
 };
+
+const {engine,physical}=require('./native-engine');
+if (engine && process.platform==='win32') {
+  const call=(method,args)=>JSON.parse(engine.feederConfig(method,JSON.stringify(args)));
+  for (const method of ['getIni','setEarlyAddon','enableAddons','configureGameReShade','configureHostReShade',
+    'configurePreset','configureFeed','configureDgVoodoo','presetPath','configureSearchPath','configureConsumer']) {
+    module.exports[method]=(...args)=>call(method,args);
+  }
+  module.exports.setIni=(text,section,key,value)=>call('setIni',[text,section,key,String(value)]);
+  module.exports.editIniField=(text,section,key,value,created=[])=>{
+    const result=call('editIniField',[text,section,key,value===null ? null : String(value),created]);
+    if (result.created.length>created.length) created.push(section);
+    return result.text;
+  };
+  module.exports.readText=file=>physical(file) ? call('readText',[file]) : readText(file);
+}

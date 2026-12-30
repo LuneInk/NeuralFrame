@@ -178,8 +178,8 @@ const { canWrite } = require('./target-preflight');
 async function copyToVacant(gameDir, src, dest) {
   await fs.promises.mkdir(path.dirname(dest), { recursive: true });
   await assertFileState(gameDir, dest, null);
-  await journal.guardedWrite(gameDir, dest, () => fs.promises.copyFile(src, dest, fs.constants.COPYFILE_EXCL), true);
-  await fs.promises.chmod(dest, 0o666).catch(() => {});
+  await journal.guardedWrite(gameDir, dest, () => replaceFile.copyExclusive(src, dest), true);
+  await replaceFile.makeWritable(dest).catch(() => {});
 }
 
 async function copyOver(src, dest) {
@@ -384,9 +384,7 @@ async function writeTracked(manifest, gameDir, dest, text, meta = {}) {
   if (meta.expectedBefore !== undefined) {
     await assertFileState(gameDir, dest, meta.expectedBefore);
     const exclusive = meta.expectedBefore === null;
-    await journal.guardedWrite(gameDir, dest, () => exclusive
-      ? fs.promises.writeFile(dest, text, { flag: 'wx' })
-      : replaceFile.writeText(dest, text), exclusive);
+    await journal.guardedWrite(gameDir, dest, () => replaceFile.writeText(dest, text, exclusive), exclusive);
   } else await replaceFile.writeText(dest, text);
   return rel;
 }

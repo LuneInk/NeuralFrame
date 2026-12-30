@@ -1,0 +1,22 @@
+[package]
+name = "neuralframe-bindings"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+anyhow.workspace = true
+neuralframe-engine.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = ["rt", "sync", "time", "net"] }
+napi = { version = "3", default-features = false, features = ["napi8"] }
+napi-derive = "3"
+
+[build-dependencies]
+napi-build = "2"

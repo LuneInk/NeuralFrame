@@ -5,9 +5,9 @@ const net = require('node:net');
 const crypto = require('node:crypto');
 const protocol = require('./overlay-protocol');
 const preferences=require('./overlay-preferences');
-const { ipcMain } = require('electron');
 
-module.exports = async function startOverlayBridge({ BrowserWindow, userData, legacyProfile, language = () => 'zh', safeGraphics = false, idleTakeoverMs = 5000, devUI = false, platform = process.platform }) {
+module.exports = async function startOverlayBridge({ BrowserWindow, surface, userData, legacyProfile, language = () => 'zh', safeGraphics = false, idleTakeoverMs = 5000, devUI = false, platform = process.platform }) {
+  const ipcMain = surface || require('electron').ipcMain;
   const token = crypto.randomBytes(16).toString('hex');
   const endpoint = path.join(userData, 'overlay-bridge.endpoint');
   // The add-on composes the same name from LAB_OVERLAY_PROFILE (see
@@ -40,7 +40,7 @@ module.exports = async function startOverlayBridge({ BrowserWindow, userData, le
     try { fs.renameSync(temp, file); } finally { fs.rmSync(temp, {force:true}); }
   }
   let runtimeStatus = null, session = 0, commandTime = 0, commandCount = 0;
-  const win = new BrowserWindow({ show: false, width: protocol.WIDTH, height: 900, transparent: true, frame: false,
+  const win = surface || new BrowserWindow({ show: false, width: protocol.WIDTH, height: 900, transparent: true, frame: false,
     webPreferences: { preload: path.join(__dirname, '../overlay-preload.js'), offscreen: true, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false } });
   const safeGraphicsEnabled = typeof safeGraphics === 'function' ? safeGraphics : () => Boolean(safeGraphics);
   const preferenceChanged = (dir, value) => {
@@ -73,18 +73,19 @@ module.exports = async function startOverlayBridge({ BrowserWindow, userData, le
     // The compact panel can collapse to its 52px title bar plus two borders.
     if (closed || event.sender !== win.webContents || !Number.isInteger(height) || height < 54 || height > protocol.MAX_HEIGHT) return;
     panelHeight = height;
+    if (surface) return surface.resize(height);
     win.setContentSize(protocol.WIDTH, height);
     win.webContents.enableDeviceEmulation({ screenPosition: 'desktop', screenSize: { width: protocol.WIDTH, height }, deviceScaleFactor: 1, viewSize: { width: protocol.WIDTH, height }, viewPosition: { x: 0, y: 0 }, scale: 1 });
     win.webContents.invalidate();
   };
   ipcMain.on('lab-overlay-resize', resize);
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  if (!surface) win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   const panelFile = path.join(__dirname, devUI ? '../dist/dev-ui' : 'ui-dist', 'overlay-panel.html');
   const panelUrl = require('node:url').pathToFileURL(panelFile).href;
   win.webContents.on('will-navigate', (event, url) => {
     if (!devUI || url !== panelUrl) event.preventDefault();
   });
-  win.webContents.setFrameRate(30);
+  if (!surface) win.webContents.setFrameRate(30);
   function sendLatest() {
     if (!client || client.destroyed || client.inFlight || !latest) return;
     client.inFlight = true;
@@ -96,6 +97,7 @@ module.exports = async function startOverlayBridge({ BrowserWindow, userData, le
     runtimeStatus = null;
     latest = null;
     commandCount = 0;
+    surface?.disconnect();
     if (!closed && !win.isDestroyed()) {
       win.webContents.sendInputEvent({ type: 'mouseUp', x: -1, y: -1, button: 'left', clickCount: 1 });
       win.webContents.send('lab-overlay-status', null);
@@ -107,7 +109,12 @@ module.exports = async function startOverlayBridge({ BrowserWindow, userData, le
   // those frames used to be dropped by the size check, so nothing ever
   // reached the game and the add-on waited for a design that never arrived -
   // on any scaled display, which is most of them.
-  win.webContents.on('paint', (_event, _dirty, image) => {
+  if (surface) surface.on('frame', encode => {
+    if (!ready || closed || !client) return;
+    latest = encode(++sequence);
+    sendLatest();
+  });
+  else win.webContents.on('paint', (_event, _dirty, image) => {
     if (!ready || closed) return;
     const painted = image.getSize();
     if (!painted.width || !painted.height) return;
@@ -149,17 +156,19 @@ module.exports = async function startOverlayBridge({ BrowserWindow, userData, le
       win.webContents.send('lab-overlay-status', runtimeStatus && {...runtimeStatus,session});
     }
   });
-  await win.loadFile(panelFile);
+  if (!surface) await win.loadFile(panelFile);
   assertOpen();
   refreshPreferences();
   preferences.events.on('change',preferenceChanged);
-  const height = Math.ceil(await win.webContents.executeJavaScript(`document.querySelector('#panel').getBoundingClientRect().height`));
-  assertOpen();
-  if (!Number.isInteger(height) || height < 1 || height > protocol.MAX_HEIGHT) throw Error('Overlay panel height exceeds its bounded surface');
-  panelHeight = height;
-  win.setContentSize(protocol.WIDTH, height);
-  // Fixed CSS pixels regardless of desktop DPI. No scaling/reflow in the native UI.
-  win.webContents.enableDeviceEmulation({ screenPosition: 'desktop', screenSize: { width: protocol.WIDTH, height }, deviceScaleFactor: 1, viewSize: { width: protocol.WIDTH, height }, viewPosition: { x: 0, y: 0 }, scale: 1 });
+  if (!surface) {
+    const height = Math.ceil(await win.webContents.executeJavaScript(`document.querySelector('#panel').getBoundingClientRect().height`));
+    assertOpen();
+    if (!Number.isInteger(height) || height < 1 || height > protocol.MAX_HEIGHT) throw Error('Overlay panel height exceeds its bounded surface');
+    panelHeight = height;
+    win.setContentSize(protocol.WIDTH, height);
+    // Fixed CSS pixels regardless of desktop DPI. No scaling/reflow in the native UI.
+    win.webContents.enableDeviceEmulation({ screenPosition: 'desktop', screenSize: { width: protocol.WIDTH, height }, deviceScaleFactor: 1, viewSize: { width: protocol.WIDTH, height }, viewPosition: { x: 0, y: 0 }, scale: 1 });
+  }
   ready = true;
   win.webContents.invalidate();
   const acceptClient = socket => {
@@ -176,6 +185,7 @@ module.exports = async function startOverlayBridge({ BrowserWindow, userData, le
     }
     client = socket;
     session++;
+    surface?.connect();
     socket.lastSeen = Date.now();
     let pending = Buffer.alloc(0), lastInput = Date.now(), count = 0, mouseDown = false;
     socket.on('error', () => {});

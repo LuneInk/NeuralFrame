@@ -142,8 +142,9 @@ for (const failure of [false, true]) test(`obsolete Feeder wrappers and effects 
   fs.writeFileSync(path.join(lumenite,'Shaders/lumenite_Kernel.fx'),'fixture kernel');
   f.config.source.feeder.lumeniteRoot = lumenite;
   if (failure) {
-    const copy = fs.promises.copyFile;
-    t.mock.method(fs.promises,'copyFile',async (src,dest,...options)=>{
+    const replacement = require('../src/core/replace-file');
+    const copy = replacement.copyFile;
+    t.mock.method(replacement,'copyFile',async (src,dest,...options)=>{
       if (dest === path.join(f.game,'host64/nvngx_dlssnr.dll')) throw Object.assign(Error('later deployment failed'),{code:'EBUSY'});
       return copy(src,dest,...options);
     });

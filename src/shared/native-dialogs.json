@@ -1,0 +1,42 @@
+{
+  "zh": {
+    "antiCheatWarningTitle": "警告：检测到反作弊",
+    "antiCheatWarning": "此游戏似乎使用反作弊。ReShade、Feeder 或 OptiScaler 可能导致崩溃、无法启动或封号。安装由您选择；继续前须明确接受风险。程序不会禁用或绕过反作弊。",
+    "antiCheatContinue": "理解风险，仍要安装",
+    "optiConfirm": "为此游戏安装可选的 OptiScaler DLSS-NR？",
+    "installOpti": "安装 OptiScaler DLSS-NR",
+    "cancel": "取消",
+    "errOptiHardware": "需要 RTX 50 及 NVIDIA 驱动 616.56 或更新版。",
+    "optiCardOld": "不是 Blackwell 显卡（{0}）。随附的神经渲染模型是 NVIDIA 官方的，只在 Blackwell 上运行；上游说明较旧架构需要经过修改的 nvngx_dlssnr.dll，由你自行放到游戏旁边。已存在的文件绝不会被覆盖。可以照样安装试试，或改用 ReShade / Feeder 路线。",
+    "optiDriverOld": "NVIDIA 驱动低于 616.56。神经渲染模型文件随本程序一起提供，因此 OptiScaler 通常仍可运行。仅当模型在游戏中无法初始化时才需更新驱动。",
+    "optiHint": "可选功能：需要 RTX 50、驱动 616.56+ 及启用原生 DLSS 的 64 位游戏。反作弊需确认风险。首次下载约 130 MB；不保证兼容。",
+    "optiBridgeHint": "DX11/Vulkan 使用 DX12 桥接与 FSR 输出，而非原生 DLSS 输出。自动配置；游戏中仍须选择 DLSS。",
+    "backendHint": "按游戏选择；关闭游戏并点击应用／安装后才更改。各后端设置分别保留。",
+    "runtimeRequiredHint": "请安装或修复 Microsoft 官方 Visual C++ 运行库。32 位游戏需要 x86 和 x64。",
+    "errJobBusy": "正在安装或还原，请等待。",
+    "errGameRunning": "安装、切换或还原前，请关闭游戏及辅助进程。",
+    "errProcessCheck": "无法确认游戏已关闭。请重启程序再试；尚未开始安装。",
+    "errBackendRecovery": "操作中断。关闭游戏并还原原始文件，保留备份。",
+    "errBackupInvalid": "备份无效或不完整，还原未完成。保留 _DLSS5_Backup，查看日志中的缺失文件；原件丢失时用启动器修复。不会删除未知文件。"
+  },
+  "en": {
+    "antiCheatWarningTitle": "Warning: anti-cheat detected",
+    "antiCheatWarning": "This game appears to use anti-cheat. ReShade, Feeder or OptiScaler may cause crashes, prevent launch, or result in an account ban. Installation is optional: click Install and explicitly accept the risks to continue. Anti-cheat will not be disabled or bypassed.",
+    "antiCheatContinue": "I understand the risks — Install anyway",
+    "optiConfirm": "Install the optional OptiScaler DLSS-NR backend for this game?",
+    "installOpti": "Install OptiScaler DLSS-NR",
+    "cancel": "Cancel",
+    "errOptiHardware": "This OptiScaler DLSS-NR build requires an RTX 50 series GPU and NVIDIA driver 616.56 or newer.",
+    "optiCardOld": "Not a Blackwell card ({0}). The neural-rendering model that ships here is NVIDIA’s own, which runs on Blackwell; upstream says an older architecture needs a modded nvngx_dlssnr.dll, supplied by you and placed beside the game. An existing one is never overwritten. Install anyway and see - or use the ReShade or Feeder route instead.",
+    "optiDriverOld": "NVIDIA driver older than 616.56. This app supplies the neural-rendering model file itself, so OptiScaler normally still runs on an older driver - which matters because 616.x is reported to break RenoDX, and people roll back deliberately. If the model does not initialise in game, update the driver.",
+    "optiHint": "Optional OptiScaler DLSS-NR. Needs a 64-bit game with native DLSS enabled. The bundled neural model runs on Blackwell (RTX 50 series or RTX PRO Blackwell); an older card needs a modded nvngx_dlssnr.dll you supply. NVIDIA driver 616.56+ is recommended, not required. Anti-cheat games show a risk warning and require confirmation. Downloads ~130 MB on first use. Game compatibility is not guaranteed.",
+    "optiBridgeHint": "DX11 / Vulkan: Neural Rendering uses the DX12 bridge with FSR output, not native DLSS output. The bridge is configured automatically; keep DLSS selected in the game to provide inputs.",
+    "backendHint": "Optional per-game backend. Changes apply only when you click Apply / Install with the game closed. Each backend keeps its own settings.",
+    "runtimeRequiredHint": "Install or repair the official Microsoft Visual C++ runtime, then retry. 32-bit games need both x86 and x64.",
+    "errJobBusy": "Another installation or restore is in progress. Wait for it to finish.",
+    "errGameRunning": "Close the game and its helper processes before installing, switching or restoring.",
+    "errProcessCheck": "Could not verify that the game is closed. Restart the app and retry; no installation was started.",
+    "errBackendRecovery": "An interrupted switch needs recovery. Close the game, then click Restore originals. Keep the backup folder intact.",
+    "errBackupInvalid": "The original backup is incomplete or invalid. No full restore was performed. Keep _DLSS5_Backup intact; check the missing file in the log and repair the game with its launcher if the original is lost. The app will not delete unknown game/mod files."
+  }
+}

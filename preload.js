@@ -1,5 +1,5 @@
 'use strict';
-const { contextBridge, ipcRenderer, webUtils } = require('electron');
+function exposeNeuralFrame({contextBridge, ipcRenderer, webUtils}) {
 
 function subscribe(channel, callback) {
   const listener = (_event, value) => callback(value);
@@ -143,3 +143,6 @@ contextBridge.exposeInMainWorld('lab', {
   enhancedStatus: (dir, profileId, priority) => ipcRenderer.invoke('enhanced-status', dir, profileId, priority),
   enhancedApply: (dir, config, token) => ipcRenderer.invoke('enhanced-apply', dir, config, token)
 });
+}
+
+if (typeof require === 'function') exposeNeuralFrame(require('electron'));

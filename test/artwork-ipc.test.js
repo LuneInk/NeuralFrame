@@ -62,6 +62,7 @@ function load(root, artwork, options = {}) {
   const main = path.resolve(__dirname, '../main.js');
   const realRequire = createRequire(main), handlers = new Map();
   const electron = {
+    ...(options.native ? {native:true, matchesArtwork:require('../src/native/artwork.cjs').matchesArtwork} : {}),
     app:{ setAppUserModelId() {}, whenReady:() => ({ then() {} }), on() {}, getPath:() => root },
     ipcMain:{ handle:(name, callback) => handlers.set(name, callback) }, shell:{}, dialog:options.dialog
   };
@@ -323,6 +324,28 @@ test('a reported old bad URL cannot invalidate a successfully repaired image', a
   assert.notEqual(fixed.cover,oldUrl); assert.equal(downloads,1);
   const stale = await call('art-fetch',f.game,'Game',101,'cover',{invalidUrl:oldUrl});
   assert.equal(stale.cover,fixed.cover); assert.equal(downloads,1);
+});
+
+test('native artwork repairs only the exact version and never registers file-like game names',async t=>{
+  const f = fixture(t), old = saveImage(path.join(f.root,'art','original.png'));
+  const source = pathToFileURL(old).href + '?v=1';
+  seedCache(f,{rules:RULES,sourceIdentity:'steam:101',appid:101,cover:source,fetchedAt:NOW});
+  const {present} = require('../src/native/artwork.cjs');
+  const frames = [];
+  const name = pathToFileURL(path.join(f.root,'other.png')).href;
+  const card = present('library',{name,poster:{url:source,tall:true}},frame=>frames.push(frame));
+  assert.equal(card.name,name);
+  assert.equal(frames.length,1);
+  assert.deepEqual(frames[0].entries.map(([,file])=>file),[old]);
+  let downloads = 0;
+  const call = load(f.root,{look:async(name,id)=>hit(id),download:async(url,dest)=>{downloads++;return saveImage(dest,'repaired');}},{native:true});
+  const fetch = invalidUrl=>call('art-fetch',f.game,'Game',101,'cover',{invalidUrl});
+  assert.equal((await fetch(card.poster.url+'x')).cover,source);
+  assert.equal(downloads,0);
+  const fixed = await fetch(card.poster.url);
+  assert.notEqual(fixed.cover,source);
+  assert.equal((await fetch(card.poster.url)).cover,fixed.cover);
+  assert.equal(downloads,1);
 });
 
 test('cover IPC deduplicates concurrent requests without waiting for hero or store details', async t => {

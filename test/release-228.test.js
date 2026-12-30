@@ -225,7 +225,12 @@ test('an emulator may take the multipass route, and is still recommended the Fee
 test('a safe graphics mode for windows that flicker (#365)', () => {
   const main = read('main.js');
   const beforeReady = main.slice(0, main.indexOf('app.whenReady()'));
-  assert.match(beforeReady, /safeGraphicsAtStartup = loadState\(\)\.safeGraphics === true;\s*if \(safeGraphicsAtStartup\) app\.disableHardwareAcceleration\(\);/);
+  assert.match(beforeReady, /safeGraphicsAtStartup = loadState\(\)\.safeGraphics === true;\s*if \(safeGraphicsAtStartup && !desktop\.native\) app\.disableHardwareAcceleration\(\);/);
+  const desktop = read('src-tauri', 'src', 'desktop.rs');
+  const panel = read('src-tauri', 'src', 'panel.rs');
+  assert.match(desktop, /safe_graphics: state\["safeGraphics"\] == true/);
+  assert.match(desktop, /if state\["safeGraphics"\] == true \{\s*builder = builder\.additional_browser_args\("--disable-gpu"\);\s*\}\s*let window = builder\.build\(\)/);
+  assert.match(panel, /if safe_graphics \{\s*builder = builder\.additional_browser_args\("--disable-gpu"\);\s*\}\s*let view = builder\.build\(\)/);
   assert.match(main, /safeGraphics: safeGraphicsAtStartup/);
   assert.match(main, /ipcMain\.handle\('set-safe-graphics'/);
   assert.match(main, /safeGraphics: state\.safeGraphics === true/);

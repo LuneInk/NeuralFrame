@@ -1,0 +1,183 @@
+{
+  "mfg": {
+    "repo": "mavismmg/MFGAdaUnlock-RenoDx",
+    "asset": {
+      "pattern": "^renodx-mfgunlock\\.addon64$",
+      "flags": "i"
+    }
+  },
+  "smartergamers-nr": {
+    "repo": "SmarterGamers/SmarterGamers-DLSS5-Swapper",
+    "asset": {
+      "pattern": "^nvngx_dlssnr(?:\\.dll|(?:_[\\w.-]+)?\\.zip)$",
+      "flags": "i"
+    }
+  },
+  "universal": {
+    "repo": "dashdogy/MFG-Unlocker",
+    "asset": {
+      "pattern": "^(?:MFGUnlocker|RTXMFG)-.+\\.zip$",
+      "flags": "i"
+    }
+  },
+  "encore": {
+    "repo": "SilyNoMeta/rtx-encore",
+    "asset": {
+      "pattern": "^RTX-Encore-v\\d+\\.\\d+\\.\\d+\\.zip$",
+      "flags": "i"
+    }
+  },
+  "renodx": {
+    "repo": "RankFTW/rhi-repo",
+    "asset": {
+      "pattern": "^renodx-dlss5_[\\w.-]+\\.zip$",
+      "flags": "i"
+    }
+  },
+  "multipass": {
+    "repo": "RankFTW/rhi-repo",
+    "asset": {
+      "pattern": "^renodx-dlss_SF_[\\w.-]+\\.zip$",
+      "flags": "i"
+    }
+  },
+  "rhi-nr": {
+    "repo": "RankFTW/rhi-repo",
+    "asset": {
+      "pattern": "^nvngx_dlssnr_[\\w.-]+\\.zip$",
+      "flags": "i"
+    }
+  },
+  "rhi-sr": {
+    "repo": "RankFTW/rhi-repo",
+    "asset": {
+      "pattern": "^nvngx_dlss_[\\w.-]+\\.zip$",
+      "flags": "i"
+    }
+  },
+  "rhi-fg": {
+    "repo": "RankFTW/rhi-repo",
+    "asset": {
+      "pattern": "^nvngx_dlssg_[\\w.-]+\\.zip$",
+      "flags": "i"
+    }
+  },
+  "rhi-rr": {
+    "repo": "RankFTW/rhi-repo",
+    "asset": {
+      "pattern": "^nvngx_dlssd_(\\d+(?:\\.\\d+){1,3})\\.zip$",
+      "flags": "i"
+    }
+  },
+  "rhi-streamline": {
+    "repo": "RankFTW/rhi-repo",
+    "asset": {
+      "pattern": "^streamline_(\\d+(?:\\.\\d+){2,3}(?:-v\\d+)?)\\.zip$",
+      "flags": "i"
+    },
+    "keepArchive": true
+  },
+  "reshade": {
+    "repo": "crosire/reshade",
+    "versionTag": {
+      "pattern": "^v(\\d+\\.\\d+\\.\\d+)$",
+      "flags": ""
+    }
+  },
+  "feeder": {
+    "repo": "jlrouzies-fr/DLSS5-Feeder",
+    "asset": {
+      "pattern": "^DLSS5-Feeder-[\\w.-]+\\.zip$",
+      "flags": "i"
+    }
+  },
+  "optiscaler": {
+    "repo": "Dagherbou/OptiScaler_DLSSNR",
+    "asset": {
+      "pattern": "^OptiScaler.*\\.zip$",
+      "flags": "i"
+    },
+    "includePrerelease": true
+  },
+  "shyvortex-presr": {
+    "repo": "ShyVortex/OptiScaler-NR-PreSR-MFG",
+    "asset": {
+      "pattern": "^OptiScaler-NR-v(\\d+\\.\\d+\\.\\d+)\\.zip$",
+      "flags": "i"
+    },
+    "keepArchive": true,
+    "versionedTag": true
+  },
+  "feeder-presr": {
+    "repo": "jlrouzies-fr/OptiScaler-DLSSNR-PreSR-Multipass",
+    "asset": {
+      "pattern": "^OptiScaler-NR-v(\\d+\\.\\d+\\.\\d+)\\.zip$",
+      "flags": "i"
+    },
+    "keepArchive": true,
+    "versionedTag": true
+  },
+  "anr": {
+    "repo": "apex-compute/ANR",
+    "asset": {
+      "pattern": "^anr-fg-V\\.B\\d+-full\\.zip$",
+      "flags": "i"
+    },
+    "keepArchive": true
+  },
+  "anr-addon": {
+    "repo": "apex-compute/ANR",
+    "asset": {
+      "pattern": "^anr-fg-V\\.B\\d+-addon\\.zip$",
+      "flags": "i"
+    },
+    "keepArchive": true
+  },
+  "intel-xefg": {
+    "repo": "intel/xess",
+    "asset": {
+      "pattern": "^XeSS_SDK[_-](?:[2-9]|[1-9]\\d+)\\.\\d+\\.\\d+\\.zip$",
+      "flags": "i"
+    }
+  },
+  "sm86": {
+    "repo": "sdli1995/dlssg_for_sm86",
+    "asset": {
+      "pattern": "^dlssg-release-(\\d+\\.\\d+\\.\\d+(?:-bugfix(?:[1-9]\\d{0,3})?)?)-x64\\.zip$",
+      "flags": "i"
+    },
+    "keepArchive": true,
+    "includePrerelease": true,
+    "recordTag": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "flags": ""
+    }
+  },
+  "optiscaler-presr": {
+    "repo": "pandaligx/RTX-FG-Manager",
+    "releaseTag": "payloads",
+    "asset": {
+      "pattern": "^optiscaler-nr-(\\d+\\.\\d+\\.\\d+)-base-[a-f\\d]+\\.zip$",
+      "flags": "i"
+    },
+    "keepArchive": true
+  },
+  "sm86-complete": {
+    "repo": "pandaligx/RTX-FG-Manager",
+    "releaseTag": "payloads",
+    "asset": {
+      "pattern": "^dlssg-(\\d+\\.\\d+\\.\\d+(?:-bugfix(?:[1-9]\\d{0,3})?)?)-complete-[a-f\\d]+\\.zip$",
+      "flags": "i"
+    },
+    "keepArchive": true
+  },
+  "sm86-delta": {
+    "repo": "pandaligx/RTX-FG-Manager",
+    "releaseTag": "payloads",
+    "asset": {
+      "pattern": "^rtxfg-(\\d+\\.\\d+\\.\\d+)-dx12-vulkan(?:-r(\\d+))?(?:-hf(\\d+))?-complete-[a-f\\d]+\\.zip$",
+      "flags": "i"
+    },
+    "keepArchive": true
+  }
+}

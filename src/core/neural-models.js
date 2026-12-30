@@ -6,13 +6,23 @@
 const fs = require('./preview-fs').fs;
 const path = require('path');
 const { resolvePayloadDir } = require('./payload-root');
-const { RANKFTW_NR_SFV2, RANKFTW_NR_310916 } = require('./component-definitions');
 const crypto = require('crypto');
 const pe = require('./pe');
 const journal = require('./file-journal');
 const replaceFile = require('./replace-file');
 const apply = require('./apply');
 const { scanGame } = require('./scan');
+const policy = require('./native-hardware');
+const enhanced = require('./native-enhanced');
+const {engine, physical} = require('./native-engine');
+
+function nativeModel(operation, data) {
+  const result = JSON.parse(engine.neuralModel(operation, JSON.stringify(data)));
+  if (result.ok) return result.value;
+  const error = Object.assign(new Error(result.message), {code:result.code});
+  if (result.details) error.details = result.details;
+  throw error;
+}
 
 // CUDA Fatbin 魔数头：0xBA55ED50 (小端序字节序列: 50 ED 55 BA 01 00 10 00)
 const FATBIN_MAGIC = Buffer.from([0x50, 0xED, 0x55, 0xBA, 0x01, 0x00, 0x10, 0x00]);
@@ -22,66 +32,13 @@ const binaryInspectionCache = new Map();
 const binaryContentCache = new Map();
 
 // 三大硬件专属优化档位定义（笔记本 40 系保持原版黄金参数不动；新增 40 系桌面卡与 50 系桌面卡专属通道）
-const HARDWARE_PROFILES = Object.freeze({
-  rtx40_laptop: Object.freeze({
-    id: 'rtx40_laptop',
-    label: '💻 笔记本 40 系列 (默认黄金档)',
-    shortLabel: '笔记本 40 系列',
-    gpuSeries: 'RTX 40 Laptop',
-    sm: '89',
-    ngxArch: '0x190',
-    vramBudgetMB: 8188,
-    targetResolution: '1920x1080',
-    nrResolutionScale: 0.75,
-    nrHookPoint: 0,
-    nrPasses: 1,
-    nrMaxWorksets: 4,
-    mfgStrategy: 'ada_laptop_safe',
-    mfgLabel: '笔记本 40 系动态多帧生成黄金档 (Dynamic MFG + 原生输入模式 + Early DllMain)',
-    nrLabel: '超分后 (NRHookPoint=0) + 75% 显存安全分辨率 (NRResolutionScale=0.75) + 边缘感知上采样 (Auto)',
-    description: '专为 8GB 显存笔记本 RTX 40 系列调优：兼顾杀手3 (1工作集) 与 007/赛博朋克2077 (4工作集) 显存安全，杜绝 97% 显存溢出降速与过曝锐化。'
-  }),
-  rtx40_desktop: Object.freeze({
-    id: 'rtx40_desktop',
-    label: '🖥️ 40 系桌面卡 (满血画质 + 桌面低延迟补帧)',
-    shortLabel: '40 系桌面卡',
-    gpuSeries: 'RTX 40 Desktop',
-    sm: '89',
-    ngxArch: '0x190',
-    vramBudgetMB: 16384,
-    targetResolution: '2560x1440',
-    nrResolutionScale: 1,
-    nrHookPoint: 0,
-    nrPasses: 1,
-    nrMaxWorksets: 8,
-    mfgStrategy: 'ada_desktop_ultra',
-    mfgLabel: '40 系桌面卡高锐度低延迟补帧 (Dynamic MFG + V3 锐化 + Early DllMain 注入)',
-    nrLabel: '100% Post-SR 满血全分辨率推理 (NRResolutionScale=1) + 8 工作集防卡顿缓冲 (40系桌面满血档)',
-    description: '专为 RTX 4060Ti / 4070S / 4070Ti / 4080 / 4090D 台式机调优：启用 100% 完整分辨率、8 工作集大显存缓冲与桌面低延迟高锐度 MFG 补帧。'
-  }),
-  rtx50_desktop: Object.freeze({
-    id: 'rtx50_desktop',
-    label: '🚀 RTX 50 系列 (原生多帧生成控制)',
-    shortLabel: 'RTX 50 系列',
-    gpuSeries: 'RTX 50',
-    sm: '120',
-    ngxArch: '0x1B0',
-    vramBudgetMB: 16384,
-    targetResolution: '3840x2160',
-    nrResolutionScale: 1,
-    nrHookPoint: 0,
-    nrPasses: 1,
-    nrMaxWorksets: 8,
-    mfgStrategy: 'blackwell_native',
-    mfgLabel: 'RTX 50 原生多帧生成控制，无需解锁；实际倍率以游戏与运行库为准。',
-    nrLabel: '100% 工作分辨率与 8 个工作集；模型需包含 sm_120，低显存设备可调整参数。',
-    description: 'Blackwell 参考参数，不代表游戏已兼容或运行生效。RTX 50 原生支持多帧生成，应用时按实际显卡关闭 Ada 专用修补，保留倍率与动态模式控制。'
-  })
-});
+const HARDWARE_PROFILES = Object.freeze(require('./hardware-profiles.json'));
+for (const profile of Object.values(HARDWARE_PROFILES)) Object.freeze(profile);
 
 // GPU 架构映射表：将显卡型号映射为 NVIDIA CUDA SM 架构编号与 NGX 硬件架构代号（兼容 Ti/S/D 连写及桌面/移动版识别）
 function detectGpuArchitecture(gpuName) {
   const name = String(gpuName || '');
+  if (policy) return policy('architecture', {name});
   const isLaptop = /\b(?:Laptop|Mobile|Max-Q|Notebook)\b/i.test(name);
 
   if (/(?:^|\b)RTX\s*50\d{2}/i.test(name) || /\bblackwell\b|\bGB20\d/i.test(name)) {
@@ -114,12 +71,17 @@ function isLegacyModel(model) {
   return ['legacy','legacy_blackwell','stock_blackwell'].includes(model?.role);
 }
 function matchesModelId(model, requestedId) {
+  if (policy) return nativeModel('matches', {model, id:requestedId});
   const id = normalizeModelId(requestedId);
   if (!id) return false;
   return id === (model.modelId || model.id) || (!!model.sha256 &&
     (id === `custom-${model.sha256.slice(0, 8)}` || id === `custom-${model.sha256.slice(0, 12)}`));
 }
 function findLocalModel(models, requestedId, expectedSha256) {
+  if (policy) {
+    const index = nativeModel('select', {models, id:requestedId, expectedSha256});
+    return index === null ? undefined : models[index];
+  }
   return models.find(model => model.availableOnDisk && matchesModelId(model, requestedId) &&
     (!expectedSha256 || model.sha256 === expectedSha256));
 }
@@ -143,155 +105,23 @@ function findGameModel(gameDir, scan, requestedId, expectedSha256, excludedPaths
   return null;
 }
 
-const MODEL_DATABASE = Object.freeze([
-  // catalogDate preserves the date listed by the Enhanced 2.3.0 catalog.
-  // It is historical catalog metadata, not a verified release date or PE field.
-  Object.freeze({
-    id: '310.8.SF-v2',
-    catalogDate: '2026-09-25',
-    name: '310.8.SF-v2 · NeuralFrame',
-    upstreamRepo: require('./runtime-catalog.json').packs.find(p=>p.id==='nr-3108').upstreams[0].name,
-    role: 'latest_compatible',
-    version: '310.8.0.0',
-    sha256: '8270b350cd82de5ce89806872cdd6b6a9249b80836b91bbeb3573470744cc206',
-    size: 165840496,
-    architectures: Object.freeze(['75', '86', '89', '120']),
-    smCounts: Object.freeze({ '75': 15, '86': 15, '89': 15, '120': 23 }),
-    bundled: true,
-    rtx40Status: 'verified',
-    rtx40Badge: '架构匹配（需游戏验证）',
-    sourceType: '随包内置 (Payload Bundled)',
-    description: '随包模型的文件版本为 310.8.0.0，包含 sm_75/86/89/120 CUDA 模块。架构匹配不代表已在当前游戏中加载或生效。'
-  }),
-  Object.freeze({
-    id: '310.8.SF-v2-rankftw',
-    name: '310.8.SF-v2 · RankFTW',
-    upstreamRepo: RANKFTW_NR_SFV2.repo,
-    catalogDate: '2026-11-11',
-    role: 'release',
-    version: '310.8.2.0',
-    sha256: RANKFTW_NR_SFV2.modelSha256,
-    size: 165830144,
-    architectures: Object.freeze(['75', '86', '89', '120']),
-    smCounts: Object.freeze({ '75': 15, '86': 15, '89': 15, '120': 23 }),
-    bundled: false,
-    downloadId: RANKFTW_NR_SFV2.id,
-    downloadSize: RANKFTW_NR_SFV2.size
-  }),
-  Object.freeze({
-    id: '310.9.16',
-    name: 'DLSS 5 NR 310.9.16.0 · RankFTW',
-    catalogDate: '2026-10-16',
-    version: '310.9.16.0',
-    role: 'release',
-    sha256: RANKFTW_NR_310916.modelSha256,
-    size: 276162560,
-    architectures: Object.freeze(['75', '86', '89', '120']),
-    smCounts: Object.freeze({ '75': 15, '86': 15, '89': 15, '120': 29 }),
-    bundled: false,
-    sourceType: RANKFTW_NR_310916.repo,
-    downloadId: RANKFTW_NR_310916.id,
-    downloadSize: RANKFTW_NR_310916.size
-  }),
-  Object.freeze({
-    id: '310.8.0-RTX40',
-    catalogDate: '2026-09-17',
-    name: 'DLSS 5 NR 310.8.0-RTX40 (Early Ada Lovelace Port)',
-    role: 'legacy',
-    version: '310.8.0.0',
-    sha256: 'd2f76227f5bfaa1ff6fa2b7137b4b7561782235c04ce979873d7c3f01173b3a6',
-    size: 165840496,
-    architectures: Object.freeze(['89', '120']),
-    smCounts: Object.freeze({ '89': 15, '120': 23 }),
-    bundled: false,
-    rtx40Status: 'experimental',
-    rtx40Badge: '实验性支持',
-    sourceType: '社区早期构建 (支持手动导入)',
-    description: '早期针对 RTX 40 (sm_89) 移植的旧版神经渲染模型，已被包含完整多架构核函数的 310.8.SF-v2 取代，可作为 Legacy Model 手动导入切换。'
-  }),
-  Object.freeze({
-    id: '310.8.SF',
-    catalogDate: '2026-09-19',
-    name: 'DLSS 5 NR 310.8.SF (ShortFuse v1 Multi-Arch)',
-    role: 'legacy',
-    version: '310.8.0.0',
-    sha256: 'fb17b72bfdd92f7b1db91097d7f9f5d787344d399c70f642ceeb0427f8c66dc9',
-    size: 165840496,
-    architectures: Object.freeze(['75', '86', '89', '120']),
-    smCounts: Object.freeze({ '75': 15, '86': 15, '89': 15, '120': 23 }),
-    bundled: false,
-    rtx40Status: 'experimental',
-    rtx40Badge: '实验性支持',
-    sourceType: '社区旧版构建 (支持手动导入)',
-    description: 'ShortFuse v1 多架构神经渲染模型，支持 sm_75/86/89/120，属于 310.8.SF-v2 的前代 Legacy 模型。'
-  }),
-  Object.freeze({
-    id: '310.8.Lecram',
-    catalogDate: '2026-09-24',
-    name: 'DLSS 5 NR 310.8.Lecram (Blackwell sm_120 Only)',
-    role: 'legacy_blackwell',
-    version: '310.8.0.0',
-    sha256: 'a9095b37ccba8447bd8d9db1b82bf7eb17c2f342ff977e0807474e538101c227',
-    size: 127702688,
-    architectures: Object.freeze(['120']),
-    smCounts: Object.freeze({ '120': 23 }),
-    bundled: false,
-    rtx40Status: 'incompatible',
-    rtx40Badge: '不兼容',
-    sourceType: '社区构建 (仅 RTX 50)',
-    description: '仅包含 sm_120 (RTX 50 Blackwell) CUDA Fatbin 核函数，在 RTX 4070 Laptop 上运行会触发 feature 18 create failed with 0xbad00001。'
-  }),
-  Object.freeze({
-    id: '310.8.0-stock',
-    catalogDate: '2026-09-10',
-    name: 'DLSS 5 NR 310.8.0 Official Stock (Blackwell sm_120 Only)',
-    role: 'stock_blackwell',
-    version: '310.8.0.0',
-    sha256: null,
-    size: 127702688,
-    architectures: Object.freeze(['120']),
-    smCounts: Object.freeze({ '120': 23 }),
-    bundled: false,
-    rtx40Status: 'incompatible',
-    rtx40Badge: '不兼容',
-    sourceType: 'NVIDIA 2026-09 首发原厂构建 (仅 RTX 50)',
-    description: 'NVIDIA 2026年9月首发原厂 FP8 神经渲染模型，仅包含 sm_120 (RTX 50 Blackwell)，不支持 RTX 40 系列。'
-  })
-]);
-
-// 可选的 NGX / Streamline / Feeder 运行时组件栈
-const RUNTIME_STACKS = Object.freeze([
-  Object.freeze({
-    id: 'baseline-310.9.1',
-    name: 'DLSS 310.9.1 + Streamline 2.13.0 + Feeder 1.17.0 (基准组件组合)',
-    dlssVersion: '310.9.1.0',
-    dlssgVersion: '310.9.1.0',
-    streamlineVersion: '2.13.0.0',
-    feederVersion: '1.17.0',
-    renodxVersion: '8.5.0-rc10',
-    status: 'verified',
-    badge: '已验证可用',
-    description: 'v2.2.9 基准验证运行时栈，配备升级版 RenoDX DLSS 5 (v8.5.0-rc10)，与内置 F8 游戏内嵌面板 (Overlay) 二进制指纹完全匹配。'
-  }),
-  Object.freeze({
-    id: 'oct2026-310.9.16',
-    name: 'DLSS 310.9.16 + Streamline 2.14.16.0 + Feeder 1.19.0 (可选组件组合)',
-    dlssVersion: '310.9.16.0',
-    dlssgVersion: '310.9.16.0',
-    streamlineVersion: '2.14.16.0',
-    feederVersion: '1.19.0',
-    renodxVersion: '8.5.0-rc10',
-    status: 'experimental',
-    badge: '实验性支持',
-    description: '此组合使用 310.9.16.0 版 NGX 运行库。神经渲染模型可在模型库中独立选择。'
-  })
-]);
+// catalogDate is historical metadata from the Enhanced catalog, not a PE release date.
+const catalog = require('./neural-catalog.json');
+const MODEL_DATABASE = Object.freeze(catalog.models);
+for (const model of MODEL_DATABASE) {
+  Object.freeze(model.architectures);
+  Object.freeze(model.smCounts);
+  Object.freeze(model);
+}
+const RUNTIME_STACKS = Object.freeze(catalog.runtimeStacks);
+for (const stack of RUNTIME_STACKS) Object.freeze(stack);
 
 // 扫描二进制缓冲区中的 CUDA Fatbin (0xBA55ED50) 容器，提取内嵌的 SM 架构与核函数计数
 function scanBufferArchitectures(buf) {
   if (!Buffer.isBuffer(buf) || buf.length < 64) {
     return { architectures: [], smCounts: {}, containerCount: 0 };
   }
+  if (policy) return JSON.parse(engine.inspectNeuralBuffer(buf, '', true));
   const smCounts = {};
   let containerCount = 0;
   let pos = 0;
@@ -327,6 +157,7 @@ function identifyNgxBuffer(buf, filePath = '') {
   if (!Buffer.isBuffer(buf) || buf.length < 1024) {
     return { validPe: false, kind: 'invalid', reason: '文件过小或无法读取' };
   }
+  if (policy) return JSON.parse(engine.inspectNeuralBuffer(buf, filePath || '', false));
   // 检查 MZ 与 PE 签名
   if (buf[0] !== 0x4D || buf[1] !== 0x5A) {
     return { validPe: false, kind: 'not_pe', reason: '不是有效的 Windows PE 二进制文件' };
@@ -387,6 +218,11 @@ function identifyNgxBuffer(buf, filePath = '') {
 
 // 扫描并验证单个 DLL 文件的完整特征（带文件状态缓存）
 function inspectNeuralModelBinary(filePath, { fresh = false } = {}) {
+  if (policy && filePath && physical(filePath)) {
+    const result = nativeModel('inspect', {filePath:path.resolve(filePath), fresh});
+    if (result.kind && !Object.hasOwn(result, 'isNeuralRendering')) result.isNeuralRendering = undefined;
+    return result;
+  }
   let stat;
   try {
     stat = fs.statSync(filePath);
@@ -471,6 +307,10 @@ function inspectNeuralModelBinary(filePath, { fresh = false } = {}) {
 
 // 评估模型与当前 GPU 及所选硬件档位的兼容性状态，返回明确的徽章与解释
 function modelDownloadFor(id, expectedSha256, gpuName) {
+  if (policy) {
+    const selected = nativeModel('download', {id, expectedSha256, gpuName});
+    return selected && MODEL_DATABASE.find(entry => entry.id === selected.id);
+  }
   const model = MODEL_DATABASE.find(entry => entry.id === normalizeModelId(id) && entry.downloadId);
   if (!model || (expectedSha256 && expectedSha256 !== model.sha256)) return null;
   const gpu = evaluateModelGpuCompatibility(model, gpuName);
@@ -479,6 +319,7 @@ function modelDownloadFor(id, expectedSha256, gpuName) {
 }
 
 function evaluateModelGpuCompatibility(modelOrInspection, gpuName = '') {
+  if (policy) return nativeModel('compatibility', {model:modelOrInspection, gpuName});
   const gpu = detectGpuArchitecture(gpuName);
   const archs = Array.isArray(modelOrInspection?.architectures) ? modelOrInspection.architectures : [];
   const sha256 = modelOrInspection?.sha256 || null;
@@ -531,6 +372,7 @@ function customModelsRoot(userDataDir) {
 
 // 写入前必须读取完整索引，不能把暂时离线的模型或读取失败当作空记录。
 function readCustomModelsIndex(userDataDir) {
+  if (policy && physical(userDataDir)) return nativeModel('index', {userDataDir:path.resolve(userDataDir)});
   const indexFile = path.join(customModelsRoot(userDataDir), 'index.json');
   let contents;
   try { contents = fs.readFileSync(indexFile, 'utf8'); }
@@ -553,6 +395,9 @@ function visibleCustomModels(userDataDir) {
 // 列出所有已知与可用的 DLSS 5 神经渲染模型（合并内置 payload、持久化缓存、数据库条目与用户合法导入的模型）
 function listNeuralModels({ payloadDir, userDataDir, gpuName = '', hardwareProfile = null } = {}) {
   const effectivePayloadDir = resolvePayloadDir(payloadDir);
+  if (policy && physical(effectivePayloadDir)) return nativeModel('list', {
+    payloadDir:effectivePayloadDir, userDataDir:userDataDir && path.resolve(userDataDir), gpuName
+  });
   const persistentBundledPath = userDataDir
     ? path.join(customModelsRoot(userDataDir), 'bundled-310.8.SF-v2.dll')
     : null;
@@ -637,6 +482,9 @@ function listNeuralModels({ payloadDir, userDataDir, gpuName = '', hardwareProfi
 
 // 合法来源的模型手动导入：执行严格的二进制 PE、NGX 符号与 CUDA Fatbin 校验
 function importNeuralModel(sourceFilePath, userDataDir, meta = {}) {
+  if (policy && physical(userDataDir)) return nativeModel('import', {
+    filePath:sourceFilePath ? path.resolve(sourceFilePath) : '', userDataDir:path.resolve(userDataDir), meta
+  });
   if (!sourceFilePath || !fs.existsSync(sourceFilePath)) {
     throw Object.assign(new Error('未找到指定的模型文件'), { code: 'errModelFileNotFound' });
   }
@@ -686,6 +534,7 @@ function importNeuralModel(sourceFilePath, userDataDir, meta = {}) {
 
 // 解析游戏目录中的神经渲染运行时日志，提取成功状态或失败错误码（如 0xbad00001）
 function parseNeuralRuntimeLogs(gameDir, exeDir) {
+  if (enhanced && physical(gameDir)) return enhanced('neuralLogs',{gameDir,exeDir});
   const dirs = [...new Set([exeDir, gameDir, exeDir ? path.join(exeDir, 'host64') : null].filter(Boolean))];
   const logFiles = ['ReShade.log', 'dlss5-feed.log', 'dlss5-feed-host.log', 'OptiScaler.log'];
   const errors = [];
@@ -762,6 +611,9 @@ async function inspectGameNeuralStatus(gameDir, {
   const scan = scanResult || await scanGame(gameDir);
   const exePath = scan.chosen ? scan.chosen.path : null;
   const exeDir = exePath ? path.dirname(exePath) : gameDir;
+  if (enhanced && physical(gameDir)) {
+    return enhanced('neuralStatus',{gameDir,scan,options:{payloadDir:effectivePayloadDir,userDataDir,gpuName,hardwareProfile}});
+  }
   const bitness = scan.chosen ? scan.chosen.bitness : 64;
   const targetDir = bitness === 32 ? path.join(exeDir, 'host64') : exeDir;
   const profileInfo = HARDWARE_PROFILES[hardwareProfile] || HARDWARE_PROFILES.rtx40_laptop;

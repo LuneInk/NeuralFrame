@@ -1,5 +1,8 @@
 'use strict';
 
+const native = process.platform === 'win32' && require('./native-engine').engine;
+const text = value => typeof value === 'string' ? value : '';
+
 const stores={Steam:'steam',GOG:'gog',Xbox:'xbox'};
 let storeIndex,nameIndex;
 const normalized=s=>typeof s==='string' ? s.replace(/[™®]/g,'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase() : '';
@@ -26,11 +29,16 @@ function loadNames() {
   }
 }
 function verifiedTitle(name) {
+  if (native) return native.verifiedTitle(text(name));
   loadNames();
   return nameIndex.get(normalized(name)) || [];
 }
 function searchAliases(game) {
   if (game.searchAliases) return game.searchAliases;
+  if (native) {
+    const id = game.launcher === 'Xbox' ? game.productId : game.id;
+    return native.searchAliases(text(game.launcher),String(id || ''),text(game.name),text(game.epicSlug),!!game.manifestTitle);
+  }
   const store=stores[game.launcher];
   if (store) {
     const id=store==='xbox' ? game.productId : game.id;
@@ -55,6 +63,7 @@ function searchAliases(game) {
 // folder, publisher or executable basename by itself is never an identity.
 function executableTitle(game,product,exe) {
   if (!game || !product || !exe || game.launcher==='Steam' || game.searchAliases?.length) return null;
+  if (native) return native.executableTitle(text(game.name),text(product),text(exe)) ?? null;
   const key=normalized(product);
   if (!key || key.length>160) return null;
   const stem=normalized(exe.split(/[\\/]/).pop().replace(/(?:-Win64-Shipping)?\.exe$/i,''));

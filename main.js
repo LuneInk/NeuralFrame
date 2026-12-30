@@ -2,7 +2,11 @@
 // NeuralFrame
 // Finds the games already on the machine and installs DLSS 5 Neural
 // Rendering into them, using the scanners in src/core.
-const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, screen } = require('electron');
+// Only the differential test fixture supplies an adapter. Linux/Proton and
+// the legacy desktop use Electron directly. The Windows Tauri application
+// dispatches the shared preload contract to Rust without loading main.js.
+const desktop = require.main?.exports?.neuralFrameHost || require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage, screen } = desktop;
 const { version: applicationVersion, distribution: releaseDistribution } = require('./package.json');
 const devUI = app.isPackaged === false && typeof process.send === 'function' && process.argv.includes('--dev-ui');
 if (devUI) process.once('disconnect', () => app.quit());
@@ -23,7 +27,7 @@ const onDemandPayload = () => app.isPackaged || process.env.DLSS5_LIGHTWEIGHT !=
 function runtimes() {
   return runtimeCache ||= new (require('./src/core/runtime-payload').RuntimePayload)(app.getPath('userData'), {
     bundledRoot: app.isPackaged ? path.join(process.resourcesPath,'payload') : path.join(__dirname,'dist/runtime-bootstrap'),
-    fetcher: (...args) => require('electron').net.fetch(...args)
+    fetcher: (...args) => desktop.net.fetch(...args)
   });
 }
 async function requireRuntime(options) {
@@ -45,12 +49,12 @@ function components() {
 }
 let githubAccess;
 function componentAccess() {
-  return githubAccess ||= require('./src/core/component-access').createAccess(app.getPath('userData'),require('electron').safeStorage);
+  return githubAccess ||= require('./src/core/component-access').createAccess(app.getPath('userData'),desktop.safeStorage);
 }
 function createComponentUpdates(onProgress) {
   const { ComponentUpdates } = require('./src/core/component-updates');
   return new ComponentUpdates(components(),{
-    fetcher:(...args)=>require('electron').net.fetch(...args),onProgress,
+    fetcher:(...args)=>desktop.net.fetch(...args),onProgress,
     publicRepository:releaseDistribution?.releaseRepository,access:componentAccess()
   });
 }
@@ -392,6 +396,7 @@ function invalidateLibraryView() {
 }
 
 function readState() {
+  if (desktop.native && desktop.loadProfile) return desktop.loadProfile(stateFile());
   const defaults = { folders: [], excludedRoots: [], manual: [], posters: {}, hidden: [], scans: {} };
   let contents;
   try {
@@ -523,6 +528,7 @@ function showWindow() {
 }
 
 function buildTrayMenu() {
+  if (desktop.native) return desktop.setTrayLabels(trayLabels);
   if (!tray || tray.isDestroyed()) return;
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: trayLabels.show, click: showWindow },
@@ -533,6 +539,7 @@ function buildTrayMenu() {
 }
 
 function ensureTray() {
+  if (desktop.native) return;
   if (tray && !tray.isDestroyed()) return tray;
   const source = nativeImage.createFromPath(desktopIcon);
   // A 16px tray icon on Windows; an empty image would throw, so a full-size
@@ -562,6 +569,7 @@ const payloadMissing = () => missingPayload({
 
 let windowSaveTimer;
 function saveWindowState() {
+  if (desktop.native) return; // The Tauri window owns its native placement.
   clearTimeout(windowSaveTimer);
   if (!win || win.isDestroyed() || win.isMinimized()) return;
   const state = liveState;
@@ -571,6 +579,11 @@ function saveWindowState() {
 }
 function createWindow() {
   const state = loadState();
+  if (desktop.native) {
+    win = desktop.window;
+    desktop.ready(state);
+    return;
+  }
   const saved = state.rememberWindow ? require('./src/core/window-state').restoreBounds(state.windowState, screen.getAllDisplays(), screen.getPrimaryDisplay()) : null;
   win = new BrowserWindow({
     width: 1440,
@@ -638,7 +651,7 @@ function createWindow() {
 // it the window is filed under whatever launched it - "Electron" when run from
 // source - instead of under the app.
 
-app.setAppUserModelId(require('./src/core/distribution').applicationId(applicationVersion, releaseDistribution));
+if (!desktop.native) app.setAppUserModelId(require('./src/core/distribution').applicationId(applicationVersion, releaseDistribution));
 
 // A second copy of the app is not just wasted memory: it writes its own
 // overlay endpoint over the first one's and listens on its own pipe, so the
@@ -722,7 +735,7 @@ let safeGraphicsAtStartup = false;
 if (singleInstance && !devHandoff) {
   try {
     safeGraphicsAtStartup = loadState().safeGraphics === true;
-    if (safeGraphicsAtStartup) app.disableHardwareAcceleration();
+    if (safeGraphicsAtStartup && !desktop.native) app.disableHardwareAcceleration();
   } catch { /* a default is fine */ }
 }
 
@@ -752,6 +765,7 @@ app.whenReady().then(async () => {
   // The icon is there from launch, not only after the first close - somebody
   // who wants the app parked in the tray wants to see that it is.
   if (loadState().closeToTray !== false) ensureTray();
+  if (desktop.native) return;
   try {
     overlayBridge = await require('./src/overlay-bridge')({
       BrowserWindow, devUI, userData: app.getPath('userData'), language: desktopLanguage,
@@ -937,6 +951,7 @@ ipcMain.handle('preset-import', async event => {
 
 ipcMain.handle('copy-text', (_event, text) => {
   if (typeof text !== 'string' || !text.trim() || Buffer.byteLength(text, 'utf8') > 16 * 1024 * 1024) return false;
+  if (desktop.native) return desktop.copyText(text);
   try { clipboard.writeText(text); return true; } catch { return false; }
 });
 
@@ -985,6 +1000,7 @@ ipcMain.handle('set-remember-window', (_event, enabled) => {
   state.rememberWindow = enabled === true;
   if (!state.rememberWindow) delete state.windowState;
   if (!saveState(state)) throw Error('Could not save settings');
+  if (desktop.native) desktop.setRememberWindow(state.rememberWindow);
   if (state.rememberWindow) saveWindowState();
   return state.rememberWindow;
 });
@@ -1011,6 +1027,7 @@ ipcMain.handle('set-close-to-tray', (_event, enabled) => {
   const state = loadState();
   state.closeToTray = enabled === true;
   if (!saveState(state)) throw Error('Could not save settings');
+  if (desktop.native) desktop.setCloseToTray(state.closeToTray);
   if (state.closeToTray) ensureTray();
   // Turning it off leaves the icon alone: the window is open, and taking the
   // tray away under a menu somebody may have just opened is worse than a
@@ -1045,8 +1062,13 @@ ipcMain.handle('set-auto-scan-drives', (_event, enabled) => {
 function addGameDirectory(dir) {
   if (typeof dir !== 'string' || !path.isAbsolute(dir) || !fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return null;
   const state = loadState();
-  if (!state.manual.some(item => pathKey(item) === pathKey(dir))) {
-    state.manual.push(dir);
+  const key = pathKey(dir);
+  const isNew = !state.manual.some(item => pathKey(item) === key);
+  // Explicit selection overrides hiding this one folder. Discovery never does.
+  const hidden = state.hidden.filter(item => pathKey(item) !== key);
+  if (isNew || hidden.length !== state.hidden.length) {
+    if (isNew) state.manual.push(dir);
+    state.hidden = hidden;
     if (!saveState(state)) throw Error(uiText('无法保存游戏目录', 'Could not save the game directory'));
   }
   return dir;
@@ -1059,6 +1081,20 @@ let lastRoots = [];
 let lastGames = [];
 const gameByDirectory=new Map();
 const inspectedSteamGames = new Map();
+
+// Keep a single writer while the inspection and deployment workers share the
+// live profile. Rust returns only changed keys, preserving outstanding references.
+if (desktop.native && desktop.registerProfile) desktop.registerProfile({
+  loadState, saveState, invalidateLibraryView, uiText,
+  context: () => ({ roots:lastRoots, stateFile:stateFile(), userData:app.getPath('userData'),
+    safeGraphics:safeGraphicsAtStartup, maximized:!!win?.isMaximized(),
+    version:applicationVersion, distribution:releaseDistribution }),
+  roots: value => { lastRoots = value; },
+  favorite: (dir,on) => {
+    const game = gameByDirectory.get(pathKey(dir));
+    if (game) game.favorite = on;
+  },
+});
 
 function titleKey(game) {
   if (!game || game.launcher==='Steam' || game.searchAliases?.length) return null;
@@ -1458,7 +1494,8 @@ ipcMain.handle('set-poster', async (_event, dir) => {
   fs.mkdirSync(folder, { recursive: true });
   const dest = path.join(folder, key + '-' + crypto.randomUUID() + path.extname(source));
   try {
-    fs.copyFileSync(source, dest);
+    if (desktop.native) desktop.importPoster(source,dest);
+    else fs.copyFileSync(source, dest);
     state.posters ||= {};
     state.posters[key] = dest;
     if (!saveState(state)) throw Error(uiText('无法保存封面设置', 'Could not save the cover setting'));
@@ -1497,6 +1534,10 @@ function resetApplicationSettings() {
   // Clear the in-memory object too; otherwise the next setting save resurrects
   // the configuration that was just reset on disk.
   liveState = null;
+  if (desktop.native) {
+    desktop.setCloseToTray(true);
+    desktop.setRememberWindow(false);
+  }
   softwareUpdates.onReset();
   invalidateLibraryView();
   overlayBridge?.refreshPreferences();
@@ -1885,7 +1926,9 @@ function artworkMetadata(hit, full = false) {
 function reusableArtwork(record, kind, options = {}) {
   // Only an exact URL owned by this identity can invalidate a positive cache.
   // Explicit retry bypasses a negative result, never a usable image.
-  if (typeof options?.invalidUrl === 'string' && record?.[kind] === options.invalidUrl) return false;
+  const reported = options?.invalidUrl;
+  if (typeof reported === 'string' && (record?.[kind] === reported ||
+      (desktop.native && desktop.matchesArtwork(record?.[kind],reported)))) return false;
   if (options?.retry === true && !onDisk(record?.[kind])) return false;
   return artCache.reusableImage(record,kind,onDisk);
 }
@@ -2013,7 +2056,7 @@ if (typeof process !== 'undefined' && typeof process.on === 'function') {
 }
 
 const softwareUpdates = require('./src/software-update-ipc')({
-  ipcMain, app, shell, net:require('electron').net, getWindow:() => win,
+  ipcMain, app, shell, net:desktop.net, getWindow:() => win,
   applicationVersion, releaseDistribution, loadState, saveState,
   exclusiveMutation, recordCrash, uiText, runtime:typeof process === 'undefined' ? undefined : process,
   restart(current) {
@@ -3284,7 +3327,7 @@ async function prepareComponents(request, dependencies, source) {
       }
       send({stage:'prepare', name:dependency});
       const options = {...downloadSourceOptions(source), payloadDir:resolvePayloadRoot(), onProgress:send, purgeOnAbort:() => request.discardOnAbort === true,
-        fetcher:(...args) => require('electron').net.fetch(...args)};
+        fetcher:(...args) => desktop.net.fetch(...args)};
       if (dependency === 'dgvoodoo') await ensureDgVoodoo(dir, signal, options);
       else if (dependency === 'lumenite') await ensureLumenite(dir, signal, options);
       else if (typeof dependency === 'string' && optiscaler.releases(dir).some(r => dependency === 'optiscaler:' + r.version))

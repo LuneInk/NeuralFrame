@@ -5,6 +5,7 @@
 const fs = require('./preview-fs').fs;
 const scanCache = require('./scan-cache');
 const path = require('node:path');
+const {physical, translate} = require('./native-engine');
 
 function readAt(fd, size, pos) {
   const buf = Buffer.alloc(size);
@@ -72,6 +73,8 @@ function readCString(fd, pos) {
 function hasExports(file, names, moduleName) {
   let fd;
   try {
+    const rust=physical(file);
+    if (rust) return rust.hasExports(file,[...names],moduleName);
     fd = fs.openSync(file, 'r');
     const h = readHeaders(fd);
     const rva = h?.dirs[0]?.rva;
@@ -146,6 +149,8 @@ function readNameTable(fd, h, dirIndex, stride, nameFieldOffset) {
 function getImports(file) {
   let fd;
   try {
+    const rust = physical(file);
+    if (rust) return rust.imports(file);
     fd = fs.openSync(file, 'r');
     const h = readHeaders(fd);
     if (!h) return [];
@@ -164,6 +169,8 @@ function getImports(file) {
 function interfaceDigest(file) {
   let fd;
   try {
+    const rust=physical(file);
+    if (rust) return rust.interfaceDigest(file) ?? null;
     fd = fs.openSync(file, 'r');
     const h = readHeaders(fd);
     if (!h?.dll || !h.is64 || h.machine !== 0x8664) return null;
@@ -238,13 +245,15 @@ function interfaceDigest(file) {
 function getBitness(file, { dllOnly = false, exeOnly = false, throwOnReadError = false } = {}) {
   let fd;
   try {
+    const rust = physical(file);
+    if (rust) return rust.bitness(file, !!dllOnly, !!exeOnly);
     fd = fs.openSync(file, 'r');
     const h = readHeaders(fd);
     if (!h || (dllOnly && !h.dll) || (exeOnly && h.dll)) return null;
     if ((dllOnly || exeOnly) && h.machine !== (h.is64 ? 0x8664 : 0x14c)) return null;
     return h.is64 ? 64 : 32;
   } catch (error) {
-    if (throwOnReadError) throw error;
+    if (throwOnReadError) translate(error, file);
     return null;
   } finally {
     if (fd !== undefined) try { fs.closeSync(fd); } catch {}
@@ -257,6 +266,17 @@ function getBitness(file, { dllOnly = false, exeOnly = false, throwOnReadError =
 function findMarkers(file, markers) {
   const cached = scanCache.probe(file, markers);
   if (cached?.found) return cached.found;
+  const rust = physical(file);
+  if (rust && Array.isArray(markers) && markers.every(m => typeof m === 'string' && /^[\x00-\x7f]+$/.test(m))) {
+    try {
+      const found = new Set(rust.findMarkers(file, [...new Set(markers)]));
+      scanCache.remember(file, cached, found);
+      return found;
+    } catch (error) {
+      // An unreadable file must not yield a persistent negative cache entry.
+      if (!error.message.startsWith('EINVAL:')) return new Set();
+    }
+  }
   const needles = [...new Set(markers)].map(text => ({ text, bytes: Buffer.from(text, 'latin1').toString('latin1') }));
   if (!needles.length) return new Set();
   const longest = Math.max(...needles.map(n => n.bytes.length));
@@ -309,6 +329,8 @@ function findMarkers(file, markers) {
 function getVersionBlob(file) {
   let fd;
   try {
+    const rust = physical(file);
+    if (rust) return rust.versionBlob(file);
     fd = fs.openSync(file, 'r');
     const h = readHeaders(fd);
     if (!h || !h.dirs[2] || !h.dirs[2].rva) return null;
@@ -360,6 +382,8 @@ function versionString(blob,key) {
   return blob.subarray(start,end).toString('utf16le').trim();
 }
 function productName(file) {
+  const native = physical(file);
+  if (native && process.platform === 'win32') return native.productName(file) ?? null;
   const blob=getVersionBlob(file);
   const name=blob && versionString(blob,'ProductName');
   return name && name.length<=160 && !/[\x00-\x1f]/.test(name) ? name : null;
@@ -367,6 +391,8 @@ function productName(file) {
 
 // "310.8.0.0" style version, read from VS_FIXEDFILEINFO.
 function getFileVersion(file) {
+  const native = physical(file);
+  if (native && process.platform === 'win32') return native.fileVersion(file) ?? null;
   const blob = getVersionBlob(file);
   if (!blob) return null;
   const sig = blob.indexOf(Buffer.from([0xbd, 0x04, 0xef, 0xfe]));
@@ -390,6 +416,8 @@ function getFileVersion(file) {
 
 // True when the version resource mentions the given text (UTF-16 strings).
 function versionMentions(file, text) {
+  const native = physical(file);
+  if (native && process.platform === 'win32') return native.versionMentions(file,text);
   const blob = getVersionBlob(file);
   if (!blob) return false;
   return blob.includes(Buffer.from(text, 'utf16le'));
@@ -406,6 +434,8 @@ function nvidiaFeatureForName(name) {
 // NGX feature libraries expose many of the same entry points. Reject a known
 // contradictory product, but older releases need not have a version resource.
 function matchesNvidiaFeature(file, feature) {
+  const native = physical(file);
+  if (native && process.platform === 'win32') return native.matchesNvidiaFeature(file,feature);
   const info = getVersionBlob(file)?.toString('utf16le');
   if (!info) return true;
   if (/Intel Corporation|AMD FidelityFX|Advanced Micro Devices|Microsoft Corporation|ReShade|OptiScaler/i.test(info)) return false;
@@ -419,6 +449,8 @@ function matchesNvidiaFeature(file, feature) {
 }
 
 function matchesUpscalerName(file, name) {
+  const native = physical(file);
+  if (native && process.platform === 'win32') return native.matchesUpscalerName(file,name);
   const info = getVersionBlob(file)?.toString('utf16le');
   if (!info) return true;
   const intel = name.startsWith('libxess');

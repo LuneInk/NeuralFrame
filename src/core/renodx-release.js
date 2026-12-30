@@ -28,10 +28,5 @@ const MULTIPASS = Object.freeze({
 // machines and reported as DLSS5-Feeder #54. 6.5.3 also crashes D3D12 titles
 // that rotate >4 output buffers or mix ReShade proxy command lists with
 // Streamline native descriptor heaps (fixed in 8.5.0-rc10).
-const FAULTING = Object.freeze({
-  'd5adf82eb44b065f4c590ac91fe824bab07afea0eb9f994bde936710c8593952': '4.70',
-  '9150097cdee2953cdc9894d2e5606ea5100e6c8f95fc7bb1b407328b4391a07a': '4.55',
-  '87aef9ddd937c7241e6bf8d8efea0045d63559135e254c60dab316db3d3a4aee': '4.x',
-  '342341f669f1d64e0c70c8593a07a2fab5075e073dfae97c331c9a6776260a0a': '6.5.3'
-});
+const FAULTING = Object.freeze(require('./renodx-faults.json'));
 module.exports = { CONSUMER, MULTIPASS, FAULTING, faults: (sha256) => Boolean(FAULTING[String(sha256).toLowerCase()]) };

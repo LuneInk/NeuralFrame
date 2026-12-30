@@ -14,17 +14,11 @@ const pairedHost = hostPack.files.find(item=>item.path.endsWith('/OptiScaler.dll
 // The verified mfgunlocker-v1.8.x builds add Plugin FG input for scene feed
 // and DX11/Vulkan fixes, but does NOT support Vulkan FGOutput=XeFG or Dynamic
 // MFG with DLSSG output; keep v1.7.2 as the paired host for those features.
+const {hosts:legacyHosts, hostNames, defaultExcluded:excluded, keys:hostKeys} = require('./scan-hosts.json').xemfg;
 const hosts = new Map([
   [pairedHost.size,{sha256:pairedHost.sha256,vulkan:true,hostVersion:'mfgunlocker-v1.7.2'}],
-  [30163968,{sha256:'4851a6933f039a6048ff4adc04fc360782848dc2b15f94636aa23f09ffa13484',vulkan:false,hostVersion:'mfgunlocker-v1.8.1',pluginFgInput:true,legacyDynamicDlssg:false}],
-  [30161408,{sha256:'faf0047d4cb4f420da9688aef240f3bf6d9c94524c80eeccdb0f85c456eac4c6',vulkan:false,hostVersion:'mfgunlocker-v1.8.0',pluginFgInput:true,legacyDynamicDlssg:false}],
-  // Existing signed redistributions of the same release remain paired.
-  [28620960,{sha256:'dd64e1b13642ab118a9edded86e1c7b4e72e8712d5644933eb13359a0e3bc196',vulkan:true,legacy:true,hostVersion:'mfgunlocker-v1.7.2'}],
-  [27644928, {sha256:'5a09bcd8733d6192a444d539727b6a06f65e5b5b8f0fe1b87c04f04c9791e8a6', vulkan:false}],
-  [28182016, {sha256:'8ea15eecb3066fcb67485a57c951883b6fe4e8809df889a2a5e6d6b759974d0f', vulkan:false}], // nightly-20261118
-  [27722752, {sha256:'3545cb32e4d09854a5f06f9df47a0d29adb6b7bede7b2a0ed0ab64ba837c1721', vulkan:true}],
+  ...legacyHosts.map(host => [host.size,host]),
 ]);
-const hostNames = ['dxgi.dll','winmm.dll','version.dll','dbghelp.dll','d3d12.dll','wininet.dll','winhttp.dll'];
 const otherProxyNames = ['dinput8.dll','d3d9.dll','d3d10.dll','d3d11.dll','dsound.dll','binkw64.dll','bink2w64.dll',
   'xinput1_1.dll','xinput1_2.dll','xinput1_3.dll','xinput1_4.dll','xinput9_1_0.dll','xinputuap.dll'];
 const intel = packs.find(pack => pack.id === 'xemfg-intel').files.filter(file => file.path.endsWith('.dll'));
@@ -35,18 +29,7 @@ const notice = 'OptiScaler/plugins/MFG-Unlocker-LICENSE.txt';
 const fields = [['Plugins','LoadAsiPlugins','true'], ['FrameGen','FGInput','Upscaler'], ['FrameGen','FGOutput','XeFG']];
 const hostFilterKeys = {processfilter:['targetprocessname','processexclusionlist'], fakenvapi:['forcexell']};
 // Common Config.h pass-through entries in the supported OptiScaler hosts.
-const defaultExcluded = new Set([
-  'crashpad_handler','crashreport','crashreporter','crs-handler','crs-uploader','crs-video',
-  'unitycrashhandler64','idtechlauncher','cefviewwing','ace-setup64','ace-service64','qtwebengineprocess',
-  'platformprocess','bugsplathd64','bssndrpt64','pspcsdkappmgr','pspcsdkcore','pspcsdkstttts','pspcsdktelemetry',
-  'pspcsdkui','pspcsdkupdatechecker','pspcsdkvoicechat','pspcsdkwebview','windhawk','vscodium','crash_reporter',
-  'steamerrorreporter64','crashreportclient','edcefcrashpadprocess','edcefrenderprocess',
-].map(name => name + '.exe'));
-const hostKeys = {
-  ...hostFilterKeys,
-  plugins: ['path','loadasiplugins'], libraries: ['optidllpath','xefgpath','xellpath'],
-  framegen: ['fginput','fgoutput','enabled'], inputs: ['enabledlssinputs','enablexessinputs','enableffxinputs','useffxinputs'],
-};
+const defaultExcluded = new Set(excluded);
 const proofs = new Map();
 const fail = message => Object.assign(new Error(message), {code:'errGraphicsRoute'});
 

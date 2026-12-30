@@ -99,7 +99,17 @@ test('transaction JSON leaves existing temporary hard links and neighboring file
   const collision = file + '.collision.tmp';
   fs.linkSync(neighbor, collision);
   t.mock.method(crypto, 'randomUUID', () => 'collision');
-  await assert.rejects(journal.atomicJson(file, {}), {code:'EEXIST'});
+  if (require('../src/core/native-engine').physical(file)) {
+    // Rust reserves its own random file with exclusive creation. Also make
+    // the final destination a hard link to catch any in-place writes.
+    fs.linkSync(neighbor, file);
+    await journal.atomicJson(file, {committed:true});
+    assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')), {committed:true});
+    assert.equal(fs.readFileSync(neighbor,'utf8'), 'important bytes');
+    assert.equal(fs.readFileSync(file+'.tmp','utf8'), 'important bytes');
+  } else {
+    await assert.rejects(journal.atomicJson(file, {}), {code:'EEXIST'});
+  }
   assert.equal(fs.readFileSync(collision, 'utf8'), 'important bytes');
 });
 
@@ -107,16 +117,34 @@ test('journal publication tolerates a transient Windows lock and preserves old b
   const {game} = fixture(t);
   const target = journal.pendingPath(game);
   await journal.atomicJson(target, {step:1});
-  let attempts = 0, locked = false;
-  const rename = fs.promises.rename.bind(fs.promises);
-  t.mock.method(fs.promises, 'rename', async (from,to) => {
-    if (to === target && (++attempts === 1 || locked)) throw Object.assign(new Error('in use'), {code:'EPERM'});
-    return rename(from,to);
-  });
-  await journal.atomicJson(target, {step:2});
-  assert.equal(attempts, 2);
-  locked = true;
-  await assert.rejects(journal.atomicJson(target, {step:3}), {code:'EPERM'});
+  if (require('../src/core/native-engine').physical(target)) {
+    const {holdForRename}=require('./fixtures/storage-hooks');
+    const delay=require('node:timers/promises').setTimeout;
+    const release=await holdForRename(target);
+    try {
+      const saved=journal.atomicJson(target,{step:2});
+      await Promise.all([saved, (async()=>{
+        await delay(75);
+        assert.deepEqual(JSON.parse(fs.readFileSync(target,'utf8')), {step:1});
+        await release();
+      })()]);
+    } finally { await release(); }
+    const unlock=await holdForRename(target);
+    try {
+      await assert.rejects(journal.atomicJson(target,{step:3}), {code:'EPERM'});
+    } finally { await unlock(); }
+  } else {
+    let attempts = 0, locked = false;
+    const rename = fs.promises.rename.bind(fs.promises);
+    t.mock.method(fs.promises, 'rename', async (from,to) => {
+      if (to === target && (++attempts === 1 || locked)) throw Object.assign(new Error('in use'), {code:'EPERM'});
+      return rename(from,to);
+    });
+    await journal.atomicJson(target, {step:2});
+    assert.equal(attempts, 2);
+    locked = true;
+    await assert.rejects(journal.atomicJson(target, {step:3}), {code:'EPERM'});
+  }
   assert.deepEqual(JSON.parse(fs.readFileSync(target, 'utf8')), {step:2});
   assert.deepEqual(fs.readdirSync(path.dirname(target)), [path.basename(target)]);
 });

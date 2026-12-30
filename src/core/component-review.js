@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const preview = require('./preview-fs');
 const pe = require('./pe');
 const { digest } = require('./component-library');
+const { physical } = require('./native-engine');
 const journal = require('./file-journal');
 const { scanGame } = require('./scan');
 const { readManifest } = require('./backend-manager');
@@ -144,7 +145,12 @@ function diskInfo(file) {
 async function readDiskInfo(file) {
   const before = regularFile(file);
   if (!before) return null;
-  const sha256 = await digest(file);
+  let sha256;
+  try { sha256 = await digest(file); }
+  catch (error) {
+    if (error.code !== 'ESTALE') throw error;
+    throw err('errPreviewChanged', `校验期间文件已变化，请重新检查：${file}`);
+  }
   const after = regularFile(file);
   if (!after || ['dev','ino','size','mtimeMs','ctimeMs'].some(field => before[field] !== after[field]))
     throw err('errPreviewChanged', `校验期间文件已变化，请重新检查：${file}`);
@@ -576,12 +582,13 @@ class ComponentReview {
     // Restore must be able to open a pending journal. Only reviewed deployments
     // own this outer boundary, including calls made directly by batch updates.
     const targets = confirming.targets && buildVerificationTargets(dir, plan.rows);
+    const readInstalled = physical(dir)?.verifyDeploymentTarget ? null : readDiskInfo;
     const result = targets
       ? await withWriteChecks(dir, confirming.targets,
         plan.rows.filter(row => row.scope === 'game' && row.action === 'replace' && binary(row.rel)),
         beforeWrite => journal.group(dir, execute, {
           beforeWrite,
-          beforeCommit: targets.size ? captured => verifyDeployment(dir, targets, captured, readDiskInfo, this.waitForFiles) : undefined
+          beforeCommit: targets.size ? captured => verifyDeployment(dir, targets, captured, readInstalled, this.waitForFiles) : undefined
         }))
       : await execute();
     if (result?.ok === false) return result;
@@ -589,7 +596,7 @@ class ComponentReview {
     // discrepancy here must be reported without claiming we rolled it back.
     const verified = new Map(), issues = [];
     if (targets) for (const target of targets.values()) {
-      const {actual, issue} = await readTarget(dir, target, readDiskInfo, 'afterCommit');
+      const {actual, issue} = await readTarget(dir, target, readInstalled, 'afterCommit');
       verified.set(relKey(target.rel), actual);
       if (issue) issues.push(issue);
     }

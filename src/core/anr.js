@@ -5,27 +5,18 @@ const journal = require('./file-journal');
 const pe = require('./pe');
 const history = require('./anr-previous.json');
 const catalog = require('./runtime-catalog.json');
-const {matches, configText, hostFilterKeys, acceptsFrameGenInput, acceptsProcess, defaultPath} = require('./xemfg-optiscaler');
+const {matches, configText, acceptsFrameGenInput, acceptsProcess, defaultPath} = require('./xemfg-optiscaler');
 const {getIni} = require('./feeder-config');
 
 const provider = 'Apex Neural Rendering FG';
 const privatePath = path.join('OptiScaler', 'custom', provider, 'dlssg');
 const loaderName = 'anr-vkloader.dll';
 const fullB18 = 'be9a9c4f21c89cbae993f1c2f5df0685e3f530bf9f2e565e22958dd062c9c12c';
+const {previousHost, hooks, keys:hostKeys} = require('./scan-hosts.json').anr;
 const fullHosts = [
   catalog.packs.find(p => p.id === 'anr').files.find(f => f.archivePath === 'game/dxgi.dll'),
-  {size:30009856, sha256:'b35eec64bd1c0027a5245a90b39c5d7118bf55b5c0c533a7e7a98669df6ca919'},
+  previousHost,
 ];
-const hooks = {'dxgi.dll':'CreateDXGIFactory1', 'd3d12.dll':'D3D12CreateDevice', 'winmm.dll':'timeGetTime',
-  'version.dll':'GetFileVersionInfoW', 'dbghelp.dll':'SymInitialize', 'wininet.dll':'InternetOpenW',
-  'winhttp.dll':'WinHttpOpen', 'dinput8.dll':'DirectInput8Create'};
-const hostKeys = {
-  FGNvngxReplacement:{...hostFilterKeys, libraries:['optidllpath'], framegen:['fginput','fgnvngxreplacement','disablehudless']},
-  LoadAsiPlugins:{...hostFilterKeys, libraries:['optidllpath','nvngxfeaturepath'], framegen:['fginput','fgoutput','enabled','fgnvngxreplacement'], plugins:['path','loadasiplugins'],
-    inputs:['enabledlssinputs','enablexessinputs','enableffxinputs','useffxinputs','enablefsr2inputs','usefsr2inputs','usefsr2dx11inputs','usefsr2vulkaninputs','enablefsr3inputs','usefsr3inputs'],
-    dlssg:['interpolationcount','overrideinterpolationcount','forcedmfg','overrideforcedmfg']},
-  LoadReShade:{processfilter:hostFilterKeys.processfilter, plugins:['loadreshade']},
-};
 
 const capabilities = new Map();
 const customProviderMarker = "isn't a replacement or a custom provider";

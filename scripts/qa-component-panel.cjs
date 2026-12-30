@@ -222,7 +222,16 @@ const snapshot = {
     await p.keyboard.press("Shift+Tab");
     await expect(search).toBeFocused();
     await expect(field).toHaveCSS("outline-style", "solid");
-    await expect(field).toHaveCSS("outline-offset", "-3px");
+    // Chromium snaps offsets to physical pixels (e.g. -2.66667px at
+    // 150% scaling). Measure the same -3px declaration on this display.
+    const focusOffset = await p.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:fixed;visibility:hidden;outline:2px solid;outline-offset:-3px";
+      document.body.append(probe);
+      try { return getComputedStyle(probe).outlineOffset; }
+      finally { probe.remove(); }
+    });
+    await expect(field).toHaveCSS("outline-offset", focusOffset);
     await search.fill("QA-history");
     const firstHistory = reshade.locator("tr[data-history]").first();
     await expect(firstHistory).toBeVisible();

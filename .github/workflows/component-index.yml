@@ -11,6 +11,7 @@ on:
       - 'scripts/build-component-index.cjs'
       - 'src/core/component-index.js'
       - 'src/core/component-sources.js'
+      - 'src/core/component-sources.json'
 
 permissions:
   contents: write

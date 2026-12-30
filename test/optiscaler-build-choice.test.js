@@ -10,6 +10,19 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const opti = require('../src/core/optiscaler');
 
+test('native OptiScaler layouts, capabilities and allowed controls match the shared build policy', () => {
+  const {OPTI_BUILDS} = require('../src/shared/optiscaler-builds');
+  const {fields,passOptions,resolutionOptions,accelerationFields} = require('../src/shared/optiscaler-controls');
+  const builds = OPTI_BUILDS.map(({id,upstreamVersion,channel,label,optionalUpdate,optionalModel,capabilities}) => ({
+    id,upstreamVersion,channel,label,optionalUpdate,optionalModel,
+    capabilities:Object.fromEntries(Object.entries(capabilities).filter(([,on])=>on))
+  }));
+  assert.deepEqual(require('../src/core/optiscaler-capabilities.json'),
+    {builds,fields,passOptions,resolutionKeys:Object.keys(resolutionOptions),accelerationFields});
+  const {engine} = require('../src/core/native-engine');
+  if (engine) assert.deepEqual(JSON.parse(engine.optiscalerReleases()),opti.RELEASES);
+});
+
 test('every pinned build carries a URL and a digest, exactly as the single one did', () => {
   assert.ok(opti.RELEASES.length >= 2, 'more than one to choose between');
   for (const release of opti.RELEASES) {

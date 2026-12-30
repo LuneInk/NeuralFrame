@@ -321,11 +321,53 @@ async function removePartials(cacheRoot, sha256) {
 
 // Cancellation must leave the cache as it was before the transfer. Completed
 // ranges only stay behind when the process died without asking to stop.
+// The native service has its own HTTPS transport. The Electron baseline and
+// injected test transports keep their original request/response interface.
+async function receiveNative(engine, spec, options) {
+  const {url,size,sha256}=spec;
+  const {onProgress,signal,destination,cacheRoot}=options;
+  if (!Number.isSafeInteger(size) || size<=0 || size>512*MiB || !/^[a-f0-9]{64}$/.test(sha256))
+    throw Error('组件下载大小或 SHA-256 无效。');
+  signal.throwIfAborted();
+  const job=new engine.DownloadJob();
+  const cancel=()=>job.cancel();
+  let last=-1, callbackError;
+  const report=()=>{
+    if (!onProgress || signal.aborted || callbackError) return;
+    const [loaded,connections]=job.progress();
+    if (loaded===last) return;
+    last=loaded;
+    try { onProgress(loaded,{connections}); }
+    catch(error) { callbackError=error;job.cancel(); }
+  };
+  signal.addEventListener('abort',cancel,{once:true});
+  const timer=setInterval(report,200);
+  try {
+    report();
+    const failure=await job.receive(url,size,sha256,path.resolve(cacheRoot),path.resolve(destination));
+    if (!failure) report();
+    if (!failure && (signal.aborted || callbackError)) await fs.promises.unlink(destination).catch(()=>{});
+    signal.throwIfAborted();
+    if (callbackError) throw callbackError;
+    if (failure) {
+      const detail=JSON.parse(failure);
+      throw Object.assign(Error(detail.message),detail);
+    }
+  } finally {
+    clearInterval(timer);
+    signal.removeEventListener('abort',cancel);
+  }
+}
+
 async function downloadAsset(spec, options) {
   const { cacheRoot } = options;
   const cooldown = createCooldown(options);
   try {
     try {
+      if (process.platform==='win32' && process.env.NEURALFRAME_NATIVE_TRANSFER==='1') {
+        const engine=require('./native-engine').physical(options.destination);
+        if (engine) return await receiveNative(engine,spec,options);
+      }
       return await downloadAssetCore(spec, options, cooldown);
     } catch (error) {
       if (!(error instanceof ResumedChecksumMismatch)) throw error;

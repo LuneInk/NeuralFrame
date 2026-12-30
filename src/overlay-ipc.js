@@ -40,7 +40,9 @@ module.exports = function registerOverlayIpc({ app, ipcMain, dialog, shell, wind
     // load is not there at all - antivirus takes it, and nothing said so.
     // Poll its PE headers; the install path verifies the full file.
     const entry = library().builtinStatus();
-    return { ...state, addon:entry.ready, addonFile:entry.file };
+    // Keep the per-session transport address inside the service.
+    const { listening, connected, game } = state;
+    return { listening, connected, game, addon:entry.ready, addonFile:entry.file };
   });
   handle('preferences',()=>require('./overlay-preferences').read(app.getPath('userData')));
   handle('save-preferences',patch=>require('./overlay-preferences').save(app.getPath('userData'),patch));

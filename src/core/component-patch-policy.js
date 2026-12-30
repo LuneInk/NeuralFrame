@@ -11,35 +11,20 @@ const opti = require('./optiscaler-0100.json');
 const companion = require('./optiscaler-0997.json').streamline;
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 const digestPattern = /^[a-f0-9]{64}$/;
-const commonSm = {branch:'0.4',patch:3,markers:['sm86_backend'],abi:'2a61969de2adb468e52e6f8f8167040e49687b82a396f0afbcd5c80ff41b253a'};
-const bundleShape = '70fbe09e744554983219dd066bd228f2f0428c8d552a5e7a833c1c022eb7d4f2';
-const mfg18Companions = Object.freeze(require('./engine-packages').byVersion('mfg-universal','1.8.1').streamlineFiles
-  .map(({name,size,sha256})=>Object.freeze({key:'Only for games without DLSS/'+name,dest:name,size,sha256})));
-// These are loader interfaces and archive layouts of the reviewed reference
-// builds. Future bytes are never added to the bundled recommended versions.
-const rules = {
-  universal:[
-    {component:'mfg-universal',branch:'1.7',patch:3,anchor:'1.7.3',host:'MFGUnlocker.dll',name:/^MFGUnlocker-v(\d+\.\d+\.\d+)\.zip$/,
-      shape:'cbb6d296431d5f2e48f8a2c24e45c8667cb8173a91081408c3dd54ffbd7590e0',abi:'3bcd688efda48cf1f1decaff59380d7e00878e28868347a04a84ac1dabd6b4d6',
-      markers:['MFGUnlocker','xemfgStandalone','xemfgStreamline','xemfgFrames','followGame','sl.interposer.dll','dlss5Preset','dlss5BlendStrength','dlss5ColorStrength','intervalLogging']},
-    {component:'mfg-universal',branch:'1.8',patch:1,anchor:'1.8.1',host:'MFGUnlocker.dll',name:/^MFGUnlocker-v(\d+\.\d+\.\d+)\.zip$/,
-      shape:'716ecf58758f1a751faeea31d811c117755e456c805462a1b0b51a562419b3e0',abi:'f3ee932ff2b01687e4ad1100e2c5553a8a603680b3272c1c8402950a8cfa595d',
-      markers:['MFGUnlocker','xemfgStandalone','xemfgStreamline','xemfgFrames','xemfgDynamic','followGame','sl.interposer.dll','dlss5Preset','dlss5BlendStrength','dlss5ColorStrength','intervalLogging','MFG-Unlocker','RTX40MFG-UI.ini','RTXMFG-XeSS','RTXMFG-Streamline','SceneFeed'],
-      companions:mfg18Companions}
-  ],
-  encore:{component:'encore',branch:'2.5',patch:2,host:'rtx-encore.dll',name:/^RTX-Encore-v(\d+\.\d+\.\d+)\.zip$/,
-    shape:'05d92b370a47447296d023dcc819f330d57e1d5ffbb56c084d484c406abcac3a',abi:'f3e82fd6779b8919845a18a83bbb0758504f316d51ddddba76db360c29c23449',
-    markers:['RTX Encore','configVersion','nrPass1Placement','nrPass4Placement','spatialAaQuality','dlssCustomScale','sl.interposer.dll']},
-  sm86:{...commonSm,component:'sm86',template:'sm86-043-stock',host:'version.dll',name:/^dlssg-release-(\d+\.\d+\.\d+)-x64\.zip$/,
-    shape:'ef7352b835889c68ae18c524a7901ead5e28d3308d8d6345dcd1712822c32f12'},
-  'sm86-complete':{...commonSm,component:'sm86',template:'sm86-043',host:'entry-version/version.dll',name:/^dlssg-(\d+\.\d+\.\d+)-complete-([a-f0-9]{12})\.zip$/,shape:bundleShape},
-  'sm86-delta':{...commonSm,component:'sm86-delta',template:'sm86-delta-043',host:'entry-version/version.dll',
-    name:/^rtxfg-(\d+\.\d+\.\d+)-dx12-vulkan-r(\d+)(?:-hf(\d+))?-complete-([a-f0-9]{12})\.zip$/,shape:bundleShape,
-    markers:['sm86_backend','DeltaForce','sl.interposer.dll'],abi:'cb20c10eef88b3cbeb8044a1f24b12cfa5d19645cbef480e8cab2f6a29636f90'},
-  'optiscaler-presr':{component:'optiscaler',branch:'0.10',patch:0,host:'dxgi.dll',name:/^optiscaler-nr-(\d+\.\d+\.\d+)-base-([a-f0-9]{12})\.zip$/,
-    shape:'cf440d63543c0fc57a14895a6ab76947618202a5e4f2f8b941ef125c3e3a5693',abi:'c46a1508df6d561c4a9dc0207b7388aca3c7eceff42928515fe4d0d325c985db',
-    markers:['DlssNr','OptiScaler.ini','ProcessFilter','EnableDlssInputs','sl.interposer.dll']}
-};
+// Shared pin data only. A release needs to pass the same layout, ABI,
+// marker and signature checks in both desktop implementations.
+const {rules:contracts,reasons}=require('./component-patch-rules.json');
+function contract({name,streamlineVersion,...rest}) {
+  const rule={...rest,name:new RegExp(name)};
+  if (streamlineVersion) {
+    const engine=require('./engine-packages').byVersion('mfg-universal',streamlineVersion);
+    rule.companions=Object.freeze(engine.streamlineFiles.map(({name,size,sha256})=>Object.freeze({
+      key:'Only for games without DLSS/'+name,dest:name,size,sha256
+    })));
+  }
+  return rule;
+}
+const rules=Object.fromEntries(Object.entries(contracts).map(([id,v])=>[id,Array.isArray(v)?v.map(contract):contract(v)]));
 function reviewBaseline(provider, version) {
   if (!Object.hasOwn(rules,provider)) return null;
   const entry=rules[provider];
@@ -95,15 +80,6 @@ function expectedFiles(rule) {
   if (rule.component==='optiscaler') return opti.files.map(f=>({...f,key:f.path,dest:f.path}));
   return [{key:rule.host,dest:rule.host},...(rule.companions || [])];
 }
-const reasons = {
-  layout:'发布包的文件布局或依赖有变化，需要核对部署方式。',
-  binary:'组件的架构、加载接口、配置协议或文件版本与已适配系列不一致。',
-  files:'配套配置、声明或运行库发生变化，需要核对后再应用。',
-  plugin:'插件指纹已变化，需要核对宿主、控制接口及驱动兼容性。',
-  signer:'未能验证该发行渠道的发布者签名。',
-  companion:'尚未确认此 OptiScaler 构建使用已适配的私有 Streamline 组合。',
-  preparation:'主包已下载，配套运行库尚未通过完整校验，可重新核验。'
-};
 async function publisherMatches(file,signal,publicKey='AlBkq8AM888tdZBoPjeJrhyqB7ndqa/zI+wE8lBW7B4=') {
   if (process.platform!=='win32') return false;
   const shell=path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe');

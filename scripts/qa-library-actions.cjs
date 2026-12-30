@@ -156,8 +156,11 @@ async function main() {
     });
     await page.getByRole('navigation').waitFor();
     await app.evaluate(({BrowserWindow}) => {
-      const {webContents} = BrowserWindow.getAllWindows()[0];
-      webContents.send('window-visibility', true);
+      const win = BrowserWindow.getAllWindows()[0];
+      // The fixture is transparent and non-focusable on Windows. Offscreen
+      // Chromium still needs a visible surface to advance animation frames.
+      win.showInactive();
+      win.webContents.send('window-visibility', true);
     });
     for (const check of [gameList, history, addons, hardware]) {
       await check(page);

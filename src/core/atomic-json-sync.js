@@ -8,6 +8,12 @@ const preview = require('./preview-fs');
 // open establishes ownership before we write to or remove a temporary file.
 module.exports = function atomicJsonSync(fs, file, value, {mode, space, flush = false} = {}) {
   const json = JSON.stringify(value, null, space);
+  const {physical, translate} = require('./native-engine');
+  const rust = physical(file);
+  if (rust && mode === undefined && (fs === preview.fs || fs === require('node:fs'))) {
+    try { return rust.writeAtomic(path.resolve(file), json, flush); }
+    catch (error) { translate(error, file); }
+  }
   fs.mkdirSync(path.dirname(file), {recursive:true});
   if (fs === preview.fs && preview.active()) return fs.writeFileSync(file, json, 'utf8');
   const temp = file + '.' + randomUUID() + '.tmp';

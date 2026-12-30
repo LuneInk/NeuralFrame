@@ -4,6 +4,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const preview = require('./preview-fs');
 const { fs } = preview;
+const { physical, translate } = require('./native-engine');
 
 // NTFS hard links share bytes and the read-only attribute. Replace just this
 // directory entry, without chmod/unlink on the linked original. A locked
@@ -22,6 +23,11 @@ async function isLinked(dest) {
 }
 
 async function makeWritable(file) {
+  const rust = physical(file);
+  if (rust?.makeWritable) {
+    try { return await rust.makeWritable(path.resolve(file)); }
+    catch (error) { translate(error, file); }
+  }
   if (await isLinked(file)) return false;
   await fs.promises.chmod(file, 0o666);
   return true;
@@ -39,7 +45,23 @@ async function replaceLinked(dest, materialize) {
   }
 }
 
-function copyFile(src, dest, { writable = false, clearReadOnly = false } = {}) {
+async function copyExclusive(src, dest) {
+  const rust = physical(dest);
+  if (rust?.copyExclusive && typeof src === 'string') {
+    try { await rust.copyExclusive(path.resolve(src), path.resolve(dest)); }
+    catch (error) { translate(error, dest); }
+    return;
+  }
+  return fs.promises.copyFile(src, dest, fs.constants.COPYFILE_EXCL);
+}
+
+async function copyFile(src, dest, { writable = false, clearReadOnly = false } = {}) {
+  const rust = physical(dest);
+  if (rust?.replaceCopy && typeof src === 'string') {
+    try { await rust.replaceCopy(path.resolve(src), path.resolve(dest), !!writable, !!clearReadOnly); }
+    catch (error) { translate(error, dest); }
+    return;
+  }
   return replaceLinked(dest, async (file, exclusive) => {
     if (clearReadOnly && !exclusive) await fs.promises.chmod(file, 0o666).catch(() => {});
     await fs.promises.copyFile(src, file, exclusive ? fs.constants.COPYFILE_EXCL : 0);
@@ -47,7 +69,15 @@ function copyFile(src, dest, { writable = false, clearReadOnly = false } = {}) {
   });
 }
 
-function writeText(dest, text) {
+async function writeText(dest, text, createOnly = false) {
+  const rust = physical(dest);
+  if (rust?.replaceBytes) {
+    const bytes = Buffer.isBuffer(text) ? text : Buffer.from(text, 'utf8');
+    try { await rust.replaceBytes(path.resolve(dest), bytes, createOnly); }
+    catch (error) { translate(error, dest); }
+    return;
+  }
+  if (createOnly) return fs.promises.writeFile(dest, text, { flag: 'wx' });
   return replaceLinked(dest, async (file, exclusive) => {
     if (!exclusive) {
       await fs.promises.chmod(file, 0o666).catch(() => {});
@@ -65,4 +95,4 @@ function writeText(dest, text) {
   });
 }
 
-module.exports = { copyFile, writeText, makeWritable };
+module.exports = { copyFile, copyExclusive, writeText, makeWritable };
