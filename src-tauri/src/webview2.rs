@@ -8,14 +8,14 @@ use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
     io,
-    os::windows::{fs::OpenOptionsExt, process::CommandExt},
+    os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     process::Command,
     sync::LazyLock,
 };
-use windows_sys::Win32::{
-    Globalization::GetUserDefaultUILanguage, System::SystemInformation::GetSystemDirectoryW,
-};
+use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
+
+mod permissions;
 
 const DOWNLOAD: &str = "https://developer.microsoft.com/microsoft-edge/webview2/";
 const RELEASES: &str = "https://github.com/LuneInk/NeuralFrame/releases/latest";
@@ -168,40 +168,6 @@ fn evergreen(root: &Path) -> Option<Runtime> {
     }
 }
 
-// Fixed Version 120+ requires read/execute access for both application package
-// groups on Windows 10. Grant it only inside this verified local browser folder.
-// https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution
-fn windows10_permissions(root: &Path, browser: &Path) -> Result<()> {
-    if !matches!(hardware::windows_build(), Some(10240..22000)) {
-        return Ok(());
-    }
-    let marker = checked_child(root, ".webview2-acl-v1")?;
-    if marker.is_file() {
-        return Ok(());
-    }
-    let mut path = [0u16; 260];
-    // SAFETY: the buffer has the stated capacity, and we check the returned length.
-    let len = unsafe { GetSystemDirectoryW(path.as_mut_ptr(), path.len() as u32) } as usize;
-    ensure!(
-        len > 0 && len < path.len(),
-        "Windows system directory unavailable"
-    );
-    let system = PathBuf::from(String::from_utf16(&path[..len])?);
-    let status = Command::new(system.join("icacls.exe"))
-        .arg(browser)
-        .args([
-            "/grant",
-            "*S-1-15-2-2:(OI)(CI)(RX)",
-            "*S-1-15-2-1:(OI)(CI)(RX)",
-        ])
-        .creation_flags(0x08000000)
-        .output()?
-        .status;
-    ensure!(status.success(), "WebView2 folder permissions ({status})");
-    let _ = File::create_new(marker);
-    Ok(())
-}
-
 fn fixed_folder(root: &Path) -> Result<PathBuf> {
     let folder = checked_child(root, "WebView2")?;
     ensure!(
@@ -225,7 +191,9 @@ fn fixed_folder(root: &Path) -> Result<PathBuf> {
         &pin["exeSize"],
         &pin["exeSha256"],
     )?;
-    windows10_permissions(root, &folder)?;
+    if matches!(hardware::windows_build(), Some(10240..22000)) {
+        permissions::ensure_browser_access(&folder).context("WebView2 folder permissions")?;
+    }
     Ok(folder)
 }
 
