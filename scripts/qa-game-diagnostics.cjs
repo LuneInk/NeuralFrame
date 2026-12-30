@@ -1006,8 +1006,15 @@ async function graphicsPreflight(p) {
   await expect(banner).toHaveCount(0);
   await route('feeder').click();
   await expect(banner).toContainText('Microsoft Visual C++ 运行库');
+  await banner.getByRole('button',{name:'微软下载 x64'}).click();
+  await expect(banner).toContainText('https://aka.ms/vc14/vc_redist.x64.exe');
   await banner.getByRole('button',{name:'查看运行库指引'}).click();
   await expect(banner).toContainText('请手动安装 Microsoft Visual C++');
+  const requests=await p.evaluate(()=>window.qa.audit().preflights.length);
+  await banner.getByRole('button',{name:'重新检测运行库'}).click();
+  await expect.poll(()=>p.evaluate(()=>window.qa.audit().preflights.length)).toBeGreaterThan(requests);
+  await expect(banner).toContainText('Microsoft Visual C++ 运行库');
+  await expect(banner).not.toContainText('请手动安装 Microsoft Visual C++');
   const out=process.env.NEURALFRAME_QA_OUT;
   if(out) await p.screenshot({path:require('node:path').join(out,'preflight.png'),animations:'disabled'});
   await p.evaluate(()=>window.qa.holdGameRead('preflight:0:optiscaler:off'));
@@ -1024,7 +1031,7 @@ async function graphicsPreflight(p) {
   await banner.getByRole('button',{name:'兼容与显存'}).click();
   await expect(p.locator('[data-scope="selection"]')).toContainText('Alt\\game.exe');
   const audit=await p.evaluate(()=>window.qa.audit());
-  expect(audit.graphicsSettings).toEqual(['scheduling','vcRuntime']);
+  expect(audit.graphicsSettings).toEqual(['scheduling','vcX64','vcRuntime']);
   expect(audit.requests).toHaveLength(0);
   expect(audit.installRequests?.length||0).toBe(0);
 }

@@ -2516,7 +2516,7 @@ dependencies = [
 
 [[package]]
 name = "neuralframe"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -2543,7 +2543,7 @@ dependencies = [
 
 [[package]]
 name = "neuralframe-bindings"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "napi",
@@ -2556,7 +2556,7 @@ dependencies = [
 
 [[package]]
 name = "neuralframe-engine"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "aho-corasick",
  "anyhow",

@@ -11,7 +11,8 @@ const root = path.resolve(__dirname, '..');
 const dist = path.join(root, 'dist');
 const pkg = require('../package.json');
 const target = path.resolve(process.argv[2] || path.join(root, 'src-tauri/target/release'));
-const stem = 'NeuralFrame-' + pkg.version + '-Native-x64';
+const {expandFixed,pins} = require('./native-webview2.cjs');
+const stem = path.basename(require('./native-checksums.cjs').names(pkg.version).standalone,'.zip');
 const output = path.join(dist, stem + '.zip');
 const entries = new Map();
 
@@ -78,18 +79,29 @@ async function build() {
     add('runtime/overlay/' + name,path.join(dist,'overlay-native',name));
   }
 
-  const rust = rustNotices();
-  const zip = new ZipFile();
-  const prefix = stem + '/';
+  const buffers = new Map([
+    ['runtime/Rust-NOTICES.txt',Buffer.from(rustNotices())],
+    ['runtime/UI-NOTICES.txt',Buffer.from(uiNotices())]
+  ]);
+  const metadata = {version:pkg.version,backend:'rust',target:'windows-x64',desktop:'tauri',updates:'manual'};
+  if (process.argv.includes('--windows') || process.argv.includes('--portable')) {
+    await require('./package-native-windows.cjs').packageWindows(entries,buffers,{...metadata,webview2:'evergreen'});
+    if (process.argv.includes('--portable')) return;
+  }
   const staging = output + '.' + randomUUID() + '.tmp';
-  const options = {mtime:new Date(2000,0,1), forceDosTimestamp:true};
-  for (const [name,file] of [...entries].sort(([a],[b])=>a.localeCompare(b,'en')))
-    zip.addFile(file, prefix + name, options);
-  zip.addBuffer(Buffer.from(rust), prefix + 'runtime/Rust-NOTICES.txt', options);
-  zip.addBuffer(Buffer.from(uiNotices()), prefix + 'runtime/UI-NOTICES.txt', options);
-  zip.addBuffer(Buffer.from(JSON.stringify({version:pkg.version, backend:'rust', target:'windows-x64',
-    desktop:'tauri', updates:'manual'},null,2)),prefix + 'runtime/build.json', options);
+  const temp = fs.mkdtempSync(path.join(dist,'native-fixed-'));
   try {
+    const {folder,files} = await expandFixed(temp);
+    for (const file of files) add('runtime/WebView2/'+file,path.join(folder,file));
+    buffers.set('runtime/build.json',Buffer.from(JSON.stringify({
+      ...metadata,webview2:'fixed',browserVersion:pins.fixed.version
+    },null,2)));
+    const zip = new ZipFile();
+    const prefix = stem + '/';
+    const options = {mtime:new Date(2000,0,1), forceDosTimestamp:true};
+    for (const [name,file] of [...entries].sort(([a],[b])=>a.localeCompare(b,'en')))
+      zip.addFile(file,prefix+name,options);
+    for (const [name,bytes] of buffers) zip.addBuffer(bytes,prefix+name,options);
     const written = pipeline(zip.outputStream,fs.createWriteStream(staging,{flags:'wx'}));
     zip.on('error', err=>zip.outputStream.destroy(err));
     zip.end();
@@ -102,6 +114,10 @@ async function build() {
     require('./native-checksums.cjs').update(dist,pkg.version,[checksum]);
     console.log(output, fs.statSync(output).size, 'bytes');
     console.log(checksum);
-  } finally { fs.rmSync(staging, {force:true}); }
+  } finally {
+    fs.rmSync(staging, {force:true});
+    if (path.dirname(temp)===dist && path.basename(temp).startsWith('native-fixed-'))
+      fs.rmSync(temp,{recursive:true,force:true,maxRetries:6,retryDelay:200});
+  }
 }
 build().catch(error=>{console.error(error);process.exitCode=1;});

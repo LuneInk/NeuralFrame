@@ -131,6 +131,8 @@
   font-size: var(--text-xs);
 }
 .hardware-guidance {
+  overflow-wrap: anywhere;
+  user-select: text;
   color: var(--muted);
   font-size: var(--text-xs);
   line-height: 1.45;

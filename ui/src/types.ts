@@ -78,7 +78,9 @@ export type VramBudget = {
 export type ResourcePreset = "auto" | "saving" | "full";
 export type ResourceTier = "saving" | "full";
 export type EnvironmentState = 'enabled' | 'disabled' | 'unknown';
+export type GraphicsSettingsTarget = "scheduling" | "perApp" | keyof typeof import("../../src/shared/runtime-support.json");
 export type EnvironmentSnapshot = {
+  webview2?: { version: string; fixed: boolean };
   checkedAt: number; build: number | null; ubr: number | null; wddm: string | null;
   hags: { preference: EnvironmentState; effective: EnvironmentState; source: string };
   adapterStatus?: 'ok' | 'unknown';
@@ -807,7 +809,7 @@ export interface Lab {
   enhancedHardware(forceRefresh?: boolean, includeDisplay?: boolean): Promise<HardwareResult>;
   getEnvironment(options?:{forceRefresh?:boolean}):Promise<EnvironmentSnapshot>;
   gamePreflight(id: string, selection?: {index:number; route:string; mfgMode:string}):Promise<PreflightCheck[]>;
-  openGraphicsSettings(target:'scheduling'|'perApp'|'vcRuntime'):Promise<Result>;
+  openGraphicsSettings(target:GraphicsSettingsTarget):Promise<Result>;
   checkBackgroundOverlays():Promise<OverlayEvidence>;
   install(dir: string, exePath: string, route: string, api: string, token?: string, optiSettings?:import("../../src/shared/optiscaler-controls.js").OptiChange): Promise<Result>;
   setApiOverride(dir: string, exePath: string, value: string): Promise<Result>;

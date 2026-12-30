@@ -139,17 +139,14 @@ pub fn environment() -> Value {
     };
     let inventory = adapters::enumerate();
     let ok = inventory.is_some();
-    let fallback = if inventory
-        .as_deref()
-        .unwrap_or_default()
-        .iter()
-        .any(adapters::Adapter::nvidia)
-    {
+    let inventory = inventory.unwrap_or_else(adapters::display_devices);
+    let fallback = if ok && inventory.iter().any(adapters::Adapter::nvidia) {
         None
     } else {
         video::smi(false)
     };
-    let (rows, hybrid) = adapters::normalize(inventory, fallback.as_deref());
+    let (rows, hybrid) = adapters::normalize(Some(inventory), fallback.as_deref());
+    let hybrid = if ok { hybrid } else { None };
     let wddm = system::desktop_driver_model().and_then(system::wddm);
     let vc_runtime = system::runtime();
     json!({
@@ -162,7 +159,17 @@ pub fn environment() -> Value {
 
 pub fn probe() -> Value {
     let mut data = system::hardware();
-    data["gpu"] = video::gpu(video::smi(true).as_deref(), adapters::enumerate);
+    let mut partial = false;
+    let mut gpu = video::gpu(video::smi(true).as_deref(), || {
+        adapters::enumerate().or_else(|| {
+            partial = true;
+            Some(adapters::display_devices())
+        })
+    });
+    if partial && gpu["nvidiaPresent"] == false {
+        gpu["nvidiaPresent"] = Value::Null;
+    }
+    data["gpu"] = gpu;
     data["checkedAt"] = now().into();
     data
 }

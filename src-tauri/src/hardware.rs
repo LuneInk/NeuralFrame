@@ -34,10 +34,14 @@ pub fn monitor_info(_: &str) -> Option<f64> {
 }
 
 fn settings_uri(target: &str) -> Option<&'static str> {
+    static SUPPORT: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!("../../src/shared/runtime-support.json"))
+            .expect("official support links")
+    });
     match target {
         "scheduling" if cfg!(windows) => Some("ms-settings:display-advancedgraphics-default"),
         "perApp" if cfg!(windows) => Some("ms-settings:display-advancedgraphics"),
-        "vcRuntime" => Some("https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist/"),
+        key if cfg!(windows) || key == "vcRuntime" => SUPPORT.get(key)?.as_str(),
         _ => None,
     }
 }
@@ -51,6 +55,8 @@ fn open_settings(target: &str) -> Value {
     }
     let message = if target == "vcRuntime" {
         "请在 Microsoft Learn 查看 Visual C++ 可再发行程序包。"
+    } else if uri.starts_with("https://") {
+        return json!({"ok":false});
     } else {
         "请在 Windows 设置 → 系统 → 显示 → 图形中查看。"
     };
@@ -124,6 +130,19 @@ mod tests {
                 .starts_with("https://learn.microsoft.com/")
         );
         assert_eq!(settings_uri("perApp").is_some(), cfg!(windows));
+        #[cfg(windows)]
+        {
+            for (key, arch) in [("vcX86", "x86"), ("vcX64", "x64")] {
+                assert_eq!(
+                    settings_uri(key).unwrap(),
+                    format!("https://aka.ms/vc14/vc_redist.{arch}.exe")
+                );
+            }
+            for key in ["wmiHelp", "driverHelp", "nvidiaDriver"] {
+                assert!(settings_uri(key).unwrap().starts_with("https://"));
+            }
+            assert!(settings_uri("vcX64/../../example.exe").is_none());
+        }
         assert!(monitor_info("").is_none());
         assert!(monitor_info("a\0b").is_none());
     }

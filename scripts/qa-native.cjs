@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const net=require('node:net');
-const {spawn}=require('node:child_process');
+const {spawn,execFileSync}=require('node:child_process');
 const {createHash}=require('node:crypto');
 const {setTimeout:delay}=require('node:timers/promises');
 const {chromium}=require('@playwright/test');
@@ -67,6 +67,15 @@ async function run(check,userData=profile){
     page.on('pageerror',e=>errors.push(e.message));
     page.on('console',m=>{if(m.type()==='error') console.error('WebView:',m.text().slice(0,280));});
     await page.waitForFunction(()=>window.lab && document.querySelector('.app-shell'));
+    if (process.env.NEURALFRAME_QA_FIXED) {
+      // An installed Evergreen with the same version must not mask a broken ZIP.
+      const expected=path.join(process.env.NEURALFRAME_QA_FIXED,'msedgewebview2.exe');
+      const ps=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
+      const found=execFileSync(ps,['-NoLogo','-NoProfile','-NonInteractive','-Command',
+        'if (Get-Process -Name msedgewebview2 -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:NF_TEST_BROWSER_PATH }) { "fixed" }'],
+        {windowsHide:true,encoding:'utf8',env:{...process.env,NF_TEST_BROWSER_PATH:expected}});
+      assert.equal(found.trim(),'fixed','The live browser must come from this relocated standalone folder');
+    }
     if (process.env.NEURALFRAME_QA_PORTABLE_REFERENCE)
       require('./qa-native-windows.cjs').verifyRunningPortable(portableRoot,process.env.NEURALFRAME_QA_PORTABLE_REFERENCE);
     await check(page,launchEnv);
@@ -163,6 +172,10 @@ async function checkHardware(page) {
   assert.equal(full.hardware.activeProfile, full.hardwareProfile);
   assert.deepEqual(full.hardware.activeProfileInfo,full.hardwareProfiles[full.hardwareProfile]);
   assert.deepEqual(reused,environment);
+  assert.match(environment.webview2.version,/^\d+\.\d+\.\d+\.\d+/);
+  assert.equal(environment.webview2.fixed,!!process.env.NEURALFRAME_QA_FIXED);
+  if (environment.webview2.fixed)
+    assert.equal(environment.webview2.version,require('../build/webview2.json').fixed.version);
   assert.equal(environment.hags.effective,'unknown');
   assert.doesNotMatch(JSON.stringify(environment),/pnpdeviceid|PCI\\\\VEN_/i);
   assert.ok(['ok','unreadable'].includes(overlays.status));

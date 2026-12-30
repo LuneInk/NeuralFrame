@@ -285,6 +285,44 @@ fn cancelled_corrupt_or_linked_data_cannot_be_offered_to_the_shell() {
 /// staging checks used in the desktop. Package QA supplies the built files,
 /// while a clean checkout uses inert, distinct contents for the two editions.
 #[test]
+fn bridge_release_and_future_editions_use_disjoint_exact_names() {
+    for (version, current) in [("1.1.0", "1.0.0"), ("1.1.1", "1.1.0"), ("2.0.0", "1.1.0")] {
+        for (edition, kind) in [(Edition::Setup, "Setup"), (Edition::Portable, "Portable")] {
+            let old = format!("NeuralFrame-{version}-Native-{kind}-x64.exe");
+            let new = format!("NeuralFrame-{version}-x64-{kind}.exe");
+            let (expected, wrong) = if version == "1.1.0" {
+                (old, new)
+            } else {
+                (new, old)
+            };
+            let make = |name: &str| {
+                json!({"name":name,"size":DATA.len(),"digest":format!("sha256:{}",hash(DATA)),
+                "browser_download_url":format!("https://github.com/{REPO}/releases/download/v{version}/{name}")})
+            };
+            let mut assets = vec![
+                make(&wrong),
+                make(&format!("NeuralFrame-{version}-{kind}-x64.exe")),
+                make(&format!("NeuralFrame-{version}-x64-Standalone.zip")),
+            ];
+            let resolve = |files: &[Value]| {
+                lookup(
+                    current,
+                    REPO,
+                    edition,
+                    &Mock::new(vec![api(
+                        &json!({"tag_name":format!("v{version}"),"assets":files}),
+                    )]),
+                    &Transfer::default(),
+                    &mut 0,
+                )
+            };
+            assert!(resolve(&assets).release.is_none());
+            assets.push(make(&expected));
+            assert_eq!(resolve(&assets).release.unwrap().name, expected);
+        }
+    }
+}
+#[test]
 fn native_release_manifest_resolves_both_windows_editions() -> Result<()> {
     let profile = tempdir()?;
     let fixture = tempdir()?;
@@ -315,8 +353,8 @@ fn native_release_manifest_resolves_both_windows_editions() -> Result<()> {
             &[("content-length", &size.to_string())],
         )
     };
-    for (edition, kind) in [(Edition::Setup, "Setup"), (Edition::Portable, "Portable")] {
-        let name = format!("NeuralFrame-{version}-Native-{kind}-x64.exe");
+    for edition in [Edition::Setup, Edition::Portable] {
+        let name = edition.filename(version);
         let size = fs::metadata(directory.join(&name))?.len();
         let mock = Mock::new(vec![
             response(

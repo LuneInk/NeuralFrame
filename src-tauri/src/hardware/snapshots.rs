@@ -90,6 +90,9 @@ pub(super) fn request(app: &AppHandle, channel: &str, args: &[Value]) -> Result<
         _ => return Err("未知的硬件操作".into()),
     };
     if channel == "get-environment" {
+        let mut snapshot = snapshot;
+        let browser = app.state::<crate::webview2::Runtime>();
+        snapshot["webview2"] = json!({"version":browser.version,"fixed":browser.fixed});
         return Ok(snapshot);
     }
     let screen = if args.get(1).is_some_and(|v| v == false) {

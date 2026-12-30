@@ -210,6 +210,41 @@ pub(super) fn normalize(
     (out, hybrid)
 }
 
+/// A WMI timeout must not hide adapters that GDI can still enumerate. GDI
+/// may omit a sleeping discrete adapter, so this inventory is only partial.
+pub(super) fn display_devices() -> Vec<Adapter> {
+    use windows_sys::Win32::Graphics::Gdi::{
+        DISPLAY_DEVICE_MIRRORING_DRIVER, DISPLAY_DEVICEW, EnumDisplayDevicesW,
+    };
+    fn text(field: &[u16]) -> String {
+        String::from_utf16_lossy(
+            &field[..field.iter().position(|&c| c == 0).unwrap_or(field.len())],
+        )
+        .trim()
+        .to_owned()
+    }
+    let mut rows = Vec::new();
+    for index in 0..128 {
+        let mut device = DISPLAY_DEVICEW {
+            cb: std::mem::size_of::<DISPLAY_DEVICEW>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: null selects the desktop. The output buffer has the stated size.
+        if unsafe { EnumDisplayDevicesW(std::ptr::null(), index, &mut device, 0) } == 0 {
+            break;
+        }
+        let name = text(&device.DeviceString);
+        if !name.is_empty() && device.StateFlags & DISPLAY_DEVICE_MIRRORING_DRIVER == 0 {
+            rows.push(Adapter {
+                name,
+                pnp: text(&device.DeviceID),
+                ..Default::default()
+            });
+        }
+    }
+    rows
+}
+
 fn property(object: &IWbemClassObject, key: PCWSTR) -> String {
     let mut value = VARIANT::default();
     // SAFETY: keys are NUL-terminated literals. VARIANT clears its own storage.

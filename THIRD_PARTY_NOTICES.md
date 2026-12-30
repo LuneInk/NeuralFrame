@@ -4,6 +4,12 @@ NeuralFrame derives from the MIT-licensed DLSS 5 Swapper code by Rakan Alkhaldi 
 
 The native F8 bridge uses ReShade and Dear ImGui. Its distribution includes `LICENSE`, `LICENSE-ReShade.md` and `LICENSE-ImGui.txt` in the overlay folder. Native Windows releases ship the `localization` and `mfg-license` bootstrap packs under `runtime/payload` and the F8 bridge under `runtime/overlay`. The corresponding Electron folders are `resources/payload` and `resources/overlay`. Other packs in `src/core/runtime-catalog.json` are obtained on demand. Paths within those packs are relative to the pack root, not the desktop installation. The catalog records versions, download sources and file digests. Optional optical flow shaders come from [LumeniteFX](https://github.com/umar-afzaal/LumeniteFX).
 
+## Microsoft Edge WebView2
+
+The Windows installer and portable app include Microsoft's Evergreen Bootstrapper. The Standalone ZIP includes the unmodified Microsoft Edge WebView2 Fixed Version Runtime and its accompanying notices under `runtime/WebView2`. These components belong to Microsoft and its suppliers. Use and redistribution require agreement to Microsoft's applicable [WebView2 license terms](https://developer.microsoft.com/microsoft-edge/webview2/#download-section) shown when selecting the corresponding download. The project's MIT license covers only its own code.
+
+WebView2 includes Microsoft Defender SmartScreen and may collect and send information to Microsoft as described in the [Microsoft Privacy Statement](https://aka.ms/privacy) and [WebView2 data and privacy documentation](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy). Keep the standalone runtime up to date by installing the latest complete Standalone ZIP.
+
 ## DLSS 5 Swapper and Enhanced
 
 MIT License

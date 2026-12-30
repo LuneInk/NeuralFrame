@@ -125,6 +125,8 @@
 }
 
 .preflight-check-guidance {
+  overflow-wrap: anywhere;
+  user-select: text;
   margin: 2px 0 0;
   font-size: var(--text-xs);
   color: var(--muted);

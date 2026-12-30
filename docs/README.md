@@ -1,7 +1,7 @@
 # NeuralFrame 使用手册
 <a id="neuralframe-使用与开发手册"></a>
 
-适用于 **NeuralFrame 1.0.0 · Windows x64**。第一次使用时，先添加游戏并选中实际渲染的 EXE；游戏页会按它的图形 API、可用输入和本机显卡列出方案。[项目首页](../README.md) · [English](../README.en.md) · [下载与校验](#下载安装) · [开发与构建指南](development.md)
+适用于 **NeuralFrame 1.1.0 · Windows x64**。第一次使用时，先添加游戏并选中实际渲染的 EXE；游戏页会按它的图形 API、可用输入和本机显卡列出方案。[项目首页](../README.md) · [English](../README.en.md) · [下载与校验](#下载安装) · [开发与构建指南](development.md)
 
 ## 目录
 
@@ -22,19 +22,25 @@
 
 ### 下载安装
 
-请在装有 WebView2 Runtime 的 Windows 10 / 11 x64 上运行。安装版、单文件便携版和解压版任选一种即可。
+请在 Windows 10 / 11 x64 上运行。安装版和便携版会先检查系统 WebView2。缺失时可选择联网安装、前往微软官网或退出。安装结束后会自动复查。独立版无需系统预装 WebView2。
 
-| 1.0.0 发布文件 | 什么时候选 |
+| 1.1.0 发布文件 | 什么时候选 |
 | --- | --- |
-| [Windows x64 安装版](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Native-Setup-x64.exe) | 需要选择安装目录、创建快捷方式、从系统卸载。 |
-| [Windows x64 便携版](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Native-Portable-x64.exe) | 直接运行单个 EXE。用户设置和组件缓存仍使用应用数据目录。 |
-| [Windows x64 解压版](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Native-x64.zip) | 想自行管理程序目录。完整解压后运行 `NeuralFrame.exe`，保留同目录的 `runtime`。 |
-| [带原生组件的源码包](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Source.zip) | 从源码运行或重新打包，包含启动组件、两种 F8 桥接和许可。[构建步骤](development.md) |
+| [Windows x64 安装版](https://github.com/LuneInk/NeuralFrame/releases/download/v1.1.0/NeuralFrame-1.1.0-Native-Setup-x64.exe) | 需要选择安装目录、创建快捷方式、从系统卸载。 |
+| [Windows x64 便携版](https://github.com/LuneInk/NeuralFrame/releases/download/v1.1.0/NeuralFrame-1.1.0-Native-Portable-x64.exe) | 直接运行单个 EXE。用户设置和组件缓存仍使用应用数据目录。 |
+| [Windows x64 独立版](https://github.com/LuneInk/NeuralFrame/releases/download/v1.1.0/NeuralFrame-1.1.0-x64-Standalone.zip) | 内置固定版本的 WebView2，可断网启动。完整解压至新的本地目录后运行 `NeuralFrame.exe`，保留同目录的 `runtime`。 |
+| [带原生组件的源码包](https://github.com/LuneInk/NeuralFrame/releases/download/v1.1.0/NeuralFrame-1.1.0-Source.zip) | 从源码运行或重新打包，包含启动组件、两种 F8 桥接和许可。[构建步骤](development.md) |
 
-程序未签名。请在 PowerShell 运行 `Get-FileHash .\NeuralFrame-1.0.0-Native-Setup-x64.exe -Algorithm SHA256`，按文件名对照 [SHA-256 清单](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/SHA256SUMS.txt)。其他文件请替换命令中的文件名。
+程序未签名。请在 PowerShell 运行 `Get-FileHash .\NeuralFrame-1.1.0-Native-Setup-x64.exe -Algorithm SHA256`，按文件名对照 [SHA-256 清单](https://github.com/LuneInk/NeuralFrame/releases/download/v1.1.0/SHA256SUMS.txt)。其他文件请替换命令中的文件名。
 
 > [!IMPORTANT]
-> **从 0.x 切换到 1.0.0 请手动下载。** 先退出游戏，用安装组件的旧版还原已部署的游戏和共享 Vulkan 图层，移除独立 F8，再从托盘退出。保留原配置和游戏备份。首次运行 1.0.0 后重新扫描游戏。避免让两个版本交替修改同一部署。
+> **从 0.x 切换到 1.1.0 请手动下载。** 先退出游戏，用安装组件的旧版还原已部署的游戏和共享 Vulkan 图层，移除独立 F8，再从托盘退出。保留原配置和游戏备份。首次运行 1.1.0 后重新扫描游戏。避免让两个版本交替修改同一部署。
+
+### 缺少运行组件
+
+- **窗口打不开。** 安装版和便携版会在主界面启动前检查 WebView2。可选择联网安装、访问[微软官网](https://developer.microsoft.com/microsoft-edge/webview2/#download-section)或重新检测。没有网络时选独立版，解压到本地磁盘的新文件夹。
+- **游戏需要 Visual C++。** 在“设置 → 硬件信息”或游戏页查看缺少的位数，按提示下载并运行微软安装程序，再点“重新检测运行库”。32 位游戏的 Feeder 同时用到 x86 插件和 x64 宿主。状态未知时先重新检测。游戏目录内的同名 DLL 优先于系统文件，位数不符时请检查该游戏的文件。
+- **显卡信息不全。** WMI 读取失败时，程序会尝试 Windows 显示接口和可用的 NVIDIA 驱动工具。硬件信息页提供微软 WMI 帮助、驱动更新说明或 NVIDIA 官网。程序不会自动更改系统服务或显卡驱动。
 
 ### 找游戏与检查兼容性
 
@@ -444,7 +450,7 @@ Encore 用于 Windows 上的 64 位离线 RTX 游戏，支持 DX11、DX12 和 Vu
 
 扫描目录、排除目录、平台分组和自动扫描其他磁盘控制游戏发现范围。Windows 原生版默认将设置、游戏列表和组件库存放在 `%APPDATA%\NeuralFrame-Native`，游戏原始文件的备份存放在各自游戏目录。
 
-原生版的安装版、便携版和解压版共用配置。旧版 Electron 的 `%APPDATA%\NeuralFrame` 保持独立，游戏库、版本锁、历史、凭据和 F8 登记不会自动导入。切换版本前请先在原版还原部署，详见[切换步骤](native-windows.md#运行与版本切换)。
+安装版、便携版和独立版共用 1.x 的游戏库与配置。独立版使用单独的浏览器缓存。旧版 Electron 的 `%APPDATA%\NeuralFrame` 保持独立，游戏库、版本锁、历史、凭据和 F8 登记不会自动导入。切换版本前请先在原版还原部署，详见[切换步骤](native-windows.md#运行与版本切换)。
 
 单独清理组件缓存请前往「组件 → 缓存管理」。在「设置 → 数据与缓存」选择「清理缓存并恢复初始状态」，会同时清理可释放的组件缓存、重置管理器设置和游戏库索引，默认保留游戏部署。手动导入的组件、回滚备份、操作历史和叠加层配置会保留。
 
@@ -454,7 +460,7 @@ Encore 用于 Windows 上的 64 位离线 RTX 游戏，支持 DX11、DX12 和 Vu
 
 当 GitHub 明确返回 API 额度已用尽时，应用会从本项目的[正式发布页](https://github.com/LuneInk/NeuralFrame/releases/latest)核对版本。本次运行期间，额度恢复前再次检查也会使用该页面。无法确认版本、文件大小或校验值时，应用不会自动下载更新。
 
-Windows 原生安装版和便携版按运行方式选择同类型的 `Native` 更新包。ZIP 解压版需要手动下载新版并完整解压到新目录。手动下载的文件通过大小与 SHA-256 校验后保存在系统下载目录的 `NeuralFrame` 子目录。自动预下载使用专用缓存，点击「打开安装程序」或「显示便携版文件」后才会再次校验并导出。Linux AppImage 使用 SHA-512 校验，支持确认后重启安装与恢复上一版本。程序会先检查可用空间，清理过期的临时下载和旧版预下载缓存时保留回滚备份。
+Windows 安装版和便携版只获取同类型的更新包。独立版需要手动下载新版并完整解压到新目录。手动下载的文件通过大小与 SHA-256 校验后保存在系统下载目录的 `NeuralFrame` 子目录。自动预下载使用专用缓存，点击「打开安装程序」或「显示便携版文件」后才会再次校验并导出。Linux AppImage 使用 SHA-512 校验，支持确认后重启安装与恢复上一版本。程序会先检查可用空间，清理过期的临时下载和旧版预下载缓存时保留回滚备份。
 
 ## 开发与构建
 
@@ -475,6 +481,7 @@ Windows 原生安装版和便携版按运行方式选择同类型的 `Native` �
 
 | 版本 | 主要变化 | 完整发行说明 |
 | --- | --- | --- |
+| 1.1.0 | 增加内置 WebView2 的独立版。轻量包可在启动前引导补装，硬件信息与游戏页提供官方运行库下载和复查。 | [v1.1.0](https://github.com/LuneInk/NeuralFrame/releases/tag/v1.1.0) |
 | 1.0.0 | Windows x64 后端迁至 Rust 和 Tauri 2，沿用 React 界面和 C++ F8 面板。优化首次绘制和常用只读请求，新增独立配置与原生更新通道。 | [v1.0.0](https://github.com/LuneInk/NeuralFrame/releases/tag/v1.0.0) |
 | 0.2.0 | 支持按游戏跟随推荐、跟随最新兼容或固定组件版本，接入 OptiScaler 0.10.16 / 0.10.17 和 MFG Unlocker 1.8.0 / 1.8.1。新增无 DLSS 游戏的实验性场景输入，整合鸣潮参数回读，修复换版、回退与跨游戏状态问题。 | [v0.2.0](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.2.0) |
 | 0.1.9 | 加强首次备份和还原中断后的文件校验。修复组件停用、游戏切换、目标程序选择、模型索引保存和诊断状态刷新问题。 | [v0.1.9](https://github.com/LuneInk/NeuralFrame/releases/tag/v0.1.9) |

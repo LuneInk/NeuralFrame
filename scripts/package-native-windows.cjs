@@ -1,21 +1,20 @@
 'use strict';
 
 // Reuse the project's NSIS installer templates without invoking the Electron
-// packager. The only application input is the already verified native ZIP.
+// packager. The two lightweight editions share the verified desktop inputs
+// and Microsoft's bootstrapper. Never include the standalone browser here.
 // Keep the app id, installation folder, shortcuts and upgrade files separate
 // from existing installations of the Electron edition.
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {build, Platform, Arch} = require('electron-builder');
-const {unpack} = require('../src/core/component-archive');
+const {acquire,bootstrapper,pins} = require('./native-webview2.cjs');
 const pkg = require('../package.json');
 const root = path.resolve(__dirname,'..');
 const dist = path.join(root,'dist');
 const productName = pkg.distribution.channel==='preview' ? 'NeuralFrame Native Preview' : 'NeuralFrame Native';
-const stem = 'NeuralFrame-' + pkg.version + '-Native';
-const portable = stem + '-Portable-x64.exe';
-const setup = stem + '-Setup-x64.exe';
+const {setup,portable} = require('./native-checksums.cjs').names(pkg.version);
 
 async function checksum(file) {
   const hash = createHash('sha256');
@@ -23,23 +22,28 @@ async function checksum(file) {
   return hash.digest('hex') + '  ' + path.basename(file) + '\n';
 }
 
-async function run() {
+async function packageWindows(entries, buffers, metadata) {
   const targets = process.argv.includes('--portable') ? ['portable'] : ['nsis','portable'];
-  const zip = path.join(dist,stem + '-x64.zip');
-  if (await checksum(zip) !== fs.readFileSync(zip+'.sha256','utf8')) throw Error('Native ZIP hash mismatch');
+  const installer = await acquire(pins.bootstrapper);
   const staging = fs.mkdtempSync(path.join(dist,'native-nsis-'));
   try {
-    const app = path.join(staging,stem+'-x64');
+    const app = path.join(staging,'app');
     const output = path.join(staging,'output');
-    await unpack(zip,staging);
+    for (const [name, file] of entries) {
+      const dest = path.join(app,name);
+      fs.mkdirSync(path.dirname(dest),{recursive:true});
+      fs.copyFileSync(file,dest,fs.constants.COPYFILE_EXCL);
+    }
+    for (const [name, bytes] of buffers)
+      fs.writeFileSync(path.join(app,name),bytes,{flag:'wx'});
+    fs.copyFileSync(installer,path.join(app,'runtime',bootstrapper),fs.constants.COPYFILE_EXCL);
     fs.renameSync(path.join(app,'NeuralFrame.exe'),path.join(app,productName+'.exe'));
     const manifest=path.join(app,'runtime','build.json');
-    const metadata=JSON.parse(fs.readFileSync(manifest,'utf8'));
     if (pkg.distribution.channel==='independent' && /^\d+\.\d+\.\d+$/.test(pkg.version)) {
       // Do not point ZIPs, prereleases or the legacy installer at this channel.
       metadata.updates='windows-native';
-      fs.writeFileSync(manifest,JSON.stringify(metadata,null,2));
     }
+    fs.writeFileSync(manifest,JSON.stringify(metadata,null,2),{flag:'wx'});
     // Isolate the build configuration so the legacy publisher, resources and
     // update manifests cannot be inherited, even on an official build agent.
     const projectDir = path.join(staging,'project');
@@ -80,4 +84,4 @@ async function run() {
       fs.rmSync(staging,{recursive:true,force:true,maxRetries:6,retryDelay:200});
   }
 }
-run().catch(error=>{console.error(error);process.exit(1);});
+module.exports={packageWindows};

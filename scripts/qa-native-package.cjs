@@ -7,7 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 const {unpack} = require('../src/core/component-archive');
 const {version,distribution} = require('../package.json');
-const stem = 'NeuralFrame-' + version + '-Native-x64';
+const {pins,verifyFixed}=require('./native-webview2.cjs');
+const stem = path.basename(require('./native-checksums.cjs').names(version).standalone,'.zip');
 const zip = path.resolve(__dirname,'../dist',stem + '.zip');
 
 function verifyResourceTree(root, expected) {
@@ -42,6 +43,11 @@ async function check() {
     assert.equal(manifest.version, version);
     assert.equal(manifest.desktop,'tauri');
     assert.equal(manifest.updates,'manual');
+    assert.equal(manifest.webview2,'fixed');
+    assert.equal(manifest.browserVersion,pins.fixed.version);
+    const browser = path.join(runtime,'WebView2');
+    const official = await verifyFixed(browser);
+    console.log('Verified WebView2',manifest.browserVersion,official.length,'files');
     assert.equal(manifest.target,'windows-x64');
     const {overlay}=require('../build/native-inputs.json');
     verifyResourceTree(path.join(runtime,'overlay'), {
@@ -52,7 +58,7 @@ async function check() {
     assert.equal(manifest.backend,'rust');
     assert.ok(!Object.hasOwn(manifest,'node'));
     assert.deepEqual(fs.readdirSync(app).sort(),['LICENSE','NeuralFrame.exe','THIRD_PARTY_NOTICES.md','runtime'].sort());
-    assert.deepEqual(fs.readdirSync(runtime).sort(),['overlay','payload','build.json','Rust-NOTICES.txt','UI-NOTICES.txt'].sort());
+    assert.deepEqual(fs.readdirSync(runtime).sort(),['overlay','payload','WebView2','build.json','Rust-NOTICES.txt','UI-NOTICES.txt'].sort());
     const notices=fs.readFileSync(path.join(runtime,'UI-NOTICES.txt'),'utf8');
     for (const name of ['react','react-dom','scheduler','lucide-react']) assert.match(notices,new RegExp('^'+name+' [0-9]','m'));
     const licenses=fs.readFileSync(path.join(runtime,'Rust-NOTICES.txt'),'utf8');
@@ -60,6 +66,7 @@ async function check() {
     assert.match(licenses,/^reqwest 0\./m);
     assert.doesNotMatch(licenses,/^napi(?:-\S+)? \d/m);
     for(const entry of fs.readdirSync(app,{recursive:true})) {
+      if(entry.startsWith(path.join('runtime','WebView2')+path.sep))continue; // full tree verified above
       assert.doesNotMatch(entry,/(^|[\\/])(?:node(?:\.exe|_modules)?|electron(?:\.exe)?|host)([\\/]|$)|\.(?:node|[mc]?js|asar)$/i);
     }
     const addon=path.join(runtime,'overlay','dlss5-lab-overlay.addon64');
@@ -68,7 +75,8 @@ async function check() {
     assert.equal(panelCheck.status,0,'ZIP contains the matching panel build');
     // Only the external QA driver uses Node. The relocated desktop must boot
     // with neither developer tools nor a private JS runtime on its PATH.
-    const env = {...process.env, NEURALFRAME_PORTABLE_QA:'1',NEURALFRAME_DISABLE_APP_UPDATES:'1'};
+    const env = {...process.env, NEURALFRAME_PORTABLE_QA:'1',NEURALFRAME_DISABLE_APP_UPDATES:'1',
+      NEURALFRAME_QA_FIXED:browser};
     for (const key of Object.keys(env)) if (/^(path|node_path|node_options|neuralframe_dev_node)$/i.test(key)) delete env[key];
     env.Path = ['System32','System32\\WindowsPowerShell\\v1.0',''].map(dir=>path.join(process.env.SystemRoot,dir)).join(';');
     console.log('Relocated Rust desktop verified',checksum);

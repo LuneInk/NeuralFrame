@@ -21,12 +21,18 @@ impl Edition {
             Self::Portable => "windows-portable",
         }
     }
-    fn filename(self, version: &str) -> String {
+    pub(super) fn filename(self, number: &str) -> String {
         let kind = match self {
             Self::Setup => "Setup",
             Self::Portable => "Portable",
         };
-        format!("NeuralFrame-{version}-Native-{kind}-x64.exe")
+        // 1.1.0 is the last bridge release for the original Rust updater.
+        // Neither format matches the Electron 0.x version-kind-arch names.
+        if version(number).is_some_and(|v| v <= [1, 1, 0]) {
+            format!("NeuralFrame-{number}-Native-{kind}-x64.exe")
+        } else {
+            format!("NeuralFrame-{number}-x64-{kind}.exe")
+        }
     }
 }
 

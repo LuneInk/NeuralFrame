@@ -7,6 +7,16 @@ const {randomUUID}=require('node:crypto');
 const limit=65536;
 const manifest='SHA256SUMS.txt';
 
+// 1.0.0's updater knows exactly two filenames. Keep them once, then move
+// the architecture before the edition to avoid the 0.x Electron namespace.
+function names(version) {
+  const base='NeuralFrame-'+version+'-';
+  const installer=kind=>version==='1.1.0'
+    ? base+'Native-'+kind+'-x64.exe'
+    : base+'x64-'+kind+'.exe';
+  return {setup:installer('Setup'),portable:installer('Portable'),standalone:base+'x64-Standalone.zip'};
+}
+
 function read(directory) {
   const file=path.join(directory,manifest);
   const stat=fs.lstatSync(file,{throwIfNoEntry:false});
@@ -16,8 +26,7 @@ function read(directory) {
 }
 
 function update(directory,version,checksums){
-  const allowed=new Set(['x64.zip','Setup-x64.exe','Portable-x64.exe']
-    .map(suffix=>'NeuralFrame-'+version+'-Native-'+suffix));
+  const allowed=new Set(Object.values(names(version)));
   const entries=new Map();
   for(const checksum of checksums) {
     const match=/^([0-9a-f]{64})  (\S+)$/.exec(checksum.trim());
@@ -53,4 +62,4 @@ function verify(directory,name,digest){
   if(rows.length!==1 || rows[0][0].toLowerCase()!==digest)
     throw Error('Missing, duplicate or mismatched '+manifest+' entry for '+name);
 }
-module.exports={update,verify};
+module.exports={names,update,verify};

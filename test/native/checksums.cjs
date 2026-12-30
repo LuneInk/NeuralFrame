@@ -4,13 +4,22 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const os=require('node:os');
-const {update,verify}=require('../../scripts/native-checksums.cjs');
+const {names,update,verify}=require('../../scripts/native-checksums.cjs');
 
 const version='1.2.3';
 const sum='a'.repeat(64), changed='b'.repeat(64);
-const setup='NeuralFrame-1.2.3-Native-Setup-x64.exe';
-const portable='NeuralFrame-1.2.3-Native-Portable-x64.exe';
-const zip='NeuralFrame-1.2.3-Native-x64.zip';
+const setup='NeuralFrame-1.2.3-x64-Setup.exe';
+const portable='NeuralFrame-1.2.3-x64-Portable.exe';
+const zip='NeuralFrame-1.2.3-x64-Standalone.zip';
+test('only 1.1.0 bridges the original Rust updater filenames',()=>{
+  assert.deepEqual(names('1.1.0'),{
+    setup:'NeuralFrame-1.1.0-Native-Setup-x64.exe',
+    portable:'NeuralFrame-1.1.0-Native-Portable-x64.exe',
+    standalone:'NeuralFrame-1.1.0-x64-Standalone.zip'
+  });
+  assert.deepEqual(names(version),{setup,portable,standalone:zip});
+  assert.equal(names('1.1.1').portable,'NeuralFrame-1.1.1-x64-Portable.exe');
+});
 function fixture(t){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nf-native-sums-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));

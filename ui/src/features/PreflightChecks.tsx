@@ -3,22 +3,42 @@ import { AlertTriangle, ExternalLink, Info, ShieldAlert } from "lucide-react";
 import { getBridge } from "../bridge";
 import { errorText } from "../domain";
 import { t } from "../i18n";
-import type { DeploymentIssue, DeploymentOutcome, PreflightCheck } from "../types";
+import type { DeploymentIssue, DeploymentOutcome, GraphicsSettingsTarget, PreflightCheck } from "../types";
+import support from "../../../src/shared/runtime-support.json" with { type: "json" };
 import "./PreflightChecks.css";
 
-export type GraphicsSettingsTarget = "scheduling" | "perApp" | "vcRuntime";
+export type { GraphicsSettingsTarget } from "../types";
 
 export const ACTION_LABELS: Record<GraphicsSettingsTarget, string> = {
   scheduling: "打开图形计划设置",
   perApp: "打开应用 GPU 设置",
   vcRuntime: "查看运行库指引",
+  vcX64: "微软下载 x64",
+  vcX86: "微软下载 x86",
+  wmiHelp: "微软 WMI 指南",
+  driverHelp: "更新显卡驱动",
+  nvidiaDriver: "NVIDIA 驱动官网",
 };
 
-const MANUAL_GUIDANCE: Record<GraphicsSettingsTarget, string> = {
+const MANUAL_GUIDANCE: Partial<Record<GraphicsSettingsTarget, string>> = {
   scheduling: "请手动打开 Windows 设置 → 系统 → 显示 → 图形 → 默认图形设置，开启「硬件加速 GPU 计划」后重启电脑。",
   perApp: "请手动打开 Windows 设置 → 系统 → 显示 → 图形，为该游戏程序指定「高性能」GPU。",
-  vcRuntime: "请手动安装 Microsoft Visual C++ 2015–2022 Redistributable（对应 x64 / x86 版本）后重试。",
+  vcRuntime: "请手动安装 Microsoft Visual C++ v14 运行库，选择所需的 x64 或 x86 版本。",
 };
+
+function manualGuidance(target: GraphicsSettingsTarget) {
+  if (target === "scheduling" || target === "perApp") return t(MANUAL_GUIDANCE[target]);
+  const instruction = target === "vcRuntime" ? t(MANUAL_GUIDANCE[target]) : t("浏览器未能打开，请复制网址访问。");
+  return [instruction, support[target]].join(" ");
+}
+
+export function runtimeDownload(check: PreflightCheck): "vcX64" | "vcX86" | undefined {
+  // Only a known, missing prerequisite warrants a direct download. An
+  // unreadable or wrong-bitness local file needs inspection first.
+  if (check.action !== "vcRuntime" || !check.id.endsWith("-missing")) return;
+  if (check.id.endsWith("-x86-missing")) return "vcX86";
+  if (/-(?:host64|x64)-missing$/.test(check.id)) return "vcX64";
+}
 
 const OUTCOME_COPY: Record<DeploymentOutcome, { title: string; detail: string; tone: "danger" | "warn" }> = {
   notStarted: {
@@ -59,15 +79,15 @@ const ISSUE_PHASE_LABELS: Record<DeploymentIssue["phase"], string> = {
 export async function openGraphicsSettingsAction(target: GraphicsSettingsTarget): Promise<{ ok: boolean; guidance?: string }> {
   const open = getBridge().openGraphicsSettings;
   if (typeof open !== "function") {
-    return { ok: false, guidance: t(MANUAL_GUIDANCE[target]) };
+    return { ok: false, guidance: manualGuidance(target) };
   }
   try {
     const result = await open(target);
     if (result?.ok) return { ok: true };
     const reason = result?.message ? `${t(result.message)} ` : "";
-    return { ok: false, guidance: `${reason}${t(MANUAL_GUIDANCE[target])}`.trim() };
+    return { ok: false, guidance: reason + manualGuidance(target) };
   } catch (err) {
-    return { ok: false, guidance: `${errorText(err)} ${t(MANUAL_GUIDANCE[target])}`.trim() };
+    return { ok: false, guidance: errorText(err) + " " + manualGuidance(target) };
   }
 }
 
@@ -88,10 +108,9 @@ export function PreflightCheckList({
   if (!checks || checks.length === 0) return null;
 
   const hasBlock = checks.some((check) => check.level === "block");
-  const handleAction = async (check: PreflightCheck) => {
-    if (!check.action) return;
+  const handleAction = async (check: PreflightCheck, target: GraphicsSettingsTarget) => {
     setOpeningId(check.id);
-    const res = await openGraphicsSettingsAction(check.action);
+    const res = await openGraphicsSettingsAction(target);
     setOpeningId((current) => (current === check.id ? null : current));
     if (!res.ok && res.guidance) {
       setGuidanceById((prev) => ({ ...prev, [check.id]: res.guidance! }));
@@ -119,6 +138,7 @@ export function PreflightCheckList({
           const Icon = level === "block" ? ShieldAlert : level === "warn" ? AlertTriangle : Info;
           const levelLabel = level === "block" ? "阻断" : level === "warn" ? "提醒" : "说明";
           const guidance = guidanceById[check.id];
+          const download = runtimeDownload(check);
           return (
             <li key={check.id} className="preflight-check-item" data-level={level} data-check-id={check.id}
               data-verification-target={check.id === focusId ? "blocker" : undefined}>
@@ -128,17 +148,18 @@ export function PreflightCheckList({
                   {t(levelLabel)}
                 </span>
                 {check.feature && <span className="preflight-check-feature">{t(check.feature)}</span>}
-                {check.action && (
+                {[check.action,download].map(target => target && (
                   <button
+                    key={target}
                     type="button"
                     className="preflight-check-action"
                     disabled={openingId === check.id}
-                    onClick={() => void handleAction(check)}
+                    onClick={() => void handleAction(check, target)}
                   >
-                    {t(ACTION_LABELS[check.action])}
+                    {t(ACTION_LABELS[target])}
                     <ExternalLink size={11} aria-hidden="true" />
                   </button>
-                )}
+                ))}
               </div>
               <p className="preflight-check-reason">{t(check.reason)}</p>
               {!!check.files?.length && (
@@ -148,7 +169,8 @@ export function PreflightCheckList({
                   ))}
                 </div>
               )}
-              {guidance && <p className="preflight-check-guidance">{guidance}</p>}
+              {download && <p className="preflight-check-guidance">{t("下载后运行微软安装程序，完成后重新预览。")}</p>}
+              {guidance && <p className="preflight-check-guidance" data-copyable>{guidance}</p>}
             </li>
           );
         })}

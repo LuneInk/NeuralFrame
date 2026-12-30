@@ -65,9 +65,7 @@ if (command==='runtime' && (!process.env.NEURALFRAME_TEST_REFERENCE_DIR || !proc
 if (!['start','build','dev','dev-smoke','test','smoke','prepare','runtime'].includes(command)) throw Error('Unknown desktop action.');
 nativeBuild();
 if (release) {
-  node('scripts/package-native.cjs',target);
-  if (args.includes('--windows') || args.includes('--portable'))
-    node('scripts/package-native-windows.cjs',...args);
+  node('scripts/package-native.cjs',target,...args);
 } else if (hot) {
   node('scripts/native-dev.mjs',path.join(target,'neuralframe.exe'),...(command==='dev-smoke'?['--qa']:[]),...args);
 } else if (command === 'start') {

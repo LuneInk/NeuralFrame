@@ -244,7 +244,62 @@ async function checkEditorRelease(page) {
     'Detached game editors survived collection: '+JSON.stringify({start,end}));
  } finally {await cdp.detach();}
 }
+async function checkRuntimeSupport() {
+ const {app,close}=await launchFixture({env:{NEURALFRAME_QA_RUNTIME_SUPPORT:require('../package.json').version}});
+ try {
+  const p=await app.firstWindow();
+  p.setDefaultTimeout(9000);
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].showInactive());
+  const errors=[];
+  p.on('pageerror',e=>errors.push(e.message));
+  p.on('console',m=>{if(['error','warning'].includes(m.type())) console.log(m.type(),m.text().slice(0,220));});
+  await p.setViewportSize({width:1360,height:910});
+  await p.getByRole('navigation').getByRole('button',{name:'设置',exact:true}).click();
+  await p.getByRole('tab',{name:'硬件信息',exact:true}).click();
+  const section=p.locator('.hardware-env-table');
+  const button=name=>section.getByRole('button',{name,exact:true});
+  await expect(section).toContainText('159.0.4402.78');
+  await expect(section).toContainText('内置');
+  await expect(section).toContainText('WMI 未返回结果');
+  await expect(p.locator('vite-error-overlay')).toHaveCount(0);
+  assert.ok(await p.title());
+  console.log('Runtime recovery view',p.url(),await p.title());
+  await button('重新检测运行库').scrollIntoViewIfNeeded();
+  const capture=async name=>{
+   const folder=process.env.NEURALFRAME_QA_OUT;
+   if (folder) await p.screenshot({path:path.join(folder,name+'.png'),animations:'disabled'});
+   expect(await section.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  };
+  await capture('runtime-support');
+  await button('微软下载 x64').click();
+  await expect(section).toContainText('https://aka.ms/vc14/vc_redist.x64.exe');
+  await button('微软下载 x86').click();
+  await expect(section).toContainText('https://aka.ms/vc14/vc_redist.x86.exe');
+  await button('微软 WMI 指南').click();
+  await expect(section).toContainText('starting-and-stopping-the-wmi-service');
+  await p.setViewportSize({width:960,height:640});
+  await button('重新检测运行库').scrollIntoViewIfNeeded();
+  await capture('runtime-manual');
+  await button('重新检测运行库').click();
+  await expect(section).toContainText('部分运行库状态未知');
+  await expect(section).not.toContainText('aka.ms');
+  await expect(section.getByText(/微软下载/)).toHaveCount(0);
+  await expect(button('微软 WMI 指南')).toHaveCount(0);
+  await button('重新检测运行库').click();
+  await expect(section).toContainText('x86：已就绪');
+  await expect(section).toContainText('x64：已就绪');
+  await expect(button('重新检测运行库')).toHaveCount(0);
+  await capture('runtime-ready');
+  const audit=await p.evaluate(()=>window.qa.audit());
+  assert.deepEqual(audit.graphicsSettings,['vcX64','vcX86','wmiHelp']);
+  assert.equal(audit.runtimeRefreshes,2);
+  assert.deepEqual(errors,[]);
+  console.log('Missing, unknown and repaired runtime states passed.');
+ } finally {await close();}
+}
 (async()=>{
+ if(process.argv.length===2 || process.argv.includes('runtime support')) await checkRuntimeSupport();
  const failures=[];
  for(const scenario of [...Object.keys(gameDiagnostics),'shared runtime selection','runtime expiry','independent FPS expiry','catalog labels','runtime header expiry','hidden runtime expiry','runtime executable','editor release','profile keyboard','F7 executable identity','F7 Proton routes','Radeon ANR','Radeon missing DLSS-G','Radeon legacy','unknown GPU','mixed GPU model','standalone draft guards','component model drafts','ANR multiplier revert','inactive route draft']){
   if (process.argv.length > 2 && !process.argv.slice(2).includes(scenario)) continue;

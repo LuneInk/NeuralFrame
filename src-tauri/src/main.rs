@@ -23,6 +23,8 @@ mod platform;
 #[cfg(windows)]
 mod review;
 mod service;
+#[cfg(windows)]
+mod webview2;
 
 use serde_json::Value;
 use tauri::{Manager, RunEvent, WebviewWindow};
@@ -92,7 +94,15 @@ fn direct_request(
 }
 
 fn main() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = {
+        let Some(runtime) = webview2::prepare() else {
+            return;
+        };
+        builder.manage(runtime)
+    };
+    let app = builder
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             desktop::show(app)
         }))

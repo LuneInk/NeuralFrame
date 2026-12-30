@@ -1,0 +1,8 @@
+{
+  "vcRuntime": "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist/",
+  "vcX64": "https://aka.ms/vc14/vc_redist.x64.exe",
+  "vcX86": "https://aka.ms/vc14/vc_redist.x86.exe",
+  "wmiHelp": "https://learn.microsoft.com/windows/win32/wmisdk/starting-and-stopping-the-wmi-service",
+  "driverHelp": "https://support.microsoft.com/windows/ec62f46c-ff14-c91d-eead-d7126dc1f7b6",
+  "nvidiaDriver": "https://www.nvidia.com/en-us/drivers/"
+}

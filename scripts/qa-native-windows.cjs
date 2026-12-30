@@ -6,6 +6,8 @@ const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
 const {version,distribution} = require('../package.json');
+const {bootstrapper,pins} = require('./native-webview2.cjs');
+const {setup,portable:portableName} = require('./native-checksums.cjs').names(version);
 const name = distribution.channel==='preview' ? 'NeuralFrame Native Preview.exe' : 'NeuralFrame Native.exe';
 
 function inventory(folder,reference=false) {
@@ -15,15 +17,22 @@ function inventory(folder,reference=false) {
     assert.ok(entry.isFile(),'Unexpected link in desktop resources');
     const file=path.join(entry.parentPath,entry.name);
     const rel=path.relative(folder,file);
+    if (reference && rel.startsWith(path.join('runtime','WebView2')+path.sep)) continue;
+    if (reference && rel===path.join('runtime','.webview2-acl-v1')) continue;
     let bytes=fs.readFileSync(file);
-    if (reference && rel===path.join('runtime','build.json') && distribution.channel==='independent' && /^\d+\.\d+\.\d+$/.test(version)) {
+    if (reference && rel===path.join('runtime','build.json')) {
       const manifest=JSON.parse(bytes);
       assert.equal(manifest.updates,'manual');
-      bytes=Buffer.from(JSON.stringify({...manifest,updates:'windows-native'},null,2));
+      assert.equal(manifest.webview2,'fixed');
+      delete manifest.browserVersion;
+      manifest.webview2='evergreen';
+      if (distribution.channel==='independent' && /^\d+\.\d+\.\d+$/.test(version)) manifest.updates='windows-native';
+      bytes=Buffer.from(JSON.stringify(manifest,null,2));
     }
     assert.ok(!Object.hasOwn(files,rel===name?'NeuralFrame.exe':rel));
     files[rel===name ? 'NeuralFrame.exe' : rel]=createHash('sha256').update(bytes).digest('hex');
   }
+  if (reference) files[path.join('runtime',bootstrapper)]=pins.bootstrapper.sha256;
   return files;
 }
 
@@ -34,8 +43,7 @@ function verifyRunningPortable(tmp,reference) {
 }
 
 async function verifyInstallers(tmp,app,env) {
-  const files=['Setup','Portable'].map(kind=>{
-    const basename='NeuralFrame-'+version+'-Native-'+kind+'-x64.exe';
+  const files=[setup,portableName].map(basename=>{
     const file=path.join(__dirname,'..','dist',basename);
     const digest=createHash('sha256').update(fs.readFileSync(file)).digest('hex');
     assert.equal(fs.readFileSync(file+'.sha256','utf8').trim(),digest+'  '+basename);
@@ -61,11 +69,11 @@ async function verifyInstallers(tmp,app,env) {
   if(result.error) throw result.error;
   assert.equal(result.status,0,result.stderr||result.stdout);
   assert.deepEqual(inventory(output),inventory(app,true),'Setup payload must match the verified ZIP');
-  console.log('Native Setup payload matches the ZIP.');
+  console.log('Setup contains the pinned bootstrapper and matches the shared desktop files.');
   const portable=path.join(tmp,path.basename(files[1]));
   fs.copyFileSync(files[1],portable);
   const check=spawnSync(process.execPath,[path.join(__dirname,'qa-native.cjs'),portable,'--backend-only'],{
-    cwd:tmp,stdio:'inherit',windowsHide:true,env:{...env,NEURALFRAME_QA_PORTABLE_REFERENCE:app}
+    cwd:tmp,stdio:'inherit',windowsHide:true,env:{...env,NEURALFRAME_QA_FIXED:'',NEURALFRAME_QA_PORTABLE_REFERENCE:app}
   });
   if(check.error) throw check.error;
   assert.equal(check.status,0,'Portable desktop must pass native backend checks');

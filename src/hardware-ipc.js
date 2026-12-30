@@ -11,7 +11,7 @@ const {probeEnvironment} = require('./core/environment-preflight');
 const settings = new Map([
   ['scheduling','ms-settings:display-advancedgraphics-default'],
   ['perApp','ms-settings:display-advancedgraphics'],
-  ['vcRuntime','https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist/']
+  ...Object.entries(require('./shared/runtime-support.json'))
 ]);
 
 module.exports = function registerHardwareIpc({ ipcMain, screen, shell, window, inspections, payloadRoot, userData }) {
@@ -42,6 +42,7 @@ module.exports = function registerHardwareIpc({ ipcMain, screen, shell, window, 
       await shell.openExternal(uri);
       return {ok:true};
     } catch {
+      if (target !== 'vcRuntime' && uri.startsWith('https://')) return {ok:false};
       return {ok:false, message:target === 'vcRuntime' ? '请在 Microsoft Learn 查看 Visual C++ 可再发行程序包。' :
         '请在 Windows 设置 → 系统 → 显示 → 图形中查看。'};
     }

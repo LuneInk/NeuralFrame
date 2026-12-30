@@ -4,19 +4,23 @@ Windows x64 默认通过 Tauri 2 启动。React 继续使用 `window.lab`。Rust
 
 ## 运行与版本切换
 
-使用装有 WebView2 Runtime 的 Windows x64。三个发行文件均以 `NeuralFrame-<版本>-Native-` 开头，后缀决定使用方式。
+适用于 Windows 10 / 11 x64。游戏库和程序设置在 1.x 的三个版本之间共用。
 
 | 文件后缀 | 运行方式 |
 | --- | --- |
-| `x64.zip` | 完整解压到新目录，保留 `NeuralFrame.exe` 旁的 `runtime` 目录。更新时手动替换整套文件。 |
+| `x64-Standalone.zip` | 自带固定版本 WebView2，支持断网启动。完整解压到本地新目录，保留 `NeuralFrame.exe` 旁的 `runtime` 目录。更新时手动替换整套文件。 |
 | `Setup-x64.exe` | 安装到独立的 NeuralFrame Native 目录，保留原版程序、快捷方式和配置。 |
 | `Portable-x64.exe` | 直接启动单文件便携版。与安装版共用原生版配置。 |
 
-每个文件有对应的 `.sha256`。用 `Get-FileHash -Algorithm SHA256` 与可信发布记录核对。本地构建没有代码签名。
+安装版和便携版启动前通过 WebView2 API 检测运行库。已经安装时直接进入主界面。缺失时可选联网安装、微软官网、重新检测或退出。程序只会在用户选择联网安装后，校验并运行随包的微软引导程序。安装失败或取消后可重试。请勿单独下载来源不明的 DLL。
 
-**切换前请先还原游戏。** 原生版保存在 `%APPDATA%\NeuralFrame-Native`，不自动导入 Electron 的配置、凭据、历史、版本锁或 F8 登记。通过候选源码工具创建的预发布版使用独立的 `%APPDATA%\NeuralFrame-Preview-Native`。游戏目录内的旧版部署记录可供还原，但共享 Vulkan 图层依赖原配置的所有权登记。请先用执行安装的版本恢复原始文件、移除独立 F8，再从托盘退出。另一版本启动后重新扫描游戏。不要让两版交替修改同一部署。卸载管理器不会替你还原游戏。
+独立版只从解压目录中的 `runtime/WebView2` 启动固定版浏览器，使用单独的浏览器缓存。请保留完整目录结构并在本地磁盘上使用。Windows 10 首次运行会按[微软的分发说明](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution#the-fixed-version-runtime-distribution-mode)为此目录设置应用容器所需的读取和执行权限。运行库随新版 ZIP 更新。离线启动不包含尚未下载的游戏组件。
 
-正式版安装包和单文件便携版只接受同版本标签下同类型的 `Native` 发行资产。软件检查使用项目发布仓库，核对文件名、来源、大小和 SHA-256。自动预下载需要手动开启，后台文件不带可执行扩展名。用户点击应用后再次校验，安装版打开安装器，便携版定位到下载文件。开发版、预发布版本和 ZIP 沿用手动更新。可设置 `NEURALFRAME_DISABLE_APP_UPDATES=1` 禁用管理器在线更新。组件更新独立运行。
+本地构建会生成各文件的 `.sha256` 和总清单。请用 `Get-FileHash -Algorithm SHA256` 与发布页的 `SHA256SUMS.txt` 核对。桌面程序本身未签名。
+
+**从 0.x 切换前请先还原游戏。** 原生版保存在 `%APPDATA%\NeuralFrame-Native`，不自动导入 Electron 的配置、凭据、历史、版本锁或 F8 登记。通过候选源码工具创建的预发布版使用独立的 `%APPDATA%\NeuralFrame-Preview-Native`。游戏目录内的旧版部署记录可供还原，但共享 Vulkan 图层依赖原配置的所有权登记。请先用执行安装的版本恢复原始文件、移除独立 F8，再从托盘退出。另一版本启动后重新扫描游戏。不要让两版交替修改同一部署。卸载管理器不会替你还原游戏。
+
+安装版和便携版只接受同一通道、同一类型的文件。为让 v1.0.0 识别更新，v1.1.0 的两个 EXE 沿用原文件名格式。之后按 `NeuralFrame-<版本>-x64-Setup.exe` 与 `NeuralFrame-<版本>-x64-Portable.exe` 发布，避开旧版 Electron 的命名。软件检查使用项目发布仓库，核对文件名、来源、大小和 SHA-256。自动预下载需要手动开启，后台文件不带可执行扩展名。用户点击应用后再次校验，安装版打开安装器，便携版定位到下载文件。开发版、预发布版本和 ZIP 沿用手动更新。可设置 `NEURALFRAME_DISABLE_APP_UPDATES=1` 禁用管理器在线更新。组件更新独立运行。
 
 ### 游戏库和窗口
 
@@ -42,12 +46,12 @@ npm run dev
 
 ## 准备组件与打包
 
-下载 [NeuralFrame-1.0.0-Source.zip](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Source.zip)，用 [1.0.0 校验清单](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/SHA256SUMS.txt) 核对 SHA-256。解压后保留 `dist/runtime-bootstrap` 与 `dist/overlay-native`，安装依赖后直接运行 `npm run build` 和 `npm run test:native:windows`。另附的 `dist/overlay` 用于旧版入口。
+下载 [NeuralFrame-1.1.0-Source.zip](https://github.com/LuneInk/NeuralFrame/releases/download/v1.1.0/NeuralFrame-1.1.0-Source.zip)，用 [1.1.0 校验清单](https://github.com/LuneInk/NeuralFrame/releases/download/v1.1.0/SHA256SUMS.txt) 核对 SHA-256。解压后保留 `dist/runtime-bootstrap` 与 `dist/overlay-native`，安装依赖后直接运行 `npm run build` 和 `npm run test:native:windows`。另附的 `dist/overlay` 用于旧版入口。
 
 GitHub 自动生成的仓库快照和 Git 克隆不含这些二进制文件。使用 Git 工作区时，可以从上面的源码包复制这三个目录，或者只导入启动文件，再从本仓库的 C++ 源码编译原生版 F8 插件。
 
 ~~~powershell
-npm run resources:native -- "C:\Downloads\NeuralFrame-1.0.0-Source.zip"
+npm run resources:native -- "C:\Downloads\NeuralFrame-1.1.0-Source.zip"
 npm run overlay:prepare
 npm run overlay:build:native
 npm run build
@@ -56,9 +60,15 @@ npm run test:native:windows
 
 - 将第一行替换为本地 ZIP 路径。导入器仅提取仓库清单内的启动文件与许可，逐个检查大小和 SHA-256。现有 `dist/runtime-bootstrap` 只做校验，校验失败时保留原目录。
 - `overlay:prepare` 在 `tools` 内准备固定版本的 Zig、ReShade 和 ImGui。`overlay:build:native` 把面板编译至 `dist/overlay-native`，使用原生版专属的配置目录与管道名。不要用原版 `dist/overlay` 替代。
-- `npm run build` 在 `dist/` 生成 ZIP、安装版、单文件便携版、各自的 SHA-256 和更新器使用的 `SHA256SUMS.txt`。只需 ZIP 时运行 `npm run build:native`，需要 ZIP 和便携版时运行 `npm run build:portable`。脚本不会上传或发布文件。
+- `npm run build` 在 `dist/` 生成 ZIP、安装版、单文件便携版、各自的 SHA-256 和更新器使用的 `SHA256SUMS.txt`。只需 ZIP 时运行 `npm run build:native`，只需要便携版时运行 `npm run build:portable`。脚本不会上传或发布文件。
 - 打包前按 `build/native-inputs.json` 核对面板源码、二进制和许可证，随后仅加入白名单文件。安装器沿用已有 NSIS 模板，输入为原生程序及其资源。React、Lucide 和 Rust 依赖声明位于 `runtime/UI-NOTICES.txt` 与 `runtime/Rust-NOTICES.txt`。大型组件按需下载。
 - 每次更新版本时同步检查 `package.json`、`package-lock.json`、`src-tauri/tauri.conf.json` 以及 Rust workspace 清单与锁文件。原生构建只替换总清单中对应的记录，保留其他版本和源码条目。正式发布时将总清单和原生 EXE 放在同一版本标签下。
+
+### 更新 WebView2 构建输入
+
+首次打包会按 `build/webview2.json` 从微软下载已锁定的引导程序和 x64 Fixed Version CAB。也可在构建前把原始文件按 URL 末尾的文件名放到 `dist/webview2-inputs`。打包前核对字节数和 SHA-256。独立版使用 Windows 的 `expand.exe` 展开 CAB，逐个校验解压文件，打包测试会再次核对整棵目录。
+
+发布新版前请到[微软 WebView2 下载页](https://developer.microsoft.com/microsoft-edge/webview2/#download-section)核对固定版本是否有安全更新。更换版本时应验证两个原始文件和浏览器 EXE 的微软 Authenticode 签名，更新清单中的版本、URL、大小和摘要，再重新编译 Rust。目录摘要按相对路径排序，逐行拼接小写 SHA-256、两个空格、使用正斜杠的路径及 LF，再对 UTF-8 字节计算 SHA-256。引导程序或浏览器主文件不匹配时，发行版不会执行它。
 
 ## 代码边界
 

@@ -369,7 +369,16 @@ fn restore(window: &WebviewWindow) -> Result<()> {
 #[cfg(windows)]
 pub fn panel_options(app: &AppHandle) -> (PathBuf, bool) {
     let desktop = app.state::<Desktop>();
-    (desktop.profile.join("WebView2"), desktop.safe_graphics)
+    (browser_data(app, &desktop.profile), desktop.safe_graphics)
+}
+
+fn browser_data(_app: &AppHandle, profile: &Path) -> PathBuf {
+    // A newer Evergreen profile may not be readable by a pinned older engine.
+    #[cfg(windows)]
+    if _app.state::<crate::webview2::Runtime>().fixed {
+        return profile.join("WebView2-Standalone");
+    }
+    profile.join("WebView2")
 }
 
 pub fn run(app: &AppHandle) -> Result<()> {
@@ -429,7 +438,7 @@ pub fn run(app: &AppHandle) -> Result<()> {
         .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
         .visible(false)
         .initialization_script(bridge_script(app.invoke_key()))
-        .data_directory(profile.join("WebView2"))
+        .data_directory(browser_data(app, &profile))
         .on_navigation(|url| {
             crate::service::trusted(url)
                 && matches!(url.path(), "/" | "/index.html" | "/overlay-preview.html")

@@ -3,10 +3,10 @@
 <p align="center"><strong>Manage upscaling, neural rendering and frame generation per game on Windows.</strong></p>
 <p align="center"><a href="README.md">简体中文</a> · <strong>English</strong>　|　<a href="https://github.com/LuneInk/NeuralFrame/releases/latest">Latest stable release</a> · <a href="https://github.com/LuneInk/NeuralFrame/releases">All releases</a> · <a href="LICENSE">MIT license</a></p>
 
-**Windows x64 · [1.0.0](https://github.com/LuneInk/NeuralFrame/releases/tag/v1.0.0)**　[Installer](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Native-Setup-x64.exe) · [Portable EXE](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Native-Portable-x64.exe) · [ZIP](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Native-x64.zip) · [SHA-256 checksums](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/SHA256SUMS.txt)
+**Windows x64 · [1.1.0](https://github.com/LuneInk/NeuralFrame/releases/tag/v1.1.0)**　[Installer](https://github.com/LuneInk/NeuralFrame/releases/download/v1.1.0/NeuralFrame-1.1.0-Native-Setup-x64.exe) · [Portable EXE](https://github.com/LuneInk/NeuralFrame/releases/download/v1.1.0/NeuralFrame-1.1.0-Native-Portable-x64.exe) · [Standalone ZIP](https://github.com/LuneInk/NeuralFrame/releases/download/v1.1.0/NeuralFrame-1.1.0-x64-Standalone.zip) · [SHA-256 checksums](https://github.com/LuneInk/NeuralFrame/releases/download/v1.1.0/SHA256SUMS.txt)
 
 > [!IMPORTANT]
-> **Switching from 0.x requires a manual download.** Close your games, restore deployments and remove standalone F8 add-ons using the old app, then quit it from the tray. The Rust desktop requires WebView2 Runtime on Windows 10 or 11 x64. It uses a separate profile in `%APPDATA%\NeuralFrame-Native`. Settings, history and credentials stay in the old profile. Scan your library again after switching.
+> **Switching from 0.x requires a manual download.** Close your games, restore deployments and remove standalone F8 add-ons using the old app, then quit it from the tray. Use Windows 10 or 11 x64. It uses a separate profile in `%APPDATA%\NeuralFrame-Native`. Settings, history and credentials stay in the old profile. Scan your library again after switching.
 
 NeuralFrame checks a game's executable, graphics API and available inputs against your GPU. Pin a working component version for one title and follow compatible updates for another. Review file changes before applying them, then check what actually loaded in the running game. The interface is available in English and Simplified Chinese.
 
@@ -40,15 +40,15 @@ For games without native DLSS, RTX users can check Feeder, ReShade or RTX Encore
 
 ## Downloads and recovery
 
-- **Updates.** The 1.0.0 installer and portable app check for updates of the same type. ZIP users should extract each new release into a fresh folder and keep the `runtime` directory next to the executable.
-- **Verify a download.** Windows packages are unsigned. Run `Get-FileHash .\NeuralFrame-1.0.0-Native-Setup-x64.exe -Algorithm SHA256` in PowerShell and compare the result with the matching release checksum. Substitute the filename of your download as needed.
+- **Updates.** The installer and portable app check for updates of the same type. ZIP users should extract each new release into a fresh folder and keep the `runtime` directory next to the executable.
+- **Verify a download.** Windows packages are unsigned. Run `Get-FileHash .\NeuralFrame-1.1.0-Native-Setup-x64.exe -Algorithm SHA256` in PowerShell and compare the result with the matching release checksum. Substitute the filename of your download as needed.
 - **Slow downloads.** The component library checks a public version index. If needed, configure a trusted mirror and choose which source to try first.
 - **Restore files.** Close the game. Roll back a component from the version panel or restore the whole deployment from the game's actions menu. Review any conflict with files changed by other tools.
 - **Share diagnostics.** Preview the short report before exporting. It omits usernames, local paths and raw logs. Full reports can contain personal information.
 
 ## Development
 
-Windows x64 uses the [Tauri 2 and Rust backend](docs/native-windows.md) with the existing React UI and C++ F8 add-on. The packaged app requires WebView2 and runs without Node.js. It keeps its own profile in `%APPDATA%\NeuralFrame-Native`. Before switching editions, use the original manager to restore your games, especially shared Vulkan layers and standalone F8 installations.
+Windows x64 uses the [Tauri 2 and Rust backend](docs/native-windows.md) with the existing React UI and C++ F8 add-on. The installer and portable EXE use the shared WebView2 Runtime. If it is missing, choose the Microsoft bootstrapper or the official download page. The Standalone ZIP bundles the browser for offline startup. Game components are still downloaded on demand. It keeps its own profile in `%APPDATA%\NeuralFrame-Native`. Before moving from 0.x, use the original manager to restore your games, especially shared Vulkan layers and standalone F8 installations.
 
 Install Node.js 26, Rust for x64 MSVC, Visual Studio C++ Build Tools and the Windows SDK. From a checkout of this branch, run the following commands.
 
@@ -57,7 +57,7 @@ npm ci
 npm run dev
 ~~~
 
-`npm start` uses the locally built UI. `npm run build` produces a native ZIP, installer and portable executable. Follow the [native packaging instructions](docs/native-windows.md#准备组件与打包) to import the bootstrap files and build the C++ add-on first. The original Electron app remains available through `npm run dev:electron` and for Linux / Proton.
+`npm start` uses the locally built UI. `npm run build` produces an installer, portable executable and Standalone ZIP. Follow the [native packaging instructions](docs/native-windows.md#准备组件与打包) to import the bootstrap files and build the C++ add-on first. The original Electron app remains available through `npm run dev:electron` and for Linux / Proton.
 
 See the [build guide](docs/development.md) and [user manual](docs/README.md) in Chinese.
 

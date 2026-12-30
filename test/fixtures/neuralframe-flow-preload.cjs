@@ -206,7 +206,7 @@ const artFixture = (width,height,color='#657b73') => 'data:image/svg+xml,' + enc
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="${color}"/></svg>`);
 const linuxUpdate = process.env.NEURALFRAME_QA_SOFTWARE_UPDATE === 'linux';
 const updateFixture = linuxUpdate || process.env.NEURALFRAME_QA_SOFTWARE_UPDATE === '1';
-const runningVersion = updateFixture ? '0.1.3' : '0.1.0';
+const runningVersion = process.env.NEURALFRAME_QA_RUNTIME_SUPPORT || (updateFixture ? '0.1.3' : '0.1.0');
 let updateProgress, finishSoftwareDownload, updateApplyError,updateState;
 const softwareRelease = updateFixture
   ? {current:runningVersion, latest:'0.1.4', newer:true, notes:'QA release notes', platform:linuxUpdate?'linux-appimage':'windows-setup',
@@ -638,6 +638,17 @@ contextBridge.exposeInMainWorld('lab',{
    else installedOptiBuilds.delete(dir);
    audit.installedRoute=route;return{ok:true};
  },
+ ...(process.env.NEURALFRAME_QA_RUNTIME_SUPPORT && {
+   getEnvironment:async options=>{
+     const n=options?.forceRefresh ? (audit.runtimeRefreshes=(audit.runtimeRefreshes||0)+1) : 0;
+     return {checkedAt:Date.now(),build:26100,ubr:42,wddm:'3.2',
+       webview2:{fixed:true,version:'159.0.4402.78'},
+       hags:{preference:'enabled',effective:'unknown',source:'registry:HwSchMode'},
+       adapterStatus:n?'ok':'unknown',hybridGraphics:null,
+       adapters:[{name:'NVIDIA GeForce RTX 4070 Laptop GPU',kind:'discrete',driver:'32.0.1.1'}],
+       vcRuntime:n===0?{x64:'missing',x86:'missing'}:n===1?{x64:'available',x86:'unknown'}:{x64:'available',x86:'available'}};
+   }
+ }),
  enhancedHardware:async force=>{
    if(force) audit.forcedHardware=(audit.forcedHardware||0)+1;
    await waitForFixtureCall('hardware');

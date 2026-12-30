@@ -689,7 +689,7 @@ function GameEditor({
   const targetChecks = useGraphicsPreflight(
     active && !retained && (tab === "graphics" || tab === "checks") && !!status?.ok && !protectedSubtarget,
     details?.targetPreflightId, selectedSetup?.exe ? details?.exes?.indexOf(selectedSetup.exe) ?? -1 : -1,
-    route || "", dlssG ? selectedMode : "off",
+    route || "", dlssG ? selectedMode : "off", envRefresh,
   );
   const blockers = graphicsBlockers(report, {sameTarget:targetInspected, sameRoute:route === deployedRoute,
     apiChanged, dlssG, route:route || ""},targetChecks);
@@ -1412,6 +1412,7 @@ function GameEditor({
         <div className="game-tab-content" aria-busy={!!retained || loadingPanel} inert={!!retained && tab === "graphics"}>
           {tab === "graphics" && status?.ok && route && !protectedSubtarget && blockers.count > 0 && (
             <GraphicsBlockerNotice key={`${selectedExeKey}:${route}:${blockers.checks[0]?.id}`} issues={blockers} busy={busy}
+              onRecheck={details?.targetPreflightId ? () => setEnvRefresh(value => value + 1) : undefined}
               onDetails={report ? () => { setVerificationTarget("blocker"); setTab("checks"); } : undefined}/>
           )}
           {tab === "graphics" && targetInspected && status?.diagnostics?.reshadeEarlyLoad?.needed && (

@@ -8,8 +8,8 @@ Windows x64 默认入口使用 Rust、Tauri 2 和 React。构建依赖以 [Cargo
 
 | 需要什么 | 在哪里找 |
 | --- | --- |
-| 直接运行 | [最新正式版](https://github.com/LuneInk/NeuralFrame/releases/latest) 提供 Windows x64 安装版、单文件便携版、解压版和 `SHA256SUMS.txt`。任选一种，按文件名核对清单。 |
-| 重新打包 | 选择 [1.0.0 源码包](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Source.zip)。解压后保留 `dist/runtime-bootstrap/`、`dist/overlay-native/` 和 `dist/overlay/`，再安装依赖。GitHub 自动生成的源码归档不含这些原生文件。 |
+| 直接运行 | [最新正式版](https://github.com/LuneInk/NeuralFrame/releases/latest) 提供 Windows x64 安装版、单文件便携版、独立版和 `SHA256SUMS.txt`。任选一种，按文件名核对清单。 |
+| 重新打包 | 选择 [1.1.0 源码包](https://github.com/LuneInk/NeuralFrame/releases/download/v1.1.0/NeuralFrame-1.1.0-Source.zip)。解压后保留 `dist/runtime-bootstrap/`、`dist/overlay-native/` 和 `dist/overlay/`，再安装依赖。GitHub 自动生成的源码归档不含这些原生文件。 |
 | 修改程序 | `src-tauri/src/main.rs` 是原生桌面入口，`src-tauri/crates/engine` 实现后端逻辑。`main.js` 是 Electron 入口。`preload.js` 定义共用的页面接口。`src/` 放核心逻辑与共享代码，`ui/` 放桌面界面，`overlay/` 放原生桥接源码。 |
 | 维护构建资源 | `assets/` 放图标和许可，`build/` 放安装脚本和原生文件指纹，`scripts/` 放开发、测试及打包工具，`test/` 放测试代码与样本。 |
 | 更新文档 | [中文首页](../README.md)和[英文首页](../README.en.md)共用 `docs/screenshots/` 下的截图。使用手册和构建说明放在 `docs/`。更新截图时使用隔离的示例游戏库，避免公开本机路径或真实日志。 |
@@ -58,7 +58,7 @@ Electron 界面开发用 `npm run dev:electron`。如果正在运行正式版，
 
 准备 Windows x64 公测时，请先核对[预览版检查清单](preview-checklist.md)，包括源码、原生资源、独立配置、手动更新和恢复验证。
 
-配套的 [NeuralFrame-1.0.0-Source.zip](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/NeuralFrame-1.0.0-Source.zip) 提供中文适配、预加载器、F8 桥接和许可证。先核对[发行校验值](https://github.com/LuneInk/NeuralFrame/releases/download/v1.0.0/SHA256SUMS.txt)。使用 Git 克隆时，把 `dist/runtime-bootstrap/`、`dist/overlay-native/` 和 `dist/overlay/` 按原路径复制到工作区。Windows 原生版使用 `overlay-native`，Electron 与 Linux 入口使用 `overlay`，两套插件的管道及配置目录不同。
+配套的 [NeuralFrame-1.1.0-Source.zip](https://github.com/LuneInk/NeuralFrame/releases/download/v1.1.0/NeuralFrame-1.1.0-Source.zip) 提供中文适配、预加载器、F8 桥接和许可证。先核对[发行校验值](https://github.com/LuneInk/NeuralFrame/releases/download/v1.1.0/SHA256SUMS.txt)。使用 Git 克隆时，把 `dist/runtime-bootstrap/`、`dist/overlay-native/` 和 `dist/overlay/` 按原路径复制到工作区。Windows 原生版使用 `overlay-native`，Electron 与 Linux 入口使用 `overlay`，两套插件的管道及配置目录不同。
 
 原生版解压源码包并运行 `npm ci` 后，可以直接运行 `npm run build` 与 `npm run test:native:windows`。从源码重建 C++ 面板时请参阅[准备组件与打包](native-windows.md#准备组件与打包)。
 

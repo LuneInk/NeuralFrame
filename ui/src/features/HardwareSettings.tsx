@@ -5,7 +5,7 @@ import { Loading, Row } from "../components";
 import { errorText } from "../domain";
 import { dateTime, t } from "../i18n";
 import type { EnvironmentSnapshot, EnvironmentState, HardwareResult, OverlayEvidence } from "../types";
-import { openGraphicsSettingsAction, type GraphicsSettingsTarget } from "./PreflightChecks";
+import { ACTION_LABELS, openGraphicsSettingsAction, type GraphicsSettingsTarget } from "./PreflightChecks";
 import { isHighResLowVram } from "../../../src/shared/display-budget.js";
 import "./HardwareSettings.css";
 
@@ -109,6 +109,7 @@ export function HardwareSettings({active, refreshToken, disabled}: {
       if (snapshot && typeof snapshot === "object") {
         setEnv(snapshot);
         setEnvError("");
+        setActionGuidance({});
       } else {
         setEnvError(t("未能读取系统图形环境"));
       }
@@ -139,6 +140,11 @@ export function HardwareSettings({active, refreshToken, disabled}: {
     setOpeningTarget(current => (current === target ? null : current));
     setActionGuidance(prev => {
       const next = { ...prev };
+      if (target.startsWith("vc")) {
+        delete next.vcX86;
+        delete next.vcX64;
+        delete next.vcRuntime;
+      }
       if (!res.ok && res.guidance) next[target] = res.guidance;
       else delete next[target];
       return next;
@@ -187,6 +193,35 @@ export function HardwareSettings({active, refreshToken, disabled}: {
   const vcX64 = env?.vcRuntime?.x64 || "unknown";
   const vcX86 = env?.vcRuntime?.x86 || "unknown";
   const vcNeedsAttention = vcX64 !== "available" || vcX86 !== "available";
+  const vcActions: GraphicsSettingsTarget[] = [];
+  if (vcNeedsAttention) vcActions.push("vcRuntime");
+  if (env?.webview2 && vcX64 === "missing") vcActions.push("vcX64");
+  if (env?.webview2 && vcX86 === "missing") vcActions.push("vcX86");
+  const displayActions: GraphicsSettingsTarget[] = [];
+  if (env?.hybridGraphics) displayActions.push("perApp");
+  if (env?.webview2) {
+    if (env.adapterStatus === "unknown") displayActions.push("wmiHelp");
+    if (!env.adapters.length || env.adapters.some(adapter => adapter.kind === "basic"))
+      displayActions.push("driverHelp");
+    if (gpu?.nvidiaPresent && !gpu.driver && !env.adapters.some(a => /nvidia/i.test(a.name) && a.driver))
+      displayActions.push("nvidiaDriver");
+  }
+
+  const renderActions = (targets: GraphicsSettingsTarget[]) => targets.length > 0 && <>
+    <div className="hardware-pills">
+      {targets.map(target => <button
+        key={target} type="button" className="hardware-mini-btn"
+        disabled={openingTarget === target}
+        onClick={() => void handleOpenSettings(target)}
+      >
+        {t(ACTION_LABELS[target])}
+        <ExternalLink size={11} aria-hidden="true" />
+      </button>)}
+    </div>
+    {targets.map(target => actionGuidance[target] && (
+      <small key={target} role="status" className="hardware-guidance" data-copyable>{actionGuidance[target]}</small>
+    ))}
+  </>;
 
   return <section className="hardware-settings" aria-label={t("硬件信息")}>
     <div className="hardware-settings-head">
@@ -273,6 +308,16 @@ export function HardwareSettings({active, refreshToken, disabled}: {
           active && envLoading && <Loading text={t("读取系统图形环境…")} skeleton="rows" />
         ) : (
           <div className="settings-table hardware-env-table" aria-busy={envLoading}>
+            {env.webview2 && (
+              <Row label="Microsoft Edge WebView2" hint={t(env.webview2.fixed
+                ? "独立版使用内置浏览器，随完整压缩包更新。"
+                : "与系统中的其他应用共享运行库，由微软更新。")}>
+                <div className="hardware-pills">
+                  <span className="hardware-state-pill" data-state="enabled">{t(env.webview2.fixed ? "内置" : "系统共享")}</span>
+                  <span data-copyable>{env.webview2.version}</span>
+                </div>
+              </Row>
+            )}
             <Row label={t("Windows 版本与图形驱动模型")} hint={wddmHint}>
               <span data-copyable>{buildLabel}</span>
             </Row>
@@ -329,22 +374,16 @@ export function HardwareSettings({active, refreshToken, disabled}: {
                     ))}
                   </ul>
                 )}
-                {env.hybridGraphics === true && (
-                  <div className="hardware-pills">
-                    <button
-                      type="button"
-                      className="hardware-mini-btn"
-                      disabled={openingTarget === "perApp"}
-                      onClick={() => void handleOpenSettings("perApp")}
-                    >
-                      {t("打开应用 GPU 设置")}
-                      <ExternalLink size={11} aria-hidden="true" />
-                    </button>
-                  </div>
+                {displayActions.includes("wmiHelp") && (
+                  <small className="hardware-guidance">{t("WMI 未返回结果，显卡列表可能不完整。请检查 WMI 服务后刷新。")}</small>
                 )}
-                {actionGuidance.perApp && (
-                  <small className="hardware-guidance">{actionGuidance.perApp}</small>
+                {displayActions.includes("driverHelp") && (
+                  <small className="hardware-guidance">{t("未识别到完整显卡驱动信息，部分游戏功能可能不可用。")}</small>
                 )}
+                {displayActions.includes("nvidiaDriver") && (
+                  <small className="hardware-guidance">{t("未能读取 NVIDIA 驱动版本，请核对驱动安装情况。")}</small>
+                )}
+                {renderActions(displayActions)}
               </div>
             </Row>
             <Row
@@ -359,20 +398,24 @@ export function HardwareSettings({active, refreshToken, disabled}: {
                   <span className="hardware-state-pill" data-state={vcX86 === "available" ? "enabled" : vcX86 === "missing" ? "disabled" : "unknown"}>
                     x86：{t(VC_STATE_LABELS[vcX86])}
                   </span>
-                  {vcNeedsAttention && (
-                    <button
-                      type="button"
-                      className="hardware-mini-btn"
-                      disabled={openingTarget === "vcRuntime"}
-                      onClick={() => void handleOpenSettings("vcRuntime")}
-                    >
-                      {t("查看运行库指引")}
-                      <ExternalLink size={11} aria-hidden="true" />
-                    </button>
-                  )}
                 </div>
-                {actionGuidance.vcRuntime && (
-                  <small className="hardware-guidance">{actionGuidance.vcRuntime}</small>
+                {vcActions.length > 1 && (
+                  <small className="hardware-guidance">
+                    {t(vcX64 === "missing"
+                      ? "OptiScaler 和 Feeder 可能需要 x64 运行库。32 位游戏使用 Feeder 时还需要 x86。"
+                      : "32 位游戏使用 Feeder 时需要 x86 运行库。仅玩 64 位游戏可跳过。")}
+                  </small>
+                )}
+                {vcNeedsAttention && (vcX64 === "unknown" || vcX86 === "unknown") && (
+                  <small className="hardware-guidance">{t("部分运行库状态未知，请先刷新检测。")}</small>
+                )}
+                {renderActions(vcActions)}
+                {vcNeedsAttention && env.webview2 && (
+                  <button type="button" className="hardware-mini-btn" disabled={envLoading || disabled}
+                    onClick={triggerEnvRefresh}>
+                    <RefreshCw size={12} aria-hidden="true" />
+                    {t(envLoading ? "正在检测…" : "重新检测运行库")}
+                  </button>
                 )}
               </div>
             </Row>

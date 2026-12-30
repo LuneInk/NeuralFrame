@@ -1,0 +1,16 @@
+{
+  "bootstrapper": {
+    "url": "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/63f5c9e2-3ccf-47c3-88cc-36a62477a1c5/MicrosoftEdgeWebview2Setup.exe",
+    "size": 1997576,
+    "sha256": "63e5bf691a7ef836950a28ab98dca63a0572bdadabe15a69588e61cf7f1812a1"
+  },
+  "fixed": {
+    "version": "159.0.4402.78",
+    "treeSha256": "f8614cbf594d8a6c0cd1626b2157d14fcc11fc313d350cde62607e94fcb36655",
+    "exeSize": 4796744,
+    "exeSha256": "480db2225ed98d5969e3a26f90dfb06c5954bfbda980fe789bbdb4b99b428ee5",
+    "url": "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/bedba21e-005c-4139-81c2-3d01146d4940/Microsoft.WebView2.FixedVersionRuntime.159.0.4402.78.x64.cab",
+    "size": 437108272,
+    "sha256": "d54077f554cd2c9091184320396a4264dc21507c21c5985b487287ab9840682a"
+  }
+}

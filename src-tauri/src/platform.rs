@@ -5,6 +5,8 @@ use tauri::{AppHandle, Manager, WebviewWindow};
 
 #[cfg(windows)]
 mod win;
+#[cfg(windows)]
+pub(crate) use win::confirm;
 
 pub fn error(title: &str, message: &str) {
     eprintln!("{title}: {message}");
