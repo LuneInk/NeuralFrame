@@ -20,7 +20,7 @@ async function review(page,button,game) {
   return {dialog,confirm,cancel};
 }
 
-module.exports = async function checkTransaction(run, tmp) {
+module.exports = async function checkTransaction(run, tmp, favoriteCard) {
   const profile = path.join(tmp,'组件测试 配置');
   const game = path.join(tmp,'组件测试 游戏');
   fs.mkdirSync(profile);
@@ -37,8 +37,11 @@ module.exports = async function checkTransaction(run, tmp) {
     assert.equal(await page.evaluate(dir=>window.lab.addGameByPath(dir),game),game);
     assert.deepEqual(await page.evaluate(async()=> (await window.lab.library()).map(item=>item.dir)),[game]);
     await page.evaluate(dir=>window.lab.toggleFavorite(dir,true),game);
+    // Exercise the minimum supported window even on a large desktop.
+    await page.setViewportSize({width:960,height:640});
     await page.reload();
-    await page.locator('.home-game-card .card-main').click();
+    const card=await favoriteCard(page);
+    await card.click();
     await page.getByRole('tab',{name:'组件与版本'}).click();
     await page.locator('details.game-version-overrides > summary').click();
     const version=page.getByRole('combobox',{name:'DLSS 超分辨率'});
@@ -73,7 +76,8 @@ module.exports = async function checkTransaction(run, tmp) {
   await run(async page=>{
     page.setDefaultTimeout(20000);
     assert.deepEqual(await page.evaluate(async()=> (await window.lab.library()).map(item=>item.dir)),[game]);
-    await page.locator('.home-game-card .card-main').first().click();
+    const card=await favoriteCard(page);
+    await card.click();
     await page.getByRole('tab',{name:'组件与版本'}).click();
     const restore=page.locator('.restore-row').getByRole('button',{name:'恢复原始文件'});
     const {confirm}=await review(page,restore,game);

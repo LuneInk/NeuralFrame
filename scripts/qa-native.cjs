@@ -206,6 +206,22 @@ async function checkDesktopReads(){
   },isolated);
 }
 
+// At compact widths the home page opens on Recent. Reveal Favorites before
+// checking the lazy cover or interacting with a card, just as a user would.
+async function favoriteCard(page){
+  const panel=page.locator('#home-favorites');
+  if(await panel.getAttribute('hidden')!==null){
+    await page.locator('.home-segments').getByRole('radio',{name:/^收藏/}).click();
+  }
+  const card=panel.locator('.home-game-card .card-main').first();
+  await card.waitFor({state:'visible'});
+  return card;
+}
+
+function checkTransaction(){
+  return require('./qa-native-transaction.cjs')(run,tmp,favoriteCard);
+}
+
 async function exercise(){
   await checkDesktopReads();
   await run(async page=>{
@@ -275,6 +291,7 @@ async function exercise(){
     const nav=await items.allTextContents();
     assert.deepEqual(nav.map(label=>label.trim()),['首页','游戏','组件','附加组件','叠加层','历史','设置']);
     console.log('navigation',nav);
+    const card=await favoriteCard(page);
     await page.waitForFunction(()=>[...document.querySelectorAll('.home-game-card img')].some(image=>
       image.src.startsWith('http://nf-art.localhost/') && image.complete && image.naturalWidth>0));
     const search=page.locator('.home-tools input').first();
@@ -284,7 +301,7 @@ async function exercise(){
     await search.fill('no match 12345');
     await page.locator('.home-results .home-row').waitFor({state:'detached'});
     await search.fill('');
-    await page.locator('.home-game-card .card-main').first().click();
+    await card.click();
     await page.waitForFunction(()=>document.querySelectorAll('.sidebar .nav-item')[1].classList.contains('active'));
     await page.waitForFunction(()=>document.querySelector('main .page-slot:not([hidden])')?.innerText.includes('测试游戏'));
     console.log('Cover protocol, search and game selection passed.');
@@ -307,7 +324,7 @@ async function exercise(){
       await page.waitForFunction(()=>document.querySelector('main .page-slot:not([hidden])')?.innerText.trim().length>3);
     }
     await items.first().click();
-    await page.locator('.home-game-card').waitFor();
+    await favoriteCard(page);
     await page.screenshot({path:path.join(root,'qa-output','native-home.png'),animations:'disabled'});
     const denied=await page.evaluate(async()=>{
       try {await window.__TAURI__.core.invoke('lab_request',{channel:'quit',args:[]});return false;}
@@ -371,7 +388,7 @@ async function exercise(){
   assert.equal(fs.existsSync(path.join(profile,'window-native.json')),false);
   assert.deepEqual(fs.readdirSync(game),originals.map(([name])=>name));
   for (const [name,data] of originals) assert.deepEqual(fs.readFileSync(path.join(game,name)),data);
-  await require('./qa-native-transaction.cjs')(run,tmp);
+  await checkTransaction();
   await require('./qa-native-backend.cjs')(run,tmp);
   await require('./qa-native-compat.cjs')(run,tmp);
   await require('./qa-native-install.cjs')(run,tmp);
@@ -379,7 +396,7 @@ async function exercise(){
 const check=process.argv.includes('--directx-only') ? require('./qa-native-directx.cjs')(run,tmp)
   : process.argv.includes('--install-only') ? require('./qa-native-install.cjs')(run,tmp)
   : process.argv.includes('--compat-only') ? require('./qa-native-compat.cjs')(run,tmp)
-  : process.argv.includes('--backend-only') ? require('./qa-native-backend.cjs')(run,tmp) : process.argv.includes('--transaction-only') ? require('./qa-native-transaction.cjs')(run,tmp) : exercise();
+  : process.argv.includes('--backend-only') ? require('./qa-native-backend.cjs')(run,tmp) : process.argv.includes('--transaction-only') ? checkTransaction() : exercise();
 check.then(()=>{
   console.log('Native WebView2 smoke passed.');
 }).finally(()=>{
