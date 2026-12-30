@@ -14,7 +14,7 @@ pub(crate) mod targets;
 use super::{basename, key, read_text, resolve, version, version::Version};
 use crate::{directory, pe::Pe, storage};
 use cache::Cache;
-pub(crate) use cache::stamp;
+pub(crate) use cache::{stamp, stamp_with_time};
 use regex::Regex;
 use renderer::{Api, Detection};
 use runtime::Runtime;

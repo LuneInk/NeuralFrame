@@ -155,11 +155,35 @@ test('preserving or choosing a local engine does not prepare the new recommendat
 test('status and missing-dependency inspection never create cache or fetch',async t=>{const f=fixture(t);let fetches=0;const r=new RuntimePayload(path.join(f.root,'profile'),{manifest:f.manifest,bundledRoot:f.src,fetcher:()=>{fetches++;throw Error('unexpected');}});r.list();await assert.rejects(r.require(['test']),e=>e.dependencies[0]==='runtime:test');assert.equal(fetches,0);assert.equal(fs.existsSync(r.root),false);});
 test('prepare is explicit, cache survives application restart and uses no network',async t=>{const f=fixture(t),options={manifest:f.manifest,bundledRoot:f.src,fetcher:()=>{throw Error('no network');}},r=new RuntimePayload(path.join(f.root,'profile'),options);await r.prepare(['test']);await r.require(['test']);fs.unlinkSync(path.join(f.src,f.p.files[0].path));const next=new RuntimePayload(r.userData,options);await next.prepare(['test']);await next.require(['test']);assert.equal(next.payloadDir,r.payloadDir);});
 test('hash verification detects same-sized corruption and repairs from immutable store',async t=>{const f=fixture(t),r=new RuntimePayload(path.join(f.root,'profile'),{manifest:f.manifest,bundledRoot:f.src});await r.prepare(['test']);const file=path.join(r.payloadDir,f.p.files[0].path);fs.unlinkSync(file);fs.writeFileSync(file,Buffer.alloc(f.bytes.length,1));await assert.rejects(r.require(['test']));await r.prepare(['test']);assert.deepEqual(fs.readFileSync(file),f.bytes);});
+test('a recent in-place write cannot reuse a hash when both file timestamps are unchanged',async t=>{
+  const f=fixture(t), cache=new RuntimePayload(path.join(f.root,'profile'),{manifest:f.manifest,bundledRoot:f.src});
+  const target=path.join(f.src,f.p.files[0].path), spec=f.p.files[0];
+  const lstat=fs.promises.lstat, tick=Date.now();
+  let now=tick;
+  t.mock.method(Date,'now',()=>now);
+  t.mock.method(fs.promises,'lstat',async (file,options)=>{
+    const stat=await lstat(file,options);
+    if (file===target && options?.bigint) stat.mtimeNs=stat.ctimeNs=BigInt(tick)*1_000_000n;
+    return stat;
+  });
+  assert.equal(await cache.valid(target,spec),true);
+  fs.writeFileSync(target,Buffer.alloc(f.bytes.length,42));
+  assert.equal(await cache.valid(target,spec),false);
+  now+=3000;
+  assert.equal(await cache.valid(target,spec),false);
+  fs.writeFileSync(target,f.bytes);
+  assert.equal(await cache.valid(target,spec),true);
+  assert.ok(cache.proofs.has(target),'stable files still benefit from verification caching');
+});
 test('a replacement runtime file cannot inherit the previous file hash proof at the same timestamp', async t=>{
   const f=fixture(t), cache=new RuntimePayload(path.join(f.root,'profile'),{manifest:f.manifest,bundledRoot:f.src});
-  await cache.prepare(['test']);await cache.require(['test']);
+  await cache.prepare(['test']);
   const target=path.join(cache.payloadDir,f.p.files[0].path);
   const before={plain:fs.statSync(target),bigint:fs.statSync(target,{bigint:true})};
+  const later=Math.max(before.plain.mtimeMs,before.plain.ctimeMs)+3000;
+  t.mock.method(Date,'now',()=>Math.ceil(later));
+  await cache.require(['test']);
+  assert.ok(cache.proofs.has(target),'prime the original file proof');
   const replacement=path.join(path.dirname(target),'replacement.dll');
   fs.writeFileSync(replacement,Buffer.alloc(f.bytes.length,1));
   fs.unlinkSync(target);fs.renameSync(replacement,target);

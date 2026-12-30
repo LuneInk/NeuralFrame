@@ -7,7 +7,7 @@ use crate::{
     components::{self, Library, patches::Index, safe},
     download::{self, Transfer},
     hardware::models,
-    library::inspection::stamp,
+    library::inspection::stamp_with_time,
     storage,
 };
 use anyhow::Context;
@@ -42,8 +42,6 @@ pub fn transfer_size(pack: &Value) -> u64 {
         }
 }
 pub fn valid(file: &Path, f: &Value) -> bool {
-    static PROOFS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
-        LazyLock::new(Mutex::default);
     let sha = s(&f["sha256"]);
     if !file
         .symlink_metadata()
@@ -51,8 +49,27 @@ pub fn valid(file: &Path, f: &Value) -> bool {
     {
         return false;
     }
-    let before = stamp(file);
-    if let Some(id) = &before
+    verify_contents(file, sha, chrono::Utc::now().timestamp_millis(), || {
+        stamp_with_time(file)
+    })
+}
+
+fn verify_contents(
+    file: &Path,
+    sha: &str,
+    started_ms: i64,
+    stamp: impl Fn() -> Option<(String, i64)>,
+) -> bool {
+    static PROOFS: LazyLock<Mutex<HashMap<PathBuf, (String, String)>>> =
+        LazyLock::new(Mutex::default);
+    // A second write can share both timestamps while the filesystem clock
+    // is still in the same tick. Only cache proofs older than two seconds.
+    let before = stamp();
+    let stable = before
+        .as_ref()
+        .is_some_and(|(_, time)| *time < started_ms - 2_000);
+    if stable
+        && let Some((id, _)) = &before
         && PROOFS
             .lock()
             .unwrap()
@@ -61,13 +78,14 @@ pub fn valid(file: &Path, f: &Value) -> bool {
     {
         return true;
     }
+    PROOFS.lock().unwrap().remove(file);
     if !storage::sha256(file).is_ok_and(|digest| digest == sha) {
         return false;
     }
-    if let Some(id) = before {
-        if stamp(file).as_ref() != Some(&id) {
-            return false;
-        }
+    if before.is_some() && stamp() != before {
+        return false;
+    }
+    if stable && let Some((id, _)) = before {
         let mut proofs = PROOFS.lock().unwrap();
         if proofs.len() >= 4096 {
             proofs.clear()
@@ -652,6 +670,26 @@ impl Cache<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn same_tick_overwrite_cannot_reuse_a_recent_runtime_digest() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("plugin.dll");
+        fs::write(&path, b"good").unwrap();
+        let hash = storage::sha256(&path).unwrap();
+        let same_stamp = || Some((String::from("same file and times"), 10_000));
+        assert!(verify_contents(&path, &hash, 10_000, same_stamp));
+        fs::write(&path, b"oops").unwrap();
+        assert!(!verify_contents(&path, &hash, 10_000, same_stamp));
+        assert!(!verify_contents(&path, &hash, 13_000, same_stamp));
+        fs::write(&path, b"good").unwrap();
+        assert!(verify_contents(&path, &hash, 13_000, same_stamp));
+        let first = std::cell::Cell::new(true);
+        assert!(verify_contents(&path, &hash, 14_000, || {
+            assert!(first.replace(false), "stable proof should avoid rehashing");
+            same_stamp()
+        }));
+    }
+
     #[test]
     fn all_pinned_transfers_are_valid_and_an_absent_view_requires_preparation() {
         let temp = tempfile::tempdir().unwrap();

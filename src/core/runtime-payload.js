@@ -175,12 +175,18 @@ class RuntimePayload {
   directory(p) { return safe(this.root,'packs/'+p.contentId); }
   async valid(file, f) {
     try {
+      // Two writes can have the same timestamps on a coarse filesystem.
+      // Never publish a reusable proof during that two-second window.
+      const cutoff=BigInt(Date.now()-2000)*1_000_000n;
       const s=await fs.promises.lstat(file,{bigint:true});
       if (!s.isFile() || s.isSymbolicLink() || s.size !== BigInt(f.size)) return false;
+      const stable=s.mtimeNs<cutoff && s.ctimeNs<cutoff;
       const stamp=[f.sha256,s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join(':');
-      if (this.proofs.get(file)===stamp) return true;
+      if (stable && this.proofs.get(file)===stamp) return true;
+      this.proofs.delete(file);
       if (await digest(file)!==f.sha256) return false;
-      this.proofs.set(file,stamp); return true;
+      if (stable) this.proofs.set(file,stamp);
+      return true;
     } catch { return false; }
   }
   async complete(base,p) { for(const f of p.files) if(!await this.valid(safe(base,f.path),f)) return false; return true; }

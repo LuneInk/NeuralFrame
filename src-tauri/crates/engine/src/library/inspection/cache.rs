@@ -14,6 +14,10 @@ pub struct Entry {
 }
 
 pub(crate) fn stamp(path: &Path) -> Option<String> {
+    stamp_with_time(path).map(|(id, _)| id)
+}
+
+pub(crate) fn stamp_with_time(path: &Path) -> Option<(String, i64)> {
     let file = File::open(path).ok()?;
     let handle = file.as_raw_handle();
     let meta = file.metadata().ok()?;
@@ -41,14 +45,17 @@ pub(crate) fn stamp(path: &Path) -> Option<String> {
             return None;
         }
     }
-    Some(format!(
+    let identity = format!(
         "win1:{}:{:x}:{}:{}:{}",
         id.VolumeSerialNumber,
         u128::from_le_bytes(id.FileId.Identifier),
         meta.len(),
         basic.LastWriteTime,
         basic.ChangeTime
-    ))
+    );
+    // Convert Windows 100 ns ticks since 1601 to Unix milliseconds.
+    let changed_ms = basic.LastWriteTime.max(basic.ChangeTime) / 10_000 - 11_644_473_600_000;
+    Some((identity, changed_ms))
 }
 
 #[derive(Default)]
