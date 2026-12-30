@@ -22,7 +22,7 @@ pub(super) fn directory(dir: &Path) -> Result<()> {
     let invalid = || anyhow!("Linked library directories are not allowed.");
     storage::verify_parents(dir).map_err(|_| invalid())?;
     fs::create_dir_all(dir)?;
-    let real = real_path(dir).ok_or_else(invalid)?;
+    let real = recorded_directory(dir).ok_or_else(invalid)?;
     ensure!(
         path_key(&real) == path_key(dir),
         "Linked library directories are not allowed."
@@ -181,7 +181,8 @@ impl Library {
         let dir = path(&record["directory"]);
         if !present(path(&record["file"]))? {
             ensure!(
-                !dir.try_exists()? || real_path(dir).is_some_and(|p| path_key(&p) == path_key(dir)),
+                !dir.try_exists()?
+                    || recorded_directory(dir).is_some_and(|p| path_key(&p) == path_key(dir)),
                 "Installation directory changed."
             );
             fs::remove_file(file)?;
@@ -193,7 +194,7 @@ impl Library {
         let dir = path(&record["directory"]);
         if dir.try_exists()? {
             ensure!(
-                real_path(dir).is_some_and(|p| path_key(&p) == path_key(dir)),
+                recorded_directory(dir).is_some_and(|p| path_key(&p) == path_key(dir)),
                 "Installation directory changed. Nothing was removed."
             );
             let file = path(&record["file"]);

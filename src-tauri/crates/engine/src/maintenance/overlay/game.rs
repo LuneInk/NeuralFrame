@@ -185,7 +185,7 @@ impl Library {
         let dir = path(&record["directory"]);
         ensure!(dir.exists(), "找不到游戏目录或还原备份");
         ensure!(
-            real_path(dir).is_some_and(|p| p.as_os_str() == dir.as_os_str()),
+            recorded_directory(dir).is_some_and(|p| p.as_os_str() == dir.as_os_str()),
             "游戏目录已变化，请重新检查。"
         );
         ensure!(

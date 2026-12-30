@@ -21,6 +21,72 @@ fn fixture(file: &Path, bits: u64, tag: u8) -> Result<()> {
     Ok(())
 }
 #[test]
+fn short_directory_names_keep_receipts_and_respect_protected_roots() -> Result<()> {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use windows_sys::Win32::Storage::FileSystem::GetShortPathNameW;
+
+    let tmp = tempfile::tempdir()?;
+    let base = tmp.path().join("Overlay test with spaces");
+    fs::create_dir(&base)?;
+    let long = real_path(&base).unwrap();
+    let input: Vec<u16> = long.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut output = vec![0; 32768];
+    // SAFETY: both lengths are in UTF-16 units, input includes its terminator.
+    let n = unsafe { GetShortPathNameW(input.as_ptr(), output.as_mut_ptr(), output.len() as u32) }
+        as usize;
+    assert!(n > 0 && n < output.len());
+    // On volumes without 8.3 aliases this is the original directory.
+    let short = PathBuf::from(std::ffi::OsString::from_wide(&output[..n]));
+    assert_eq!(recorded_directory(&short).as_deref(), Some(short.as_path()));
+    let profile = short.join("profile");
+    let builtin = short.join("panel.addon64");
+    let exe = short.join("game/launch.exe");
+    fixture(&builtin, 64, 1)?;
+    fixture(&exe, 64, 0)?;
+    for (base, target) in [(&long, &short), (&short, &long)] {
+        let lib = Library::new(&profile, &builtin, std::slice::from_ref(base));
+        let err = lib
+            .install("builtin", &target.join("game/launch.exe"))
+            .unwrap_err();
+        assert!(err.to_string().contains("cannot be overlay targets"));
+    }
+    let lib = Library::new(&profile, &builtin, &[]);
+    let record = lib.install("builtin", &exe)?;
+    assert_eq!(record["directory"], json!(short.join("game")));
+    assert_eq!(
+        record["id"],
+        installation_id(&short.join("game"), text(&record["sha256"]))
+    );
+    lib.validate_for_restore(&record)?;
+    lib.uninstall(text(&record["id"]))?;
+    assert!(!path(&record["file"]).exists());
+    assert!(lib.installed_records()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn junctions_are_not_short_directory_names() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().join("Actual profile");
+    let link = tmp.path().join("PROFILE~1");
+    fs::create_dir(&root)?;
+    let created = std::process::Command::new("node")
+        .env_remove("NODE_OPTIONS")
+        .args([
+            "-e",
+            "require('node:fs').symlinkSync(process.argv[1], process.argv[2], 'junction')",
+        ])
+        .arg(&root)
+        .arg(&link)
+        .status()?;
+    assert!(created.success());
+    assert_ne!(recorded_directory(&link).as_deref(), Some(link.as_path()));
+    assert!(directory(&link.join("entries")).is_err());
+    assert!(!root.join("entries").exists());
+    Ok(())
+}
+
+#[test]
 fn imports_repair_metadata_and_never_claim_untracked_or_modified_files() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let root = temp.path();

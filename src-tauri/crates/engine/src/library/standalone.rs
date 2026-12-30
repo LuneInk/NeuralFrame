@@ -1,5 +1,7 @@
 //! Standalone Windows clients and publisher registrations.
-use super::{Game, Registration, aliases, basename, dedupe, folders, key, real_path, resolve};
+use super::{
+    Game, Registration, aliases, basename, dedupe, folders, key, recorded_directory, resolve,
+};
 use crate::{discovery, pe::Pe, storage};
 use regex::Regex;
 use std::{
@@ -213,7 +215,7 @@ fn netease_game(record: &Registration, location: &Path, icon: Option<&Path>) -> 
         )
         || steam_path(&dir)
         || !dir.symlink_metadata().ok()?.is_dir()
-        || key(&real_path(&dir)?) != key(&dir)
+        || key(&recorded_directory(&dir)?) != key(&dir)
     {
         return None;
     }

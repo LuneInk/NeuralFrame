@@ -168,6 +168,37 @@ pub(crate) fn real_path(path: &Path) -> Option<PathBuf> {
     Some(PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(text)))
 }
 
+// Node's fs.realpathSync preserves DOS short names on ordinary directories.
+// Windows canonicalization expands them. Keep the caller's spelling for keys
+// and receipts only if expanding that spelling produces the physical path and
+// no directory along the way is a junction or another reparse point.
+pub(crate) fn recorded_spelling(dir: &Path, physical: PathBuf) -> PathBuf {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use windows_sys::Win32::Storage::FileSystem::GetLongPathNameW;
+
+    let supplied = resolve(dir);
+    if key(&supplied) == key(&physical) || crate::storage::verify_parents(&supplied).is_err() {
+        return physical;
+    }
+    let short: Vec<u16> = supplied.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut buffer = vec![0; physical.as_os_str().encode_wide().count() + 1];
+    // SAFETY: short is NUL-terminated. The output buffer is writable for the
+    // specified number of UTF-16 units, including space for the terminator.
+    let n = unsafe { GetLongPathNameW(short.as_ptr(), buffer.as_mut_ptr(), buffer.len() as u32) }
+        as usize;
+    if n > 0 && n < buffer.len() {
+        let expanded = PathBuf::from(std::ffi::OsString::from_wide(&buffer[..n]));
+        if key(&expanded) == key(&physical) {
+            return supplied;
+        }
+    }
+    physical
+}
+
+pub(crate) fn recorded_directory(dir: &Path) -> Option<PathBuf> {
+    Some(recorded_spelling(dir, real_path(dir)?))
+}
+
 // A launcher file is metadata. A directory or multi-gigabyte game asset
 // accidentally named as metadata must not exhaust the rule service.
 fn read_metadata(path: &Path, max: u64) -> Option<Vec<u8>> {

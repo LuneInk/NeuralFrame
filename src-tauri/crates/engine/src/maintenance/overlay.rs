@@ -12,7 +12,7 @@ pub use records::installation_id;
 use super::*;
 use crate::{
     components::{hash, path_key},
-    library::real_path,
+    library::{real_path, recorded_directory, recorded_spelling},
     storage::{self, journal::JournalError, transaction::Transaction},
 };
 use anyhow::{Result, anyhow, bail, ensure};
@@ -145,18 +145,22 @@ impl Library {
             binary.architecture == bits,
             "Overlay and executable architectures do not match."
         );
-        let dir = exe
+        let parent = exe
             .parent()
-            .and_then(real_path)
             .ok_or_else(|| anyhow!("Invalid installation directory."))?;
-        let key = path_key(&dir);
+        let physical =
+            real_path(parent).ok_or_else(|| anyhow!("Invalid installation directory."))?;
+        // A short name must never make a protected directory eligible.
+        let actual = PathBuf::from(path_key(&physical));
         ensure!(
-            !self
-                .forbidden
-                .iter()
-                .any(|base| Path::new(&key).starts_with(path_key(base))),
+            !self.forbidden.iter().any(|base| {
+                actual.starts_with(path_key(base))
+                    || real_path(base).is_some_and(|full| actual.starts_with(path_key(&full)))
+            }),
             "The main app and toolchain directories cannot be overlay targets."
         );
+        let dir = recorded_spelling(parent, physical);
+        let key = path_key(&dir);
         let exists = |file: &Path| tx.map_or_else(|| file.exists(), |t| t.exists(file));
         let rows = self.records(Some(&mut vec![]))?;
         let mut same = rows
